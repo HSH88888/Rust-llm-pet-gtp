@@ -8,14 +8,14 @@ android {
 
     defaultConfig {
         // Gemini 판은 Claude 판과 나란히 설치되도록 applicationId 를 따로 둔다(JNI 패키지는 그대로).
-        applicationId = "com.hsh88888.rustpet.gemini"
+        applicationId = "com.hsh88888.rustpet.gtp"
         minSdk = 26
         targetSdk = 36
         // CI 가 -PbuildNumber=<실행 번호> 를 넘기면 빌드마다 버전 코드가 올라가 덮어 설치된다.
         // 버전 — v4.1.6 (카트 핸들·앞바퀴·팔 연동 · 트랙 위 더미/방해물 제거 · 롤러코스터 정차 ·
         //              바이킹 진자 · 집 10종 추가(20종) · 동쪽 산림욕장 + 나무 20종·꽃 5종)
-        versionCode = 421
-        versionName = "4.2.1"
+        versionCode = 430
+        versionName = "4.3.0-alpha"
         // 순수 러스트 두뇌는 arm64-v8a JNI .so 로 들어간다.
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -24,23 +24,13 @@ android {
 
     sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs")
 
-    signingConfigs {
-        // 저장소에 들어 있는 고정 키 — 어느 PC·CI 에서 빌드해도 서명이 같아 덮어 설치가 된다.
-        // (개인용 앱이라 공개 저장소에 두었다. 스토어 배포용 키로는 쓰지 말 것.)
-        create("pet") {
-            storeFile = rootProject.file("keystore/rustpet-claude.jks")
-            storePassword = "rustpetclaude"
-            keyAlias = "rustpet"
-            keyPassword = "rustpetclaude"
-        }
-    }
-
+    // GTP alpha uses the local debug signer; production signing must use an independent key.
     buildTypes {
         release {
-            // 약 1MB 대로 줄이기 위해 R8 + 리소스 축소. 저장소의 고정 키로 서명한다.
+            // 약 1MB 대로 줄이기 위해 R8 + 리소스 축소. GTP 테스트용 디버그 키로 서명한다.
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("pet")
+            signingConfig = signingConfigs.getByName("debug")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

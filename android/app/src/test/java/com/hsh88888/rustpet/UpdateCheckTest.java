@@ -32,7 +32,7 @@ public class UpdateCheckTest {
                     + "  {\n"
                     + "   \"id\": \"rust-llm-pet\",\n"
                     + "   \"name\": \"러스트 펫 (Gemini 판)\",\n"
-                    + "   \"package\": \"com.hsh88888.rustpet.gemini\",\n"
+                    + "   \"package\": \"com.hsh88888.rustpet.gtp\",\n"
                     + "   \"latest_version\": \"4.2.1\",\n"
                     + "   \"version_code\": 421,\n"
                     + "   \"notes\": \"소리·인앱 업데이트·2줄 UI\",\n"

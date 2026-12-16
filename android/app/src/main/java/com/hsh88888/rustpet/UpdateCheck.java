@@ -21,7 +21,7 @@ public final class UpdateCheck {
             "https://raw.githubusercontent.com/HSH88888/update-list/main/versions.json";
 
     /** 이 앱의 패키지·id — update-list 에 등록된 값. */
-    public static final String PACKAGE = "com.hsh88888.rustpet.gemini";
+    public static final String PACKAGE = "com.hsh88888.rustpet.gtp";
     public static final String APP_ID = "rust-llm-pet";
 
     private UpdateCheck() {

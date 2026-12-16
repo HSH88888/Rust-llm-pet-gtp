@@ -192,22 +192,16 @@ pub const SQUARE_GATE: f32 = 156.0 * PI / 180.0;
 // ---------------------------------------------------------------- 상가 거리(동쪽)
 
 pub const SHOP_COUNT: usize = 6;
-/// 상점 건물 중심의 x — v3.4 에서 대지 맨 오른쪽(동쪽 외곽 도로 안쪽)까지 밀었다.
-/// 상점 5칸 + 충전소가 z 방향으로 한 줄로 붙어 있고, 정면(서쪽)이 마을을 본다.
-pub const SHOP_X: f32 = 71.0;
-/// 이웃한 상점 사이 간격(= 상점 폭).
-pub const SHOP_STEP: f32 = 4.9;
+// The six shop fronts face a common point. The gap at z=0 opens to Haesol.
+const MARKET_ORIGIN: f32 = 57.0;
+const MARKET_RADIUS: f32 = 24.0;
 /// 상점 건물 반폭·반깊이.
 pub const SHOP_HALF_W: f32 = 2.45;
 pub const SHOP_HALF_D: f32 = 1.75;
-/// 상점 정면이 바라보는 쪽(마을 쪽 = 서쪽). Rect 규약의 방위.
-pub const SHOP_FACING: f32 = PI / 2.0;
-/// 손님이 서는 카운터 앞 x.
-pub const SHOP_COUNTER_X: f32 = 68.9;
-/// 상가 앞 광장(둥근 사각형) 범위 — 마을 타원 동쪽 끝(61.5)과 상점 앞벽(69.25) 사이.
+/// 상가 앞 광장과 가게를 포함한 범위.
 pub const STREET_X0: f32 = 64.6;
-pub const STREET_X1: f32 = 75.6;
-pub const STREET_Z: f32 = 16.2;
+pub const STREET_X1: f32 = 84.0;
+pub const STREET_Z: f32 = 19.5;
 /// 예전 이름 호환.
 pub const SHOP_STREET_ANGLE: f32 = EAST_GATE;
 
@@ -317,8 +311,8 @@ pub const PARKING_Z1: f32 = -32.0;
 
 // ---------------------------------------------------------------- 마을 은행(상가 아래)
 
-pub const BANK_CX: f32 = 71.0;
-pub const BANK_CZ: f32 = 21.2;
+pub const BANK_CX: f32 = 55.0;
+pub const BANK_CZ: f32 = 35.5;
 pub const BANK_HALF_W: f32 = 4.2;
 pub const BANK_HALF_D: f32 = 3.2;
 pub const BANK_DOOR: f32 = 2.4;
@@ -1389,18 +1383,18 @@ pub struct ShopSpot {
     /// 간판 한 글자
     pub glyph: &'static str,
     pub color: [u8; 3],
-    /// 건물 중심의 z (x 는 SHOP_X)
+    /// 부채꼴 상점가의 중심 z
     pub z: f32,
 }
 
-/// 상가 거리 — 북(-z)에서 남(+z)으로 한 줄로 붙어 있다. 마지막 칸은 충전소.
+/// 상가 거리 — 북쪽에서 남쪽으로 광장을 감싼다. 마지막 칸은 충전소.
 pub const SHOPS: [ShopSpot; SHOP_COUNT] = [
-    ShopSpot { id: 0, kind: ShopKind::Gear, name: "씽씽 장비", glyph: "장", color: [236, 146, 92], z: -2.5 * SHOP_STEP },
-    ShopSpot { id: 1, kind: ShopKind::Build, name: "뚝딱 건축", glyph: "집", color: [184, 112, 96], z: -1.5 * SHOP_STEP },
-    ShopSpot { id: 2, kind: ShopKind::Furniture, name: "포근 가구", glyph: "가", color: [176, 138, 98], z: -0.5 * SHOP_STEP },
-    ShopSpot { id: 3, kind: ShopKind::Food, name: "냠냠 마트", glyph: "마", color: [120, 186, 120], z: 0.5 * SHOP_STEP },
-    ShopSpot { id: 4, kind: ShopKind::Cafe, name: "달콤 카페", glyph: "카", color: [236, 150, 178], z: 1.5 * SHOP_STEP },
-    ShopSpot { id: 5, kind: ShopKind::Charge, name: "번쩍 충전소", glyph: "⚡", color: [110, 170, 236], z: 2.5 * SHOP_STEP },
+    ShopSpot { id: 0, kind: ShopKind::Gear, name: "씽씽 장비", glyph: "장", color: [236, 146, 92], z: -15.7 },
+    ShopSpot { id: 1, kind: ShopKind::Build, name: "뚝딱 건축", glyph: "집", color: [184, 112, 96], z: -10.6 },
+    ShopSpot { id: 2, kind: ShopKind::Furniture, name: "포근 가구", glyph: "가", color: [176, 138, 98], z: -5.0 },
+    ShopSpot { id: 3, kind: ShopKind::Food, name: "냠냠 마트", glyph: "마", color: [120, 186, 120], z: 5.0 },
+    ShopSpot { id: 4, kind: ShopKind::Cafe, name: "달콤 카페", glyph: "카", color: [236, 150, 178], z: 10.6 },
+    ShopSpot { id: 5, kind: ShopKind::Charge, name: "번쩍 충전소", glyph: "⚡", color: [110, 170, 236], z: 15.7 },
 ];
 
 /// 이 종류를 파는 상점.
@@ -1408,23 +1402,29 @@ pub fn shop_of(kind: ShopKind) -> &'static ShopSpot {
     SHOPS.iter().find(|s| s.kind == kind).unwrap_or(&SHOPS[0])
 }
 
+fn shop_angle(id: usize) -> f32 {
+    (SHOPS[id.min(SHOP_COUNT - 1)].z / MARKET_RADIUS).asin()
+}
+
+fn market_point(id: usize, radius: f32) -> (f32, f32) {
+    let (sin, cos) = shop_angle(id).sin_cos();
+    (MARKET_ORIGIN + radius * cos, radius * sin)
+}
+
 pub fn shop_center(id: usize) -> (f32, f32) {
-    (SHOP_X, SHOPS[id.min(SHOP_COUNT - 1)].z)
+    market_point(id, MARKET_RADIUS)
 }
 
-/// 손님이 서서 물건을 받는 자리(가게 정면 앞).
 pub fn shop_counter(id: usize) -> (f32, f32) {
-    (SHOP_COUNTER_X, SHOPS[id.min(SHOP_COUNT - 1)].z)
+    market_point(id, MARKET_RADIUS - 3.1)
 }
 
-/// 상인 로봇 자리 — 상가 거리 한가운데 앞(가게 2·3 사이).
 pub fn merchant_post() -> (f32, f32) {
-    (SHOP_COUNTER_X - 1.3, 0.0)
+    (73.0, -2.3)
 }
 
-/// 상가 뒤편 창고 — 배달 알바 자리.
 pub fn shop_backyard() -> (f32, f32) {
-    (SHOP_X + SHOP_HALF_D + 1.5, -1.0 * SHOP_STEP)
+    market_point(2, MARKET_RADIUS + 3.5)
 }
 
 // ---------------------------------------------------------------- 놀이터
@@ -1579,9 +1579,9 @@ const BELT_TREES: [(f32, f32, f32); 23] = [
     (49.0, 22.3, 0.7),
     (56.1, 18.7, 0.8),
     (61.7, 14.4, 0.7),
-    (65.6, 9.5, 0.8),
-    (67.6, -1.2, 0.8),
-    (65.6, -6.5, 0.7),
+    (48.6, 34.5, 0.8),
+    (61.4, 36.4, 0.8),
+    (63.7, 32.1, 0.7),
     (61.7, -11.4, 0.8),
     (56.1, -15.7, 0.7),
     (49.0, -19.3, 0.8),
@@ -1762,8 +1762,10 @@ pub fn scenery() -> &'static Scenery {
             let (dx, dz) = circuit_dir(p);
             lamps.push((x - dz * (CAR_HALF_WIDTH + 0.9), z + dx * (CAR_HALF_WIDTH + 0.9)));
         }
-        for z in [-13.4f32, -6.4, 6.4, 13.4] {
-            lamps.push((STREET_X0 + 1.1, z));
+        for side in [-1.0, 1.0] {
+            lamps.push((70.2, side * 5.45));
+            lamps.push((65.2, side * 14.2));
+            lamps.push((BANK_CX + side * 3.0, 30.3));
         }
         lamps.push((PLAZA_X0 + 2.0, PLAZA_Z1 - 1.2));
         lamps.push((PLAZA_X1 - 2.0, PLAZA_Z0 + 1.4));
@@ -1843,7 +1845,8 @@ pub fn scenery() -> &'static Scenery {
             rects.push(Rect { cx, cz, angle: slot_angle(slot), half_w: HOUSE_HALF_W, half_d: HOUSE_HALF_D });
         }
         for s in &SHOPS {
-            rects.push(Rect { cx: SHOP_X, cz: s.z, angle: SHOP_FACING, half_w: SHOP_HALF_W, half_d: SHOP_HALF_D });
+            let (cx, cz) = shop_center(s.id);
+            rects.push(Rect { cx, cz, angle: PI / 2.0 - shop_angle(s.id), half_w: SHOP_HALF_W, half_d: SHOP_HALF_D });
         }
         shell_walls(FACTORY_CX, FACTORY_CZ, FACTORY_HALF_W, FACTORY_HALF_D, FACTORY_DOOR, FACTORY_FACING, &mut rects);
         shell_walls(BANK_CX, BANK_CZ, BANK_HALF_W, BANK_HALF_D, BANK_DOOR, BANK_FACING, &mut rects);
@@ -2161,7 +2164,10 @@ pub fn road_lines() -> Vec<Vec<(f32, f32)>> {
     ]);
     lines.push(vec![(66.3, 0.4), (66.3, 4.6), (66.3, 9.0), (66.3, 13.0), (66.3, 15.2)]);
     // 5) 은행 — 거리 남쪽에서 은행 창구 앞으로
-    lines.push(vec![(66.3, 15.2), (68.2, 16.6), (69.6, 16.9)]);
+    lines.push(vec![(66.3, 15.2), (64.0, 22.0), (60.0, 27.0), (55.0, 28.5)]);
+    for k in 0..4 {
+        lines.push(vec![(55.0, 28.5), bank_queue(k)]);
+    }
     // 6) 북쪽 길목 → 놀이공원 정문
     lines.push(vec![
         lane_point(NORTH_GATE),
@@ -2239,7 +2245,13 @@ pub fn road_lines() -> Vec<Vec<(f32, f32)>> {
     lines.push(vec![harbor_stand(), (HARBOR.0, HARBOR.1 + HARBOR_HALF_D + 0.6)]);
     // Cardinal entrances pass between cottages. The inner loop skirts the fountain.
     let point = |d,slot:usize,r| crate::east::radial(d,(slot%12) as f32*TAU/12.0,r);
-    lines.push(vec![(66.3,15.2),(65.0,22.0),(75.0,23.0),(89.0,0.0),point(2,9,18.0)]);
+    lines.push(vec![(66.3,0.4),(74.0,0.0),(86.0,0.0),point(2,9,18.0)]);
+    lines.push(vec![(86.0,0.0),(86.0,-5.7),shop_backyard()]);
+    // Lead each counter back to a node on the promenade.
+    for (k, start) in [-15.2, -8.0, -4.0, 4.6, 9.0, 13.0].iter().enumerate() {
+        let counter = shop_counter(k);
+        lines.push(vec![(66.3, *start), (66.3, counter.1), counter]);
+    }
     for d in 0..6 {
         for r in [18.0,4.0] {
             lines.push((0..=12).map(|s| point(d,s,r)).collect());
@@ -2272,52 +2284,6 @@ fn nav() -> &'static Nav {
                 }
                 prev = Some(i);
             }
-        }
-        // 가게 앞·은행 창구는 보도(보행선)에서 바로 들어간다 — 보도 위 가장 가까운 점에 잇는다.
-        for k in 0..SHOP_COUNT {
-            let c = shop_counter(k);
-            let i = nav_node(&mut nodes, c);
-            while edges.len() < nodes.len() {
-                edges.push(Vec::new());
-            }
-            let mut best = (f32::MAX, usize::MAX);
-            for (j, p) in nodes.iter().enumerate() {
-                if j == i || (p.0 - c.0).abs() > 6.0 {
-                    continue;
-                }
-                let d = (p.0 - c.0).powi(2) + (p.1 - c.1).powi(2);
-                if d < best.0 {
-                    best = (d, j);
-                }
-            }
-            if best.1 != usize::MAX {
-                nav_link(&mut edges, &nodes, i, best.1);
-            }
-        }
-        // 보도 보행선에 가게 앞 높이마다 점을 둔다(창구와 이어지게).
-        const SIDEWALK_X: f32 = 66.3;
-        for k in 0..SHOP_COUNT {
-            let z = SHOPS[k].z;
-            let i = nav_node(&mut nodes, (SIDEWALK_X, z));
-            while edges.len() < nodes.len() {
-                edges.push(Vec::new());
-            }
-            // z 순으로 이웃한 보도 점끼리 잇는다.
-            let mut near: Vec<(f32, usize)> = Vec::new();
-            for (j, p) in nodes.iter().enumerate() {
-                if j != i && (p.0 - SIDEWALK_X).abs() < 0.6 {
-                    near.push((p.1 - z, j));
-                }
-            }
-            near.sort_by(|a, b| a.0.abs().partial_cmp(&b.0.abs()).unwrap_or(std::cmp::Ordering::Equal));
-            for &(_, j) in near.iter().take(2) {
-                nav_link(&mut edges, &nodes, i, j);
-            }
-            let ci = nav_node(&mut nodes, shop_counter(k));
-            while edges.len() < nodes.len() {
-                edges.push(Vec::new());
-            }
-            nav_link(&mut edges, &nodes, ci, i);
         }
         Nav { nodes, edges }
     })
@@ -2551,7 +2517,7 @@ pub fn layout_json() -> String {
             sp.color[0],
             sp.color[1],
             sp.color[2],
-            n(SHOP_FACING),
+            n(PI / 2.0 - shop_angle(sp.id)),
             xz(shop_center(sp.id)),
             xz(shop_counter(sp.id)),
             n(SHOP_HALF_W),
@@ -3056,10 +3022,16 @@ mod tests {
     }
 
     #[test]
-    fn shops_stand_side_by_side_in_one_row() {
+    fn shops_follow_the_crescent_with_an_open_center() {
+        assert!(clear_line((66.3, 0.4), (86.0, 0.0)));
+        for k in 0..4 {
+            let (x, z) = bank_queue(k);
+            assert!(walkable_at(x,z));
+        }
         for k in 1..SHOP_COUNT {
             let gap = dist(shop_center(k - 1), shop_center(k));
-            assert!((gap - 2.0 * SHOP_HALF_W).abs() < 0.1, "{gap}");
+            assert!(gap > 2.0 * SHOP_HALF_W + 0.5, "{gap}");
+            if k == 3 { assert!(gap >= 10.0); }
         }
         for k in 0..SHOP_COUNT {
             let (x, z) = shop_counter(k);

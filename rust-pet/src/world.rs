@@ -6100,6 +6100,29 @@ mod tests {
     }
 
     #[test]
+    fn borrower_reaches_relocated_bank() {
+        let mut w = World::new();
+        let i = 2;
+        let pet = &mut w.pets[i];
+        pet.wallet.money = 1_500_000;
+        pet.wallet.house = 8;
+        pet.wallet.gear = 4;
+        pet.wallet.furniture = 0x0fff;
+        let amount = econ::plan_loan(&pet.wallet, econ::RESERVE).unwrap();
+        pet.at_home = false;
+        pet.energy = 0.9;
+        pet.mode = Mode::ToBank;
+        pet.bank_op = Some(BankOp::Borrow(amount));
+        for _ in 0..300 {
+            w.tick(0.5);
+            if w.pets[i].wallet.loan >= econ::LOAN_MIN {
+                return;
+            }
+        }
+        panic!("은행에 도착하지 못함: {}", w.pets[i].hint);
+    }
+
+    #[test]
     fn a_robot_borrows_from_the_bank_to_buy_a_big_house() {
         let mut w = World::new();
         let i = 2;

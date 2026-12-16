@@ -7,6 +7,14 @@
 - 기존 저장 형식 v10은 읽을 수 있습니다. v11로 저장한 뒤 이전 앱에서 열 수 없으므로 업데이트 전 원본을 보관하세요.
 - Rust 좌표와 경로는 `rust-pet/src/east.rs`와 `layout.rs`, 3D 배치는 `pet3d.js`의 `buildHaesol`에서 관리합니다.
 
+## 4.6.2 · 반달 상점가
+
+[Android arm64 APK](downloads/Haesol-100-4.6.2-arm64.apk) · [은행과 상점가 전체 배치](docs/market-map.png)
+
+상점 여섯 곳을 반달 모양으로 배치하고 광장에 꽃무늬 포장과 쉼터를 더했습니다. 상점가 사거리와 해솔마을 산책로의 보도 모서리를 둥글게 연결했습니다. 은행은 서킷 옆으로 옮겼습니다.
+
+![상점가와 곡선 보도](docs/market.png)
+
 ## 4.6.1 · 여섯 정원
 
 [ARM64 테스트 APK](downloads/Haesol-100-4.6.1-arm64.apk) · [실제 게임 화면](docs/haesol.png)

@@ -244,16 +244,17 @@
       });
     }
     for (var s = 0; s < 6; s++) {
+      var spot = MV.marketShop(s);
       BUILDINGS.push({
         id: BUILDINGS.length, kind: 'shop', shop: s,
-        name: SHOP_NAMES[s], x: 71.0, z: (s - 2.5) * 4.9,
-        w: 3.6, d: 4.9, yaw: 0, color: 0xead9b8
+        name: SHOP_NAMES[s], x: spot.x, z: spot.z,
+        w: 3.6, d: 4.9, yaw: spot.yaw, color: 0xead9b8
       });
     }
     BUILDINGS.push({ id: BUILDINGS.length, kind: 'garage', name: '차고 · 자동차 판매', x: -47.6, z: 9.8, w: 6.8, d: 5.6, yaw: Math.PI / 2, color: 0xcfd6dc });
     BUILDINGS.push({ id: BUILDINGS.length, kind: 'repair', name: '수리소 · 튜닝', x: -47.6, z: -9.4, w: 7.2, d: 6.4, yaw: Math.PI / 2, color: 0xd8d0c0 });
     BUILDINGS.push({ id: BUILDINGS.length, kind: 'factory', name: '협동조합 공장', x: -76, z: -48, w: 12.8, d: 10.4, yaw: Math.PI, color: 0xd9c8a4 });
-    BUILDINGS.push({ id: BUILDINGS.length, kind: 'bank', name: '마을 은행', x: 71.0, z: 21.2, w: 8.4, d: 6.4, yaw: 0, color: 0xe8e2d0 });
+    BUILDINGS.push({ id: BUILDINGS.length, kind: 'bank', name: '마을 은행', x: 55.0, z: 35.5, w: 8.4, d: 6.4, yaw: 0, color: 0xe8e2d0 });
     BUILDINGS.push({ id: BUILDINGS.length, kind: 'ticket', name: '놀이공원 매표소', x: 8.6, z: -37.6, w: 3.2, d: 2.6, yaw: 0, color: 0xffd7b0 });
     BUILDINGS.push({ id: BUILDINGS.length, kind: 'music', name: '마을 광장 · 음악당', x: 54.0, z: -26.0, w: 8.0, d: 6.0, yaw: 0, color: 0xf2e4c8 });
   })();
@@ -263,8 +264,61 @@
     var flowers = [[0xff99ac,0xfff3ea,0xf06483],[0xc3a2f6,0xffeaaa,0xfff9f0],[0xffc344,0xff9477,0xffffe6]];
     var styles = [14,9,0,12,2,8,11,5,19,1,15,4,21,13,17,18,3,10,16,6,7,20,22,23,24,25,26,27,28,29];
     function road(points,width) { MV.ribbon(root,points,width,0.048,path,{rough:1}); }
-    road([[66.3,15.2],[65,22],[75,23],[89,0],[104,0]],1.5);
+    road([[74,0],[86,0],[104,0]],1.5);
     var greens=[[113,-69],[178,-81],[122,0],[187,-10],[114,75],[184,66]];
+    // Fill the grass-side corner with a tangent quarter-circle. Local +X and
+    // +Z are the two street edges. A short overlap hides seams on curved paths.
+    function corner(cx,cz,ux,uz,vx,vz,r,overlap) {
+      var boundary=[], curb=[];
+      function point(a,b){return [cx+ux*a+vx*b,cz+uz*a+vz*b];}
+      boundary.push(point(-overlap,-overlap),point(r,-overlap));
+      for(var i=0;i<=24;i++){
+        var angle=i*Math.PI/48;
+        var a=r*(1-Math.sin(angle)), b=r*(1-Math.cos(angle));
+        boundary.push(point(a,b));
+        curb.push(point(a-0.055*Math.sin(angle),b-0.055*Math.cos(angle)));
+      }
+      boundary.push(point(-overlap,r));
+      var shape=new T.Shape(boundary.map(function(p){return new T.Vector2(p[0],-p[1]);}));
+      var apron=new T.Mesh(new T.ShapeGeometry(shape),MV.mat(path,{rough:1}));
+      apron.rotation.x=-Math.PI/2;
+      apron.position.y=0.061;
+      apron.receiveShadow=true;
+      root.add(apron);
+      if(r>2) MV.ribbon(root,curb,0.055,0.069,0xd0ad79,{rough:1});
+    }
+    // Market junction. Wider turns on the house side, shorter beside the shop awnings.
+    [-1,1].forEach(function(sx){
+      [-1,1].forEach(function(sz){
+        corner(89+sx*1.5,sz*1.5,sx,0,0,sz,sx>0?4.4:3.25,0.15);
+      });
+    });
+    function ringEntrance(center,dx,dz,halfWidth,radius){
+      // The outside edge is a 19.35 m circle. Tangency to that circle and
+      // the straight curb fixes the fillet centre without a squared-off lip.
+      var outer=19.35, lateral=halfWidth+radius;
+      var along=Math.sqrt((outer+radius)*(outer+radius)-lateral*lateral);
+      [-1,1].forEach(function(sign){
+        var sideX=-dz*sign,sideZ=dx*sign;
+        var cx=center[0]+along*dx+lateral*sideX;
+        var cz=center[1]+along*dz+lateral*sideZ;
+        var turn=Math.atan2(along,lateral), shape=new T.Shape();
+        function add(u,v,first){
+          var x=cx-u*dx-v*sideX,z=cz-u*dz-v*sideZ;
+          shape[first?'moveTo':'lineTo'](x,-z);
+        }
+        add(radius+0.52,radius+0.32,true);
+        add(0,radius+0.32);
+        for(var i=0;i<=20;i++) add(radius*Math.sin(turn*i/20),radius*Math.cos(turn*i/20));
+        add(radius+0.52,radius*Math.cos(turn));
+        var apron=new T.Mesh(new T.ShapeGeometry(shape),MV.mat(path,{rough:1}));
+        apron.rotation.x=-Math.PI/2;
+        apron.position.y=0.061;
+        apron.receiveShadow=true;
+        root.add(apron);
+      });
+    }
+    ringEntrance(greens[2],-1,0,1.5,2.15);
     function connect(points) {
       var curve=new T.CatmullRomCurve3(points.map(function(p){return new T.Vector3(p[0],0,p[1]);}));
       road(curve.getPoints(30).map(function(v){return [v.x,v.z];}),1.45);
@@ -275,10 +329,14 @@
       MV.buildThemePark(root,d,x,z);
       if(d%2===0) {
         var e=greens[d+1];
+        ringEntrance(greens[d],1,0,1.45,2.15);
+        ringEntrance(e,-1,0,1.45,2.15);
         connect([[x+18,z],[x+27,z],[e[0]-27,e[1]],[e[0]-18,e[1]]]);
       }
       if(d<4) {
         var south=greens[d+2];
+        ringEntrance(greens[d],0,1,1.45,2.15);
+        ringEntrance(south,0,-1,1.45,2.15);
         connect([[x,z+18],[x,z+27],[south[0],south[1]-27],[south[0],south[1]-18]]);
       }
       // Low borders keep the sight lines between the four entrances open.
@@ -312,6 +370,7 @@
         BUILDINGS.push({id:BUILDINGS.length,kind:'house',house:33+k,name:'해솔마을 '+(k+1)+'호',
           x:c[0],z:c[1],w:4.5,d:3.7,yaw:angle+Math.PI,color:tint});
         road([pos(angle,18),pos(angle,21.5)],0.62);
+        ringEntrance(greens[d],Math.sin(angle),Math.cos(angle),0.62,0.84);
         for(var h=0;h<4;h++) {
           var u=pos(angle+0.125+h*0.028,22.1);
           MV.bush(root,u[0],u[1],1.04,h%2?0x5a9952:0x83b95e);
@@ -1671,7 +1730,7 @@
           if (hb && hb.house === b.house) out.push(i);
         }
       } else if (b.kind === 'shop') {
-        if (p.mode === 'shop' && Math.abs(p.x - 66.3) < 6 && Math.abs(p.z - b.z) < 3) out.push(i);
+        if (p.mode === 'shop' && Math.hypot(p.x - b.x, p.z - b.z) < 4.3) out.push(i);
       } else if (b.kind === 'factory') {
         if (p.mode === 'job' && Math.abs(p.x + 76) < 8 && Math.abs(p.z + 48) < 7) out.push(i);
       } else if (b.kind === 'bank') {

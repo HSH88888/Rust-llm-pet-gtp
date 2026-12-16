@@ -8,7 +8,7 @@
   var GARAGE = { cx: -47.6, cz: 9.8, hw: 3.4, hd: 2.6 };
   var REPAIR = { cx: -47.6, cz: -9.4, hw: 3.6, hd: 3.0 };
   var FACTORY = { cx: -76, cz: -48, hw: 6.4, hd: 5.2 };   // 북서쪽 — 태양광 단지 바로 위
-  var BANK = { cx: 71.0, cz: 21.2, hw: 4.2, hd: 3.2 };
+  var BANK = { cx: 55.0, cz: 35.5, hw: 4.2, hd: 3.2 };
 
   var CIRCUIT_CTRL = [
     [-56, 74], [-26, 74], [4, 74], [34, 74], [56, 72.5],
@@ -541,7 +541,6 @@
   // 상가 6칸 — 클로드판 축척(한 칸 6.9m 폭 · 4.8m 깊이 · 3.2m 높이)
   //  설계 단위: 폭(z) 4.6 · 깊이(x) 3.2 · 벽높이 2.1
   var SHOP_W = 4.6, SHOP_D = 3.2, SHOP_H = 2.1;
-  function shopZ(i) { return (i - 2.5) * (SHOP_W + 0.3); }
 
   function shopGoods(g, idx, col) {
     // 업종별 소품 — 가게 앞(서쪽 x=-SHOP_D/2 부근)에 진열한다.
@@ -622,22 +621,123 @@
     }
   }
 
-  function buildShops() {
-    // ---- 보도 · 광장 (마을 타원 동쪽 끝에서 가게 앞까지) — v3.4 상가를 대지 맨 오른쪽으로 밀었다
-    var walk = MV.roundedRectPoints(66.6, 73.2, -16.4, 16.4, 3.0, 1.6);
-    MV.ribbon(MV.root, walk, 2.6, 0.014, 0xd6ba83, { closed: true, rough: 0.98 });
-    MV.ribbon(MV.root, walk, 2.3, 0.02, 0xe6d0a2, { closed: true, rough: 0.97 });
-    // 보도 타일 결 (두 줄)
-    var tiles = [];
-    for (var t = 0; t < 34; t++) {
-      for (var c = 0; c < 2; c++) tiles.push({ x: 65.1 + c * 1.5, y: 0.024, z: -15.2 + t * 0.92, sx: 1, sy: 1, sz: 1 });
-    }
-    MV.inst(MV.root, MV.boxGeo(1.3, 0.004, 0.06), MV.mat(0xe0c898, { rough: 0.95 }), tiles, { shadow: false });
-    // 가게 앞 연석
-    MV.curbs([[64.8, -15.6], [64.8, 15.6]], 0.0, 0.05, 0xdcc9a4, 0.5);
+  // Same radius and offsets as layout::shop_center. Local -X faces the square.
+  MV.marketShop = function(i) {
+    var z=[-15.7,-10.6,-5,5,10.6,15.7][i], a=Math.asin(z/24);
+    return { x:57+24*Math.cos(a), z:z, yaw:-a };
+  };
 
+  function buildMarketCourt() {
+    var root=MV.root, cream=0xf3dbad, brick=0xc47853, jade=0x398982;
+    function arc(radius,angle) {
+      return [57+radius*Math.cos(angle),radius*Math.sin(angle)];
+    }
+    function band(r,width,y,color,lo,hi) {
+      var pts=[];
+      for(var i=0;i<=60;i++) pts.push(arc(r,lo+(hi-lo)*i/60));
+      MV.ribbon(root,pts,width,y,color,{rough:1});
+    }
+    // Travertine fan, with an uninterrupted centre line towards Haesol.
+    var fan=new T.Shape();
+    fan.moveTo(64,16);
+    fan.lineTo(64,-16);
+    fan.quadraticCurveTo(64,-19,70,-19);
+    for(var i=0;i<=80;i++){
+      var p=arc(26.6,0.8-i*0.02);
+      fan.lineTo(p[0],-p[1]);
+    }
+    fan.quadraticCurveTo(64,19,64,16);
+    var base=new T.Mesh(new T.ShapeGeometry(fan),MV.mat(cream,{rough:1}));
+    base.rotation.x=-Math.PI/2;
+    base.position.y=0.028;
+    base.receiveShadow=true;
+    root.add(base);
+    band(20.15,1.92,0.045,0xe4be8e,-0.9,0.9);
+    band(17.94,0.13,0.051,brick,-0.92,0.92);
+    band(18.30,0.065,0.051,0xfff4d2,-0.92,0.92);
+    band(22.15,0.10,0.051,brick,-0.87,0.87);
+    var tiles=[];
+    for(var t=-31;t<=31;t++){
+      var a=t*0.028, pt=arc(18.73,a);
+      if(Math.abs(pt[1])>1.8) tiles.push({x:pt[0],y:0.055,z:pt[1],ry:-a+Math.PI/4});
+    }
+    MV.inst(root,MV.boxGeo(0.26,0.012,0.26),MV.mat(jade),tiles,{shadow:false});
+    // Flush compass rose so the busiest crossing stays open.
+    var rose=MV.group(root,69.6,0,0);
+    [3.55,3.34,3.13,2.92].forEach(function(r,k){
+      MV.cyl(rose,r,r,0.012,[brick,0xffedbd,jade,0xffedbd][k],0,0.058+k*0.009,0,{seg:64,shadow:false});
+    });
+    for(var j=0;j<16;j++){
+      var petal=MV.group(rose,0,0,0,j*Math.PI/8);
+      var len=j%2?0.83:1.22;
+      MV.sph(petal,1,j%2?0xe79254:jade,0,0.098,len+0.25,{sx:0.26,sy:0.012,sz:len,wseg:10,hseg:5,shadow:false});
+    }
+    MV.cyl(rose,0.6,0.6,0.02,0xe69537,0,0.116,0,{seg:24});
+    function bed(x,z,r,seed) {
+      var g=MV.group(root,x,0,z);
+      MV.cyl(g,r,r*0.95,0.26,0xc48463,0,0.14,0,{seg:24});
+      MV.cyl(g,r+0.04,r+0.04,0.09,0xffedcf,0,0.3,0,{seg:24});
+      MV.cyl(g,r-0.1,r-0.1,0.055,0x559453,0,0.35,0,{seg:24});
+      var top=MV.group(g,0,0.38,0);
+      MV.flowers(top,0,0,r*0.78,24,[0xf45d69,0xffbb36,0xfff0ee],seed);
+      for(var k=0;k<8;k++){
+        var a=k*Math.PI/4;
+        MV.sph(top,0.19,k%2?0xff848e:0xffd55b,Math.cos(a)*r*0.68,0.25,Math.sin(a)*r*0.68,{wseg:7,hseg:5});
+      }
+    }
+    [-1,1].forEach(function(s){
+      var z=9.4*s, cafe=MV.group(root,68.8,0,z);
+      MV.cyl(cafe,0.055,0.07,2.65,0x754934,0,1.34,0,{seg:8});
+      MV.cyl(cafe,0.89,0.89,0.13,0xb67948,0,0.84,0,{seg:24});
+      for(var i=0;i<10;i++){
+        var cloth=new T.ConeGeometry(1.67,0.68,1,1,true,Math.PI*i/5,Math.PI/5);
+        var sail=new T.Mesh(cloth,MV.mat(i%2?0xffefce:(s>0?jade:0xe46451),{rough:1}));
+        sail.position.y=2.62;
+        sail.castShadow=true;
+        cafe.add(sail);
+      }
+      MV.sph(cafe,0.135,0xc48a43,0,3,0);
+      [-1,1].forEach(function(side) {
+        MV.cyl(cafe,0.32,0.25,0.54,0x946245,0,0.3,side*1.31,{seg:12});
+        MV.cyl(cafe,0.38,0.38,0.1,0xf6ad54,0,0.59,side*1.31,{seg:12});
+      });
+      bed(68.8,s*6.2,0.98,37+s);
+      bed(68.8,s*12.65,1.02,47+s);
+      MV.bench(65.0,s*9.3,Math.PI/2);
+      MV.lamp(70.2,s*5.45,2.6);
+      MV.lamp(65.2,s*14.2,2.7);
+      // A pair of planters framing the central gate.
+      bed(81.7,s*2.05,0.62,64+s);
+      bed(BANK.cx+s*4.05,30.9,0.82,72+s);
+      MV.lamp(BANK.cx+s*3,30.3,2.7);
+    });
+    MV.ribbon(root,[[66.3,15.2],[64,22],[60,27],[55,28.5],[55,32]],1.7,0.04,cream,{rough:1});
+    MV.box(root,10.5,0.04,3.1,cream,BANK.cx,0.025,30.98,{shadow:false});
+    // Low crescent borders frame the court without obscuring the shop signs.
+    [-1,1].forEach(function(s){
+      var beds=[];
+      for(var k=0;k<=18;k++){
+        var a=0.2+k*0.069;
+        var x=64.05+3.3*Math.sin(a), z=s*(11.1+5.3*Math.cos(a));
+        beds.push([x,z]);
+        MV.sph(root,0.33,k%2?0x60964e:0x438351,x,0.31,z,{wseg:7,hseg:5});
+        MV.sph(root,0.17,[0xffcc62,0xff859b,0xfffaf1][k%3],x,0.59,z,{wseg:7,hseg:5});
+      }
+      MV.ribbon(root,beds,0.54,0.072,0xab6d47);
+      var bx=BANK.cx+s*5.45;
+      MV.bench(bx,32.2,Math.PI);
+      for(var i=0;i<9;i++){
+        MV.bush(root,bx+s*0.25,33.4+i*0.68,1.13);
+        MV.flowers(root,bx+s,33.4+i*0.68,0.38,6,[0xffadb7,0xffd867,0xfff8e5],i);
+      }
+    });
+  }
+
+  function buildShops() {
+    buildMarketCourt();
     SHOPS.forEach(function (s, idx) {
-      var g = MV.group(MV.root, 71.0, 0, shopZ(idx), 0);
+      var spot = MV.marketShop(idx);
+      var g = MV.group(MV.root, spot.x, 0, spot.z, spot.yaw);
       var base = new T.Color(s.color);
       var wall = MV.mat(base.clone().lerp(new T.Color(0xfff8ec), 0.7), { rough: 0.9 });
       var band = MV.mat(base, { rough: 0.75 });
@@ -741,19 +841,6 @@
       MV.flatten(g);
     });
 
-    // ---- 거리 가로등·벤치·쓰레기통·화분
-    [-13.4, -6.4, 6.4, 13.4].forEach(function (z) { MV.lamp(65.4, z, 2.4); });
-    [[-13.8, 1], [-6.4, -1], [6.4, 1], [13.8, -1]].forEach(function (p) {
-      MV.bench(64.9, p[0], -Math.PI / 2);
-      MV.cyl(MV.root, 0.17, 0.15, 0.46, null, 64.7, 0.23, p[0] + p[1] * 0.9, { material: MV.mat(0x6f7a6a, { rough: 0.85 }), seg: 12 });
-    });
-    // 화분 줄 — 보도 가장자리
-    for (var pf = 0; pf < 6; pf++) {
-      var pz2 = -14.0 + pf * 5.6;
-      if (Math.abs(pz2 - 0.4) < 4.0) continue;   // 길 입구는 비워 둔다
-      MV.cyl(MV.root, 0.26, 0.2, 0.4, 0xb98a62, 65.5, 0.2, pz2, { seg: 12, rough: 0.9 });
-      MV.flowers(MV.root, 65.5, pz2, 0.26, 6, [0xff9db5, 0xffd166, 0xfff3e2], pf);
-    }
     // 거리 표지 (마을 → 상가)
     (function shopSign() {
       var g = MV.group(MV.root, 65.4, 0, -17.2, 0.35);
@@ -1350,12 +1437,8 @@
     MV.ribbon(MV.root, [[3.0, -20.4], [2.6, -24.2], [2.0, -28.6], [2.0, -30.6]], 2.3, 0.019, 0xe0c795, { rough: 0.97 });
     // 마을 광장 → 상가 북끝
     MV.ribbon(MV.root, [[54.0, -22.4], [58.0, -20.4], [62.0, -18.2], [65.4, -16.4], [66.3, -15.2]], 1.5, 0.019, 0xe0c795, { rough: 0.97 });
-    // 은행 → 상가 보도 남끝
-    MV.ribbon(MV.root, [[69.6, 16.9], [68.2, 16.6], [66.3, 15.2]], 1.4, 0.019, 0xe0c795, { rough: 0.97 });
     // 둘레 길 → 협동조합 공장 (북서쪽)
     MV.ribbon(MV.root, [[-74, -23.6], [-74, -32], [-74, -41.0]], 2.0, 0.019, 0xe0c795, { rough: 0.97 });
-    // 상가 보도 → 은행 입구
-    MV.ribbon(MV.root, [[66.3, 15.2], [68.2, 16.6], [69.6, 16.9]], 1.5, 0.019, 0xe0c795, { rough: 0.97 });
     // 차고·수리소 ↔ 타원 트랙
     MV.ribbon(MV.root, [[-44.2, 0], [-51.0, 0], [-56.0, 2.6], [-58.2, 5.2]], 1.6, 0.019, 0xe0c795, { rough: 0.97 });
     MV.ribbon(MV.root, [[-52.4, -14.5], [-52.4, 0], [-52.4, 14.0]], 1.5, 0.019, 0xe0c795, { rough: 0.97 });
@@ -1363,7 +1446,7 @@
     MV.ribbon(MV.root, [[-47.6, 13.2], [-47.6, 26], [-47.6, 35], [-47.6, 39.2]], 1.95, 0.019, 0xe0c795, { rough: 0.97 });
     MV.textPlane(MV.root, ['→ 피트 레인'], 3.2, -52.4, 2.3, 30.0, { px: 100, color: '#fffaf0', pad: 0.24, bg: 'rgba(70,78,88,0.9)', ry: -Math.PI / 2 });
     // 대지 둘레 길
-    MV.ribbon(MV.root, MV.roundedRectPoints(-86, 80, -24, 28.5, 9, 3), 1.5, 0.016, 0xdfcba2, { closed: true, rough: 0.98 });
+    MV.ribbon(MV.root, MV.roundedRectPoints(-86, 89, -24, 28.5, 9, 3), 1.5, 0.016, 0xead29f, { closed: true, rough: 0.98 });
 
     // ---- 자동차 서킷 위 차 세 대 — v4.2.0 에서 **모두 없앴다**.
     //  트랙 위에 세워 둔 더미 차가 주행을 막고 아스팔트를 가려 사용자가 사진으로 지적했다.

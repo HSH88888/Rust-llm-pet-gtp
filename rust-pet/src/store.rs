@@ -532,7 +532,10 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
         // 마을 배치가 바뀐 버전(v4: 큰 고리 마을, v5: 가운데 마을·서쪽 트랙·동쪽 상가) 이전 저장의
         // 좌표는 새 마을과 맞지 않으므로 위치·보금자리는 새 마을의 시작 자리로 두고,
         // 기분·살림·전적·가구·장부만 이어받는다.
-        if version >= WORLD_VERSION {
+        // Staff sleep at their workplace. Relocate only the two moved posts on upgrade.
+        let moved_post = matches!(tgt, crate::world::MERCHANT | crate::world::BANKER)
+            && (p.home_x - home_x).hypot(p.home_z - home_z) > 0.1;
+        if version >= WORLD_VERSION && !moved_post {
             p.pos = pos;
             p.vel = vel;
             p.yaw = yaw;
@@ -989,6 +992,23 @@ mod tests {
         assert!(back.pets[20].at_home || !back.pets[20].at_home);
         assert_eq!(back.pets[20].name, "단추");
         assert!(back.pets[20].wallet.money >= 0);
+    }
+
+    #[test]
+    fn old_market_staff_follow_their_new_posts() {
+        let mut w = World::new();
+        let staff = [crate::world::BANKER, crate::world::MERCHANT];
+        for i in staff {
+            w.pets[i].home_x = 71.0;
+            w.pets[i].pos = [71.0, 0.0, 21.2];
+            w.pets[i].wallet.money = 1234567;
+        }
+        let back = decode_world(&encode_world(&w)).unwrap();
+        for i in staff {
+            let p = &back.pets[i];
+            assert_eq!([p.home_x, p.home_z], crate::world::home_point(i).0);
+            assert_eq!(p.wallet.money, 1234567);
+        }
     }
 
     #[test]

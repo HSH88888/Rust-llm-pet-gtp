@@ -1,26 +1,53 @@
-// Linear lighting, distance fog and a local-coordinate vertex pipeline.
-struct Camera { view_proj: mat4x4<f32>, eye: vec4<f32>, sun: vec4<f32>, sky: vec4<f32> };
-@group(0) @binding(0) var<uniform> camera: Camera;
-struct In {
-  @location(0) pos: vec3<f32>, @location(1) normal: vec3<f32>,
-  @location(2) color: vec3<f32>, @location(3) offset_scale: vec4<f32>
-};
-struct Out {
-  @builtin(position) clip: vec4<f32>, @location(0) world: vec3<f32>,
-  @location(1) normal: vec3<f32>, @location(2) color: vec3<f32>
-};
-@vertex fn vs_main(v: In) -> Out {
-  var o: Out;
-  o.world = v.pos * v.offset_scale.w + v.offset_scale.xyz;
-  o.clip = camera.view_proj * vec4<f32>(o.world, 1.0);
-  o.normal = v.normal; o.color = v.color;
-  return o;
+// Cook-Torrance GGX direct light, hemisphere ambient and filtered sun shadows.
+struct Camera { view_proj:mat4x4<f32>, light_view_proj:mat4x4<f32>, eye:vec4<f32>, sun:vec4<f32>, sun_color:vec4<f32>, sky:vec4<f32>, params:vec4<f32> };
+@group(0) @binding(0) var<uniform> camera:Camera;
+@group(0) @binding(1) var shadow_tex:texture_depth_2d;
+@group(0) @binding(2) var shadow_sampler:sampler_comparison;
+struct In { @location(0) pos:vec3<f32>, @location(1) normal:vec3<f32>, @location(2) color:vec3<f32>, @location(3) offset_scale:vec4<f32> };
+struct Out { @builtin(position) clip:vec4<f32>, @location(0) world:vec3<f32>, @location(1) normal:vec3<f32>, @location(2) color:vec3<f32> };
+@vertex fn vs_shadow(v:In)->@builtin(position) vec4<f32>{
+    return camera.light_view_proj*vec4<f32>(v.pos*v.offset_scale.w+v.offset_scale.xyz,1.);
 }
-@fragment fn fs_main(i: Out) -> @location(0) vec4<f32> {
-  let n = normalize(i.normal);
-  let diffuse = max(dot(n, normalize(camera.sun.xyz)), 0.0);
-  let hemi = 0.28 + 0.24 * max(n.y, 0.0);
-  let lit = i.color * (hemi + 0.72 * diffuse * camera.sun.w);
-  let fog = smoothstep(340.0, 730.0, distance(camera.eye.xyz, i.world));
-  return vec4<f32>(mix(lit, camera.sky.xyz, fog), 1.0);
+@vertex fn vs_main(v:In)->Out{
+    var o:Out;
+    o.world=v.pos*v.offset_scale.w+v.offset_scale.xyz;
+    o.clip=camera.view_proj*vec4<f32>(o.world,1.);
+    o.normal=v.normal;o.color=v.color;return o;
+}
+fn sun_visibility(p:vec3<f32>,n:vec3<f32>,nl:f32)->f32{
+    let clip=camera.light_view_proj*vec4<f32>(p+n*0.16,1.);
+    let q=clip.xyz/clip.w;
+    let uv=q.xy*vec2<f32>(0.5,-0.5)+vec2<f32>(0.5);
+    if(any(uv<vec2<f32>(0.0))||any(uv>vec2<f32>(1.0))||q.z<0.0||q.z>1.0){return 1.0;}
+    let bias=0.00025+0.0007*(1.0-nl);
+    var sum=0.0;
+    for(var y=-1;y<=1;y=y+1){for(var x=-1;x<=1;x=x+1){
+        sum=sum+textureSampleCompareLevel(shadow_tex,shadow_sampler,uv+vec2<f32>(f32(x),f32(y))*camera.params.w,q.z-bias);
+    }}
+    let edge=min(min(uv.x,uv.y),min(1.0-uv.x,1.0-uv.y));
+    return mix(1.0,sum/9.0,smoothstep(0.0,0.035,edge));
+}
+fn fresnel(c:f32,f0:vec3<f32>)->vec3<f32>{return f0+(vec3<f32>(1.0)-f0)*pow(1.0-c,5.0);}
+fn ggx(nh:f32,a:f32)->f32{let a2=a*a;let d=nh*nh*(a2-1.0)+1.0;return a2/max(3.14159265*d*d,0.00001);}
+fn smith(nv:f32,k:f32)->f32{return nv/max(nv*(1.0-k)+k,0.00001);}
+@fragment fn fs_main(i:Out)->@location(0) vec4<f32>{
+    let n=normalize(i.normal);
+    let v=normalize(camera.eye.xyz-i.world);
+    let l=normalize(camera.sun.xyz);
+    let h=normalize(v+l+vec3<f32>(0.00001));
+    let nl=max(dot(n,l),0.0);let nv=max(dot(n,v),0.001);
+    let nh=max(dot(n,h),0.0);let hv=clamp(dot(h,v),0.0,1.0);
+    // Natural terrain/wood/leaves are dielectrics; material values vary with color.
+    let albedo=pow(clamp(i.color,vec3<f32>(0.0),vec3<f32>(1.0)),vec3<f32>(2.2));
+    let roughness=clamp(0.70+0.20*(1.0-i.color.g),0.45,0.95);
+    let metalness=0.0;let a=roughness*roughness;let k=(roughness+1.0)*(roughness+1.0)/8.0;
+    let f=fresnel(hv,mix(vec3<f32>(0.04),albedo,metalness));
+    let spec=ggx(nh,a)*smith(nv,k)*smith(nl,k)*f/max(4.0*nv*nl,0.001);
+    let diffuse=(vec3<f32>(1.0)-f)*(1.0-metalness)*albedo/3.14159265;
+    let vis=sun_visibility(i.world,n,nl);
+    let direct=(diffuse+spec)*camera.sun_color.rgb*camera.sun.w*nl*vis;
+    let ambient=albedo*camera.params.z*mix(vec3<f32>(0.48,0.39,0.28),vec3<f32>(0.78,0.90,1.0),clamp(n.y*0.5+0.5,0.0,1.0));
+    let distance_m=distance(camera.eye.xyz,i.world);
+    let fog=max(smoothstep(340.0,730.0,distance_m),1.0-exp(-distance_m*0.00032));
+    return vec4<f32>(mix(direct+ambient,camera.sky.xyz,fog),1.0);
 }

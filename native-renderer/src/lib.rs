@@ -1,5 +1,6 @@
 pub mod terrain;
 pub mod renderer;
+pub mod lighting;
 mod app;
 #[cfg(not(target_os="android"))]
 pub fn run_desktop(){env_logger::init();app::run(winit::event_loop::EventLoop::new().expect("event loop"));}

@@ -354,6 +354,18 @@ impl Drop for Society{fn drop(&mut self){self.tx.take();if let Some(j)=self.join
         assert_eq!(fs::read(d.join(SAVE)).unwrap(),b"preserve damaged save");
         fs::remove_dir_all(d).unwrap();
     }
-    #[test]fn travel_on_trunk(){let mut s=State::fresh();let mut b=PetBrain::in_memory();let r=&mut s.robots[0];r.goal=Goal::Explore;r.destination=[1,0];r.z=1024.;
-        for _ in 0..180{s.step(&mut b);}assert_eq!(s.robots[0].region,[1,0]);assert!(s.robots[0].visits>0);}
+    #[test]fn travel_on_trunk(){
+        for shuttle in [false,true]{
+            let mut s=State::fresh();let mut b=PetBrain::in_memory();let dest=town([1,0]);
+            let r=&mut s.robots[0];r.goal=Goal::Explore;r.destination=[1,0];r.z=1024.;r.shuttle=shuttle;
+            let distance=(dest.x-r.x).hypot(dest.z-r.z);let speed=if shuttle{28.}else{7.};
+            let ticks=(distance/speed).ceil() as usize;
+            for n in 0..ticks{ s.step(&mut b);
+                if n+1<ticks{assert_eq!(s.robots[0].region,[0,0]);}
+            }
+            assert_eq!(s.robots[0].region,[1,0]);assert_eq!(s.robots[0].visits,1);
+            assert!((s.robots[0].x-dest.x).abs()<1e-6);assert!((s.robots[0].z-dest.z).abs()<1e-6);
+            assert_eq!(s.robots[0].rides,u32::from(shuttle));
+        }
+    }
 }

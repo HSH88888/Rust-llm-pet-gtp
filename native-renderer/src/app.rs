@@ -5,7 +5,7 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>,legacy_d
     let mut window:Option<Arc<Window>>=None;
     let mut renderer:Option<Renderer>=None;
     let mut society:Option<crate::society::Society>=None;let mut society_time=Instant::now();
-    let mut camera=Camera::default();if legacy_dir.is_some(){camera.x=22.;camera.z=2.;camera.distance=70.;camera.yaw=-0.35;}
+    let mut camera=Camera::default();let mut follow:Option<usize>=None;let mut paused=false;if legacy_dir.is_some(){camera.x=22.;camera.z=2.;camera.distance=70.;camera.yaw=-0.35;}
     let mut legacy_frame=crate::legacy::Frame::default();let mut legacy_poll=Instant::now();let mut dragging=false;
     let mut last:Option<(f64,f64)>=None;
     let mut touches=std::collections::BTreeMap::<u64,(f64,f64)>::new();
@@ -20,7 +20,7 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>,legacy_d
             Event::Resumed=>{
                 if legacy_dir.is_none()&&society.is_none(){society=Some(crate::society::Society::start(save_dir.clone()));society_time=Instant::now();}
                 if renderer.is_none(){
-                    if window.is_none(){match WindowBuilder::new().with_title("Rust Pet GTP - Native Terrain Preview").build(target){
+                    if window.is_none(){match WindowBuilder::new().with_title("Rust Pet GTP - Living World").build(target){
                         Ok(w)=>window=Some(Arc::new(w)),Err(e)=>{log::error!("Window: {e}");
                             #[cfg(not(target_os="android"))]
                             if smoke_frames.is_some(){panic!("Window creation failed: {e}");}
@@ -53,11 +53,11 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>,legacy_d
                     }
                     WindowEvent::MouseInput{state,button:MouseButton::Left,..}=>{dragging=state==ElementState::Pressed;last=None;}
                     WindowEvent::CursorMoved{position,..}=>{
-                        if dragging{if let Some((x,z))=last{pan(&mut camera,position.x-x,position.y-z);}last=Some((position.x,position.y));}
+                        if dragging{follow=None;if let Some((x,z))=last{pan(&mut camera,position.x-x,position.y-z);}last=Some((position.x,position.y));}
                     }
                     WindowEvent::MouseWheel{delta,..}=>{let y=match delta{MouseScrollDelta::LineDelta(_,y)=>y,MouseScrollDelta::PixelDelta(p)=>p.y as f32/40.};camera.zoom((-0.12*y).exp());}
                     WindowEvent::Touch(t)=>match t.phase{
-                        TouchPhase::Started=>{touches.insert(t.id,(t.location.x,t.location.y));}
+                        TouchPhase::Started=>{follow=None;touches.insert(t.id,(t.location.x,t.location.y));}
                         TouchPhase::Moved=>{
                             if touches.contains_key(&t.id){
                                 let old=gesture(&touches);
@@ -89,13 +89,28 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>,legacy_d
                         if let Some(dir)=&legacy_dir{if legacy_poll.elapsed().as_millis()>=250{
                             if let Ok(f)=crate::legacy::read_frame(&dir.join("legacy-live.json")){legacy_frame=f;}legacy_poll=Instant::now();
                         }}
+                        #[cfg(target_os="android")]
+                        if let Some(cmd)=crate::mobile::take(){
+                            use crate::mobile::Command;
+                            match cmd{
+                                Command::Home=>{camera=Camera::default();follow=None;}
+                                Command::Follow(id)=>{follow=Some(id);camera.distance=32.;}
+                                Command::Pause(v)=>paused=v,
+                                Command::Rotate=>camera.yaw+=0.55,
+                                Command::Zoom(f)=>camera.zoom(f),
+                                Command::Work(w)=>{if let Some(s)=&society{if !s.submit(w){crate::mobile::notice("AI 작업 중입니다. 다시 시도하세요.");}}}
+                            }
+                        }
                         let snapshot=if let Some(s)=&society{
-                            if society_time.elapsed().as_millis()>=250{s.tick();society_time=Instant::now();}s.snapshot()
+                            if !paused&&society_time.elapsed().as_millis()>=250{s.tick();society_time=Instant::now();}s.snapshot()
                         }else{crate::society::Snapshot::default()};
+                        if let Some(id)=follow{if let Some(a)=snapshot.avatars.iter().find(|a|a.id==id){let k=(dt*8.).min(1.);camera.x+=(a.x-camera.x)*k;camera.z+=(a.z-camera.z)*k;}}
                         if keys.contains(&KeyCode::KeyF){if let Some(a)=snapshot.avatars.first(){camera.x=a.x;camera.z=a.z;}}
                         if let Some(r)=&mut renderer{match r.render(&camera,&snapshot,legacy_dir.as_ref().map(|_|&legacy_frame)){
                             Ok(())=>{
                                 let now=Instant::now();if let Some(prev)=last_present{r.frame_interval(now.duration_since(prev).as_secs_f64());}last_present=Some(now);
+                                #[cfg(target_os="android")]
+                                crate::mobile::publish(&snapshot,&r.stats,paused);
                                 if report.elapsed().as_secs_f64()>=1.0{let s=r.stats;
                                     log::info!("GTP PERF {:.1} FPS {:.1} ms scale {:.0}% {}x{} chunks {}/{} pending {} LOD {:?} trees {} draws {} triangles {} mesh {:.2} MiB targets ~{:.2} MiB budget skipped {}",s.fps,s.frame_ms,s.scale*100.,s.width,s.height,s.visible,s.resident,s.pending,s.lod,s.trees,s.draws,s.triangles,s.geometry_bytes as f64/1048576.,s.render_target_bytes as f64/1048576.,s.budget_dropped);
                                     #[cfg(not(target_os="android"))]

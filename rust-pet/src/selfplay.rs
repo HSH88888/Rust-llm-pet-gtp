@@ -221,6 +221,7 @@ impl Brain {
         let fisher = fisher_from(&anchor);
         let model_before = self.model.clone();
         let taught_before = self.taught_all().clone();
+        let taught_count_before=taught_before.len();
 
         // ---- ① 가장 헷갈리는 감정 쌍 찾기
         let mut pair = (0usize, 1usize, -1.0f32);
@@ -274,6 +275,11 @@ impl Brain {
                 }
                 let state = emo * VARIANT_COUNT + 1;
                 // ① 이 말투를 **기억**한다 — 가중치를 건드리지 않으니 잊을 것이 없다.
+                // Never overwrite a human-taught phrase or evict older lessons.
+                let needle=crate::encoder::normalize(text);
+                if self.taught_all().len()>=crate::brain_v2::TAUGHT_LIMIT ||
+                    self.taught_all().iter().any(|t|t.text==needle) ||
+                    easy.iter().chain(holdout.iter()).any(|(t,_)|crate::encoder::normalize(t)==needle){continue;}
                 self.remember_only(text, state);
                 // ② 가중치도 아주 조금 움직여 본다(EWC 로 옛 기억을 붙잡고). 기초가 흔들리면 되돌린다.
                 let model_before = self.model.clone();
@@ -326,7 +332,7 @@ impl Brain {
         } else if fixed > 0 {
             self.mark_dirty();
         }
-        let learned = if restored { 0 } else { fixed };
+        let learned = if restored { 0 } else { self.taught_all().len().saturating_sub(taught_count_before) };
 
         HybridReport {
             self_play: SelfPlayReport {
@@ -349,7 +355,7 @@ impl Brain {
             ewc_params: fisher.iter().filter(|f| **f > 0.01).count(),
             ewc_lambda: lambda,
             learned,
-            weights,
+            weights:if restored{0}else{weights},
         }
     }
 

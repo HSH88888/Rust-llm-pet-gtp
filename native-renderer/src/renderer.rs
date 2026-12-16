@@ -13,7 +13,7 @@ use winit::window::Window;
 struct Uniform { view_proj:[[f32;4];4],light_view_proj:[[f32;4];4],eye:[f32;4],sun:[f32;4],sun_color:[f32;4],sky:[f32;4],params:[f32;4], display:[f32;4] }
 struct GpuChunk { vertices:wgpu::Buffer, features:Option<(wgpu::Buffer,u32)>, trees:Vec<[f64;5]>, bytes:usize, low:f32, high:f32 }
 pub struct Camera {pub x:f64,pub z:f64,pub yaw:f32,pub distance:f32,pub elevation:f32,pub hour:f32}
-impl Default for Camera {fn default()->Self{Self{x:950.,z:950.,yaw:0.65,distance:180.,elevation:0.62,hour:15.5}}}
+impl Default for Camera {fn default()->Self{Self{x:1024.,z:1024.,yaw:0.65,distance:100.,elevation:0.62,hour:15.5}}}
 impl Camera {
     pub fn pan(&mut self,dx:f64,dz:f64){self.x=(self.x+dx).clamp(-t::LIMIT,t::LIMIT);self.z=(self.z+dz).clamp(-t::LIMIT,t::LIMIT);}
     pub fn zoom(&mut self,factor:f32){self.distance=(self.distance*factor).clamp(2.,620.);}

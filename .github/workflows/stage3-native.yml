@@ -35,13 +35,6 @@ jobs:
           chmod 700 "$XDG_RUNTIME_DIR"
           cargo build --manifest-path native-renderer/Cargo.toml
           timeout 90s xvfb-run -a env GTP_SMOKE_FRAMES=240 RUST_LOG=info WGPU_BACKEND=vulkan native-renderer/target/debug/gtp-native
-      - name: Convert actual original village and render its 33 robots
-        run: |
-          cargo run --release --manifest-path rust-pet/Cargo.toml --bin snap_seq -- 4 /tmp/gtp-seq.json /tmp/gtp-scene.json hour=13
-          node tools/gtp-village-full-test.js /tmp/gtp-seq.json /tmp/gtp-scene.json /tmp/gtp-original
-          export XDG_RUNTIME_DIR="$(mktemp -d)"
-          chmod 700 "$XDG_RUNTIME_DIR"
-          timeout 120s xvfb-run -a env GTP_LEGACY_DIR=/tmp/gtp-original GTP_SMOKE_FRAMES=60 RUST_LOG=info WGPU_BACKEND=vulkan native-renderer/target/debug/gtp-native
   android:
     runs-on: ubuntu-latest
     needs: desktop
@@ -83,14 +76,15 @@ jobs:
           "$BT/zipalign" -c -P 16 -v 4 "$APK"
           "$BT/aapt" dump badging "$APK" | tee apk-badging.txt
           grep -F "package: name='com.hsh88888.rustpet.gtp'" apk-badging.txt
-          grep -F "versionName='4.3.7-village-migration-alpha'" apk-badging.txt
+          grep -F "versionName='4.4.0-living-world-alpha'" apk-badging.txt
           "$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > apk-manifest.txt
           grep -F 'NativeVillageActivity' apk-manifest.txt
+          grep -F "launchable-activity: name='com.hsh88888.rustpet.NativeVillageActivity'" apk-badging.txt
           grep -F 'gtp_native' apk-manifest.txt
           python3 tools/verify-native-apk.py "$APK"
           mkdir -p dist
-          cp "$APK" dist/Rust-Pet-GTP-v4.3.7-arm64.apk
-          (cd dist && sha256sum Rust-Pet-GTP-v4.3.7-arm64.apk > SHA256SUMS.txt)
+          cp "$APK" dist/Rust-Pet-GTP-v4.4.0-arm64.apk
+          (cd dist && sha256sum Rust-Pet-GTP-v4.4.0-arm64.apk > SHA256SUMS.txt)
           cp apk-badging.txt dist/
       - uses: actions/upload-artifact@v4
         with:

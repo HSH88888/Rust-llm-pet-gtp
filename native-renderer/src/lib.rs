@@ -6,6 +6,7 @@ pub mod stream;
 pub mod society;
 pub mod legacy;
 mod app;
+#[cfg(target_os="android")]mod mobile;
 #[cfg(not(target_os="android"))]
 pub fn run_desktop(){
     env_logger::init();
@@ -20,7 +21,7 @@ pub fn run_desktop(){
 pub fn android_main(android_app:winit::platform::android::activity::AndroidApp){
     use winit::platform::android::EventLoopBuilderExtAndroid;
     android_logger::init_once(android_logger::Config::default().with_max_level(log::LevelFilter::Info));
-    let legacy=android_app.internal_data_path();
+    let dir=android_app.internal_data_path().map(|p|p.join("native-society-v1"));
     let event_loop=winit::event_loop::EventLoopBuilder::new().with_android_app(android_app).build().expect("Android event loop");
-    app::run(event_loop,None,legacy);
+    app::run(event_loop,dir,None);
 }

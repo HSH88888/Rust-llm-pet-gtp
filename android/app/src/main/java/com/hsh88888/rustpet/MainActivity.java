@@ -39,6 +39,8 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
     private static final long TICK_MS = 500L;
 
     private long handle;
+    private boolean nativeHandoff;
+    private boolean exportingVillage;
     private Pet3DView petView;
     private PetHud hud;
     private FrameLayout root;
@@ -400,12 +402,27 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
 
     @Override
     public void onNativePreview() {
-        if (!BuildConfig.NATIVE_PREVIEW) return;
-        try {
-            startActivity(new Intent(this, android.app.NativeActivity.class));
-        } catch (RuntimeException e) {
-            hud.toast("네이티브 3D를 열지 못했어요: " + e.getMessage());
-        }
+        if (!BuildConfig.NATIVE_PREVIEW || exportingVillage || handle==0) return;
+        if(petView.inBuilding())petView.exitBuilding();
+        exportingVillage=true;
+        hud.toast("기존 마을과 로봇 모델을 Rust 그래픽으로 변환합니다.");
+        petView.exportVillage(error->{
+            exportingVillage=false;
+            if(error!=null){hud.toast("마을 변환 실패: "+error);return;}
+            if(isFinishing()||isDestroyed()||handle==0)return;
+            try{
+                ticker.removeCallbacks(tickTask);
+                NativePet.nativeWorldSave(handle);
+                NativePet.nativeClose(handle);handle=0;petView.setHandle(0);
+                nativeHandoff=true;
+                startActivity(new Intent(this, NativeVillageActivity.class));
+            }catch(RuntimeException e){
+                nativeHandoff=false;
+                if(handle==0){handle=NativePet.nativeOpen(getFilesDir().getAbsolutePath());petView.setHandle(handle);}
+                ticker.removeCallbacks(tickTask);ticker.postDelayed(tickTask,TICK_MS);
+                hud.toast("네이티브 마을을 열지 못했어요: "+e.getMessage());
+            }
+        });
     }
 
     private void askUpdate(UpdateCheck.Info info) {
@@ -839,6 +856,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
     @Override
     protected void onResume() {
         super.onResume();
+        if(nativeHandoff){nativeHandoff=false;if(handle==0){handle=NativePet.nativeOpen(getFilesDir().getAbsolutePath());petView.setHandle(handle);}rememberTick(System.currentTimeMillis());}
         petView.onResume();
         hud.setServiceOn(PetWorldService.isEnabled(this));
         // 설치 권한을 켜고 돌아왔으면 받아 둔 APK 로 이어서 설치한다(v4.2.1).
@@ -875,7 +893,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         ticker.removeCallbacks(tickTask);
         if (listening) stopListening();
         if (handle != 0) NativePet.nativeWorldSave(handle);
-        if (PetWorldService.isEnabled(this)) startWorldService(PetWorldService.ACTION_RESUME);
+        if (!nativeHandoff && PetWorldService.isEnabled(this)) startWorldService(PetWorldService.ACTION_RESUME);
         petView.onPause();
         super.onPause();
     }

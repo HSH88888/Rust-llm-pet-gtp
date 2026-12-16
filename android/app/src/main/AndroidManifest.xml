@@ -39,7 +39,7 @@
 
         <!-- Separate opt-in Rust GPU preview, leaving the village WebView untouched. -->
         <activity
-            android:name="android.app.NativeActivity"
+            android:name=".NativeVillageActivity"
             android:label="GTP Native 3D"
             android:enabled="${nativePreviewEnabled}"
             android:exported="false"

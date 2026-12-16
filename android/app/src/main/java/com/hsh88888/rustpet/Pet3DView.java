@@ -47,6 +47,21 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
     private Listener listener;
     private long handle;
     private String lastJson = "";
+    private volatile java.util.function.Consumer<String> villageCallback;
+    private java.io.FileOutputStream villageStream;
+    private long villageBytes;
+    private static final long MAX_VILLAGE_BYTES = 128L * 1024 * 1024;
+    public void exportVillage(java.util.function.Consumer<String> callback) {
+        if (!pageReady || lastJson.isEmpty()) { callback.accept("마을을 아직 불러오는 중입니다."); return; }
+        if (villageCallback != null) { callback.accept("이미 마을을 변환하고 있습니다."); return; }
+        villageCallback=callback;
+        js("window.PetApp && PetApp.exportVillage()");
+    }
+    private void villageDone(String error) {
+        java.util.function.Consumer<String> c=villageCallback;villageCallback=null;
+        if(c!=null)post(()->c.accept(error));
+    }
+    private java.io.File villageFile(String name){return new java.io.File(getContext().getFilesDir(),name);}
 
     private volatile String overlay = "";
     private volatile String buildingInfo = "";
@@ -249,6 +264,35 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
     // ------------------------------------------------------------ JS → Java
 
     private class Bridge {
+        @JavascriptInterface public synchronized boolean villageBegin() {
+            if(villageCallback==null||villageStream!=null)return false;
+            try{
+                villageStream=new java.io.FileOutputStream(villageFile("legacy-village.tmp"));
+                villageStream.write(new byte[]{'G','T','P','V','I','L','1',0});villageBytes=8;return true;
+            }catch(java.io.IOException e){villageAbort(e.toString());return false;}
+        }
+        @JavascriptInterface public synchronized boolean villageBlock(String data) {
+            if(villageStream==null||data==null||data.length()>300000)return false;
+            try{
+                byte[] b=android.util.Base64.decode(data,android.util.Base64.DEFAULT);
+                if(villageBytes+b.length>MAX_VILLAGE_BYTES)return false;
+                villageStream.write(b);villageBytes+=b.length;return true;
+            }catch(Exception e){return false;}
+        }
+        @JavascriptInterface public synchronized boolean villageEnd(String report) {
+            if(villageStream==null)return false;
+            try{
+                villageStream.getFD().sync();villageStream.close();villageStream=null;
+                if(!villageFile("legacy-village.tmp").renameTo(villageFile("legacy-village.bin")))throw new java.io.IOException("rename failed");
+                Log.i(TAG,"Original village exported: "+report);villageDone(null);return true;
+            }catch(java.io.IOException e){villageAbort(e.toString());return false;}
+        }
+        @JavascriptInterface public synchronized void villageAbort(String error) {
+            if(villageStream!=null){try{villageStream.close();}catch(java.io.IOException ignored){}villageStream=null;}
+            villageFile("legacy-village.tmp").delete();
+            villageDone(error);
+        }
+
         @JavascriptInterface
         public boolean terrainRequest(int requestId, long cx, long cz) {
             if (requestId <= 0 || cx < -8000000L || cx > 8000000L ||

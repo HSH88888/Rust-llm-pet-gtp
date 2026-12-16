@@ -2169,6 +2169,15 @@
 
   // ------------------------------------------------------------ Java → JS
   window.PetApp = {
+    exportVillage: function () {
+      try {
+        if(app.interior>=0) throw Error('Exit the building before opening native village');
+        if(!app.world||!app.robots.length) throw Error('Village is still loading');
+        // Force full detail and neutral local geometry; do not export low-detail proxies.
+        var rigs=app.robots.map(function(r){return r;});
+        return GtpVillageExport.transfer([MV.root,MV.far],rigs,Android);
+      }catch(e){if(Android.villageAbort)Android.villageAbort(String(e.message||e));}
+    },
     /** Java 가 처음 한 번 넘기는 장면 정보 — 가슴 LED 프레임 표를 받아 둔다. */
     chest: function (json) {
       try {

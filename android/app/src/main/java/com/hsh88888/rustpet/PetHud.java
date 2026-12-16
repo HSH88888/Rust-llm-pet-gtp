@@ -333,7 +333,7 @@ public class PetHud {
 
         soundBtn = addIconAuto("🔊", "효과음", iconSize, iconGap, v -> host.onSoundToggle());
         updateBtn = addIconAuto("⬇", "업데이트 확인", iconSize, iconGap, v -> host.onUpdateCheck());
-        if (BuildConfig.NATIVE_PREVIEW) addIconAuto("3D", "Rust 네이티브 지형 미리보기", iconSize, iconGap, v -> host.onNativePreview());
+        if (BuildConfig.NATIVE_PREVIEW) addIconAuto("3D", "기존 마을 Rust 3D 전환", iconSize, iconGap, v -> host.onNativePreview());
 
         LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

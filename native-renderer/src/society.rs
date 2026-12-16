@@ -7,37 +7,46 @@ pub const COUNT:usize=12;
 pub const CHAT_LIMIT:usize=24;
 pub const MEMORY_LIMIT:usize=128;
 pub const MARKET_LIMIT:usize=128;
-pub const ACTIONS:usize=5;
+pub const ACTIONS:usize=7;
+fn default_need()->i16{80}
+fn load_values<'de,D:serde::Deserializer<'de>>(d:D)->Result<[f32;ACTIONS],D::Error>{let v=Vec::<f32>::deserialize(d)?;pad_values(v).map_err(serde::de::Error::custom)}
+fn pad_values(v:Vec<f32>)->Result<[f32;ACTIONS],&'static str>{if v.len()!=5&&v.len()!=ACTIONS{return Err("action value count");}let mut a=[0.;ACTIONS];a[..v.len()].copy_from_slice(&v);Ok(a)}
+fn load_contexts<'de,D:serde::Deserializer<'de>>(d:D)->Result<[[f32;ACTIONS];4],D::Error>{let v=Vec::<Vec<f32>>::deserialize(d)?;if v.len()!=4{return Err(serde::de::Error::custom("context count"));}let mut a=[[0.;ACTIONS];4];for (i,row) in v.into_iter().enumerate(){a[i]=pad_values(row).map_err(serde::de::Error::custom)?;}Ok(a)}
 const MAX_REGION:i64=499_000;
 const SAVE:&str="society-v1.json";
 #[derive(Clone,Copy,Debug,PartialEq,Eq,Serialize,Deserialize)]
-pub enum Goal{Rest,Work,Trade,Explore,Share}
+pub enum Goal{Rest,Work,Trade,Explore,Share,Eat,Play}
 impl Goal{
-    pub fn index(self)->usize{match self{Self::Rest=>0,Self::Work=>1,Self::Trade=>2,Self::Explore=>3,Self::Share=>4}}
-    fn all()->[Self;5]{[Self::Rest,Self::Work,Self::Trade,Self::Explore,Self::Share]}
-    fn text(self)->&'static str{match self{Self::Rest=>"푹 쉬어서 마음이 편안해",Self::Work=>"열심히 일해서 정말 뿌듯해",Self::Trade=>"물건을 팔아서 기뻐",Self::Explore=>"새로운 마을을 발견해서 신기해",Self::Share=>"친구가 도와줘서 고마워"}}
+    pub fn index(self)->usize{match self{Self::Rest=>0,Self::Work=>1,Self::Trade=>2,Self::Explore=>3,Self::Share=>4,Self::Eat=>5,Self::Play=>6}}
+    fn all()->[Self;ACTIONS]{[Self::Rest,Self::Work,Self::Trade,Self::Explore,Self::Share,Self::Eat,Self::Play]}
+    fn text(self)->&'static str{match self{Self::Rest=>"푹 쉬어서 마음이 편안해",Self::Work=>"열심히 일해서 정말 뿌듯해",Self::Trade=>"물건을 팔아서 기뻐",Self::Explore=>"새로운 마을을 발견해서 신기해",Self::Share=>"친구가 도와줘서 고마워",Self::Eat=>"맛있는 밥을 먹어서 행복해",Self::Play=>"공원에서 신나게 놀았어"}}
 }
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize)]
 pub struct Memory{pub tick:u64,pub goal:Goal,pub region:[i64;2],pub reward:i16,pub peer:Option<usize>}
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize)]
 pub struct Robot{
     pub id:usize,pub name:String,pub x:f64,pub z:f64,pub region:[i64;2],pub destination:[i64;2],
-    pub energy:i16,pub credits:u32,pub goods:u16,pub skills:[u16;3],pub values:[f32;ACTIONS],
+    pub energy:i16,pub credits:u32,pub goods:u16,pub skills:[u16;3],#[serde(deserialize_with="load_values")]pub values:[f32;ACTIONS],
     pub goal:Goal,pub mood:usize,pub memory:Vec<Memory>,pub visits:u32,pub actions:u32,pub shares:u32,
     pub cooldown:u8,
     #[serde(default)]pub conversations:Vec<Conversation>,
-    #[serde(default)]pub context_values:[[f32;ACTIONS];4],
+    #[serde(default,deserialize_with="load_contexts")]pub context_values:[[f32;ACTIONS];4],
+    #[serde(default="default_need")]pub hunger:i16,
+    #[serde(default="default_need")]pub fun:i16,
+    #[serde(default)]pub meals:u32,#[serde(default)]pub plays:u32,
+    #[serde(default)]pub local_target:Option<[f64;2]>,
+    #[serde(default)]pub action_context:usize,
 }
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize)]
 pub struct Conversation{pub text:String,pub mood:usize,pub taught:bool}
 #[derive(Clone,Debug,Serialize)]
-pub struct Profile{pub id:usize,pub name:String,pub energy:i16,pub credits:u32,pub goods:u16,pub skills:[u16;3],pub goal:Goal,pub mood:usize,pub mood_name:String,pub memories:usize,pub visits:u32,pub shares:u32,pub recent:Vec<Conversation>}
+pub struct Profile{pub id:usize,pub name:String,pub energy:i16,pub hunger:i16,pub fun:i16,pub meals:u32,pub plays:u32,pub credits:u32,pub goods:u16,pub skills:[u16;3],pub goal:Goal,pub mood:usize,pub mood_name:String,pub memories:usize,pub visits:u32,pub shares:u32,pub recent:Vec<Conversation>}
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize)]
 pub struct Market{pub region:[i64;2],pub credits:u32,pub goods:u32}
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize)]
 pub struct State{version:u32,pub tick:u64,pub robots:Vec<Robot>,pub markets:Vec<Market>,pub minted:u64,pub consumed:u64,#[serde(default)]pub training_runs:u32,#[serde(default)]pub training_accepted:u32,#[serde(default)]pub training_report:String}
 #[derive(Clone,Copy,Debug,Serialize)]
-pub struct Avatar{pub id:usize,pub x:f64,pub y:f64,pub z:f64,pub goal:Goal,pub mood:usize}
+pub struct Avatar{pub id:usize,pub x:f64,pub y:f64,pub z:f64,pub goal:Goal,pub mood:usize,pub moving:bool,pub yaw:f32}
 #[derive(Clone,Debug,Default,Serialize)]
 pub struct Snapshot{pub tick:u64,pub avatars:Vec<Avatar>,pub credits:u64,pub memories:usize,pub visits:u64,pub shares:u64,pub actions:u64,pub markets:usize,pub profiles:Vec<Profile>,pub training_runs:u32,pub training_accepted:u32,pub training_report:String}
 fn region_ok(r:[i64;2])->bool{r.iter().all(|x|(-MAX_REGION..=MAX_REGION).contains(x))}
@@ -50,7 +59,7 @@ impl State{
             let region=[0,0];let s=town(region);
             Robot{id,name:roster[id].name.into(),x:s.x,z:s.z+((id as f64)-5.5)*2.,region,destination:region,
                 energy:75+(id%5) as i16*4,credits:100,goods:0,skills:[10+(id%3) as u16*5,10,10],
-                values:[0.;ACTIONS],goal:Goal::Work,mood:44,memory:Vec::new(),visits:0,actions:0,shares:0,cooldown:(id%4) as u8,conversations:Vec::new(),context_values:[[0.;ACTIONS];4]}
+                values:[0.;ACTIONS],goal:Goal::Work,mood:44,memory:Vec::new(),visits:0,actions:0,shares:0,cooldown:(id%4) as u8,conversations:Vec::new(),context_values:[[0.;ACTIONS];4],hunger:80,fun:80,meals:0,plays:0,local_target:None,action_context:0}
         }).collect();
         Self{version:1,tick:0,robots,markets:vec![Market{region:[0,0],credits:500,goods:0}],minted:0,consumed:0,training_runs:0,training_accepted:0,training_report:String::new()}
     }
@@ -58,6 +67,7 @@ impl State{
         self.version==1&&self.robots.len()==COUNT&&self.markets.len()<=MARKET_LIMIT&&self.tick<u64::MAX-10000
         &&self.robots.iter().enumerate().all(|(i,r)|r.id==i&&r.name.len()<=64&&r.x.is_finite()&&r.z.is_finite()
             &&r.x.abs()<1_024_000_000.&&r.z.abs()<1_024_000_000.&&region_ok(r.region)&&region_ok(r.destination)
+            &&r.action_context<4&&(0..=100).contains(&r.hunger)&&(0..=100).contains(&r.fun)&&r.local_target.map_or(true,|p|p.iter().all(|v|v.is_finite()&&v.abs()<1_024_000_000.))
             &&(0..=100).contains(&r.energy)&&r.credits<=1_000_000&&r.goods<=100&&r.skills.iter().all(|v|*v<=1000)
             &&r.values.iter().all(|v|v.is_finite()&&v.abs()<=20.)&&r.mood<states::STATE_COUNT&&r.memory.len()<=MEMORY_LIMIT
             &&r.conversations.len()<=CHAT_LIMIT&&r.conversations.iter().all(|c|c.text.chars().count()<=160&&c.mood<states::STATE_COUNT)
@@ -74,8 +84,10 @@ impl State{
             // vertical offset above the analytic terrain (not collision simulation).
             let f=g::surface(r.x,r.z);
             let y=if f.river.min(f.lake)<12.{y.max(g::WATER_LEVEL+0.55+(1.-(f.river.min(f.lake)/12.).clamp(0.,1.))*1.3)}else{y};
-            Avatar{id:r.id,x:r.x,y:y+0.2,z:r.z,goal:r.goal,mood:r.mood}
-        }).collect(),credits:self.robots.iter().map(|r|r.credits as u64).sum(),memories:self.robots.iter().map(|r|r.memory.len()).sum(),visits:self.robots.iter().map(|r|r.visits as u64).sum(),shares:self.robots.iter().map(|r|r.shares as u64).sum(),actions:self.robots.iter().map(|r|r.actions as u64).sum(),markets:self.markets.len(),profiles:self.robots.iter().map(|r|Profile{id:r.id,name:r.name.clone(),energy:r.energy,credits:r.credits,goods:r.goods,skills:r.skills,goal:r.goal,mood:r.mood,mood_name:states::EMOTIONS[r.mood/4].into(),memories:r.memory.len(),visits:r.visits,shares:r.shares,recent:r.conversations.iter().rev().take(4).cloned().collect()}).collect(),training_runs:self.training_runs,training_accepted:self.training_accepted,training_report:self.training_report.clone()}
+            let target=r.local_target.or_else(||if r.goal==Goal::Explore&&r.destination!=r.region{let t=town(r.destination);Some([t.x,t.z])}else{None});
+            let yaw=target.map(|p|((r.x-p[0]).atan2(r.z-p[1])) as f32).unwrap_or(r.id as f32*2.39996);
+            Avatar{id:r.id,x:r.x,y:y+0.2,z:r.z,goal:r.goal,mood:r.mood,moving:target.is_some(),yaw}
+        }).collect(),credits:self.robots.iter().map(|r|r.credits as u64).sum(),memories:self.robots.iter().map(|r|r.memory.len()).sum(),visits:self.robots.iter().map(|r|r.visits as u64).sum(),shares:self.robots.iter().map(|r|r.shares as u64).sum(),actions:self.robots.iter().map(|r|r.actions as u64).sum(),markets:self.markets.len(),profiles:self.robots.iter().map(|r|Profile{id:r.id,name:r.name.clone(),energy:r.energy,hunger:r.hunger,fun:r.fun,meals:r.meals,plays:r.plays,credits:r.credits,goods:r.goods,skills:r.skills,goal:r.goal,mood:r.mood,mood_name:states::EMOTIONS[r.mood/4].into(),memories:r.memory.len(),visits:r.visits,shares:r.shares,recent:r.conversations.iter().rev().take(4).cloned().collect()}).collect(),training_runs:self.training_runs,training_accepted:self.training_accepted,training_report:self.training_report.clone()}
     }
     pub fn total_credits(&self)->u64{self.robots.iter().map(|r|r.credits as u64).sum::<u64>()+self.markets.iter().map(|m|m.credits as u64).sum::<u64>()}
     fn market(&mut self,region:[i64;2])->Option<usize>{
@@ -95,6 +107,8 @@ impl State{
     fn choose(&self,i:usize)->Goal{
         let r=&self.robots[i];
         if r.energy<20{return Goal::Rest;}
+        if r.hunger<26{return Goal::Eat;}
+        if r.fun<20{return Goal::Play;}
         if r.goods>=8{return Goal::Trade;}
         let emotion=r.mood/4;
         let curiosity=if emotion==9||emotion==7{0.9}else{0.};
@@ -103,14 +117,14 @@ impl State{
         let mut scores=[(100-r.energy) as f32/16.-1.,2.5+(100u32.saturating_sub(r.credits)) as f32/100.,
             if r.goods>0{2.+r.goods as f32/3.}else{-8.},
             1.9+curiosity+if r.visits==0{0.8}else{0.},
-            if peer{2.0+social}else{-8.}];
+            if peer{2.0+social}else{-8.},(100-r.hunger) as f32/15.-1.,(100-r.fun) as f32/17.-1.];
         for j in 0..ACTIONS{scores[j]+=r.values[j]*0.14+r.context_values[Self::context(r)][j]*0.18+roll(self.tick,i,j as u64)*2.0;}
-        if roll(self.tick,i,99)<0.10{let j=(roll(self.tick,i,100)*5.) as usize;if scores[j]>-5.{return Goal::all()[j];}}
+        if roll(self.tick,i,99)<0.10{let j=(roll(self.tick,i,100)*ACTIONS as f32) as usize;if scores[j]>-5.{return Goal::all()[j];}}
         Goal::all()[(0..ACTIONS).max_by(|a,b|scores[*a].total_cmp(&scores[*b])).unwrap()]
     }
     fn record(&mut self,i:usize,goal:Goal,reward:i16,peer:Option<usize>,brain:&mut PetBrain){
         let r=&mut self.robots[i];let j=goal.index();r.values[j]=(r.values[j]*0.88+reward as f32*0.12).clamp(-20.,20.);
-        let context=Self::context(r);let v=&mut r.context_values[context][j];*v=(*v*0.88+reward as f32*0.12).clamp(-20.,20.);
+        let context=r.action_context.min(3);let v=&mut r.context_values[context][j];*v=(*v*0.88+reward as f32*0.12).clamp(-20.,20.);
         r.actions=r.actions.saturating_add(1);
         if r.memory.len()>=MEMORY_LIMIT{r.memory.remove(0);}
         r.memory.push(Memory{tick:self.tick,goal,region:r.region,reward,peer});
@@ -122,6 +136,14 @@ impl State{
         // Keep market lookups bounded. Sharing uses a snapshot of partner skills,
         // avoiding mutable aliasing and making knowledge transfer deterministic.
         for i in 0..self.robots.len(){
+            let r=&mut self.robots[i];
+            if self.tick%12==0{r.hunger=(r.hunger-1).max(0);}
+            if self.tick%16==0{r.fun=(r.fun-1).max(0);}
+            let arrived=if let Some(p)=r.local_target{
+                let dx=p[0]-r.x;let dz=p[1]-r.z;let dist=dx.hypot(dz);
+                if dist>3.{r.x+=dx/dist*3.;r.z+=dz/dist*3.;continue;}
+                r.x=p[0];r.z=p[1];r.local_target=None;true
+            }else{false};
             if self.robots[i].goal==Goal::Explore&&self.robots[i].destination!=self.robots[i].region{
                 let r=&mut self.robots[i];let s=town(r.destination);
                 // Adjacent regions have centers on the same trunk road axis.
@@ -133,15 +155,20 @@ impl State{
                 }else{r.x+=dx/dist*speed;r.z+=dz/dist*speed;}
                 continue;
             }
-            if self.robots[i].cooldown>0{self.robots[i].cooldown-=1;continue;}
-            let goal=self.choose(i);self.robots[i].goal=goal;
-            let region=self.robots[i].region;
+            if !arrived{
+                if self.robots[i].cooldown>0{self.robots[i].cooldown-=1;continue;}
+                let goal=self.choose(i);let r=&mut self.robots[i];r.goal=goal;r.action_context=Self::context(r);
+                let c=town(r.region);
+                let target=match goal{Goal::Eat=>Some([c.x+20.,c.z]),Goal::Play=>Some([c.x-20.,c.z]),Goal::Work=>Some([c.x,c.z+16.]),Goal::Trade=>Some([c.x,c.z-16.]),_=>None};
+                if let Some(p)=target{if (p[0]-r.x).hypot(p[1]-r.z)>1.{r.local_target=Some(p);continue;}}
+            }
+            let goal=self.robots[i].goal;let region=self.robots[i].region;
             match goal{
                 Goal::Explore=>{
                     let dirs=[[1,0],[-1,0],[0,1],[0,-1]];
                     let v=dirs[(roll(self.tick,i,4)*4.) as usize];
                     let next=[region[0]+v[0],region[1]+v[1]];
-                    if region_ok(next){self.robots[i].destination=next;continue;}
+                    if region_ok(next){let r=&mut self.robots[i];r.destination=next;let c=town(region);r.local_target=Some([c.x,c.z]);continue;}
                     self.record(i,goal,-2,None,brain);
                 }
                 Goal::Rest=>{
@@ -162,6 +189,16 @@ impl State{
                         if count>0{r.goods-=count as u16;r.credits+=count*price;m.credits-=count*price;m.goods+=count;r.skills[2]=(r.skills[2]+3).min(1000);reward=8;}
                     }
                     r.energy=(r.energy-3).max(0);r.cooldown=3;self.record(i,goal,reward,None,brain);
+                }
+                Goal::Eat=>{
+                    let r=&mut self.robots[i];let cost=r.credits.min(5);r.credits-=cost;self.consumed+=cost as u64;
+                    r.hunger=(r.hunger+if cost>=5{48}else{22}).min(100);r.meals=r.meals.saturating_add(1);r.energy=(r.energy+5).min(100);r.cooldown=3;
+                    self.record(i,goal,if cost>=5{7}else{2},None,brain);
+                }
+                Goal::Play=>{
+                    let r=&mut self.robots[i];let cost=r.credits.min(2);r.credits-=cost;self.consumed+=cost as u64;
+                    r.fun=(r.fun+42).min(100);r.plays=r.plays.saturating_add(1);r.energy=(r.energy-4).max(0);r.cooldown=5;
+                    self.record(i,goal,6,None,brain);
                 }
                 Goal::Share=>{
                     let peer=self.robots.iter().filter(|q|q.id!=i&&q.region==region&&q.goal!=Goal::Explore&&(q.x-self.robots[i].x).hypot(q.z-self.robots[i].z)<40.)
@@ -241,6 +278,20 @@ impl Society{
 impl Drop for Society{fn drop(&mut self){self.tx.take();if let Some(j)=self.join.take(){let _=j.join();}}}
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn old_action_values_and_needs_migrate(){
+        let s=State::fresh();let mut v=serde_json::to_value(&s).unwrap();
+        for r in v["robots"].as_array_mut().unwrap(){
+            r["values"]=serde_json::json!([1.,2.,3.,4.,5.]);r["context_values"]=serde_json::json!(vec![vec![1.,2.,3.,4.,5.];4]);
+            for k in ["hunger","fun","meals","plays","local_target","action_context"]{r.as_object_mut().unwrap().remove(k);}
+        }
+        let loaded:State=serde_json::from_value(v).unwrap();assert!(loaded.valid());assert_eq!(loaded.robots[0].values,[1.,2.,3.,4.,5.,0.,0.]);assert_eq!(loaded.robots[0].hunger,80);
+    }
+    #[test]fn residents_visit_cafe_and_park(){
+        let mut s=State::fresh();let mut b=PetBrain::in_memory();
+        s.robots[0].hunger=0;s.robots[0].cooldown=0;s.robots[1].fun=0;s.robots[1].cooldown=0;
+        let total=s.total_credits();for _ in 0..40{s.step(&mut b);}
+        assert!(s.robots[0].meals>0&&s.robots[1].plays>0);assert_eq!(s.total_credits()+s.consumed,total+s.minted);assert!(s.valid());
+    }
     #[test]fn player_teaching_and_context_learning(){
         let mut s=State::fresh();let mut b=PetBrain::in_memory();
         assert!(s.speak(0,"새로운 친구를 만났어",Some(5),&mut b));

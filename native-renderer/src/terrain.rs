@@ -152,6 +152,39 @@ pub fn features(c:&Chunk)->Vec<Vertex>{
         }
         quad(&mut out,p(w*0.43,0.5,-0.035),p(w*0.43,h*0.48,-0.035),p(w*0.57,0.5,-0.035),p(w*0.57,h*0.48,-0.035),[0.28,0.17,0.09]);
     }
+    // Shared deterministic civic landmarks: a cafe and a pocket park.
+    let town=g::nearest_settlement(ox+64.,oz+64.);
+    for (kind,p) in g::amenity_sites(town).into_iter().enumerate(){
+        if p[0]<ox||p[0]>=ox+128.||p[1]<oz||p[1]>=oz+128.||p[0].abs().max(p[1].abs())<CORE as f64+160.{continue;}
+        let x=(p[0]-ox) as f32;let z=(p[1]-oz) as f32;let y=g::sample_chunk(c,p[0],p[1]) as f32;
+        let cuboid=|o:&mut Vec<Vertex>,cx:f32,cz:f32,w:f32,d:f32,bottom:f32,h:f32,col:[f32;3]|{
+            let q=|a:f32,b:f32,c:f32|Vec3::new(cx+a,bottom+b,cz+c);
+            let (a,b)=(-w/2.,w/2.);let (l,r)=(-d/2.,d/2.);
+            quad(o,q(a,0.,l),q(a,h,l),q(b,0.,l),q(b,h,l),col);
+            quad(o,q(b,0.,r),q(b,h,r),q(a,0.,r),q(a,h,r),col);
+            quad(o,q(a,0.,r),q(a,h,r),q(a,0.,l),q(a,h,l),col);
+            quad(o,q(b,0.,l),q(b,h,l),q(b,0.,r),q(b,h,r),col);
+            top(o,cx+a,cz+l,w,d,bottom+h,col);
+        };
+        cuboid(&mut out,x,z,14.,14.,y-0.20,0.45,[0.62,0.59,0.52]);
+        if kind==0{
+            cuboid(&mut out,x,z+1.,10.,8.,y+0.25,4.4,[0.90,0.83,0.66]);
+            cuboid(&mut out,x,z+1.,10.8,8.8,y+4.65,0.5,[0.23,0.45,0.35]);
+            cuboid(&mut out,x,z-3.4,10.5,1.4,y+3.0,0.40,[0.88,0.34,0.20]);
+            for a in [-3.2,3.2]{cuboid(&mut out,x+a,z-3.08,2.4,0.12,y+1.2,1.8,[0.16,0.37,0.48]);}
+            cuboid(&mut out,x,z-3.10,1.9,0.15,y+0.25,2.5,[0.19,0.29,0.32]);
+            cuboid(&mut out,x,z-3.2,4.,0.2,y+3.65,0.55,[0.98,0.73,0.30]);
+        }else{
+            cuboid(&mut out,x,z,12.,12.,y+0.25,0.10,[0.34,0.55,0.23]);
+            cuboid(&mut out,x,z,5.,5.,y+0.35,0.35,[0.55,0.58,0.61]);
+            cuboid(&mut out,x,z,4.2,4.2,y+0.7,0.05,[0.12,0.49,0.73]);
+            cuboid(&mut out,x,z,0.55,0.55,y+0.75,1.3,[0.69,0.74,0.76]);
+            for a in [-4.1,4.1]{
+                cuboid(&mut out,x+a,z-2.,2.4,0.7,y+0.35,0.65,[0.48,0.26,0.13]);
+                cuboid(&mut out,x+a,z-1.7,2.4,0.2,y+1.0,0.55,[0.48,0.26,0.13]);
+            }
+        }
+    }
     debug_assert!(out.len()<=MAX_FEATURE_VERTICES);
     out
 }

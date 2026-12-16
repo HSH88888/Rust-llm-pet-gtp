@@ -153,39 +153,19 @@ fn probes(brain: &Brain, limit: usize) -> Vec<(String, usize)> {
             }
         }
     }
-    // 재료 — ① 로봇이 스스로 배운 문장 ② 씨앗 문장.
-    let mut bases: Vec<String> = brain
-        .taught_all()
-        .iter()
-        .rev()
-        .take(limit / 2)
-        .map(|t| t.text.clone())
-        .collect();
-    if bases.len() < limit / 4 {
-        let step = (SEEDS.len() / (limit / 2).max(1)).max(1);
-        let mut k = 0;
-        while k < SEEDS.len() && bases.len() < limit / 2 {
-            bases.push(SEEDS[k].0.to_string());
-            k += step;
-        }
-    }
-    // 라벨은 **지금 뇌가 확신하는 답** — 말투만 흔들어도 같은 답이어야 한다(자기 일관성).
-    for base in bases {
-        let probs = brain.raw(None, &base).probs;
-        if margin(&probs) < 0.15 {
-            continue;
-        }
-        let sums = emotion_sums(&probs);
-        let mut best = 0usize;
-        for i in 1..EMOTION_COUNT {
-            if sums[i] > sums[best] {
-                best = i;
-            }
-        }
-        push(&mut out, &base, best, limit);
-        if out.len() >= limit {
-            break;
-        }
+    // Trusted labels: explicit global lessons and labelled corpus examples.
+    // Robot-specific persona targets are not a label for the shared base model.
+    let mut bases:Vec<(String,usize)>=brain.taught_all().iter().rev().filter(|t|t.robot.is_none()).take(limit/4)
+        .map(|t|(t.text.clone(),t.state as usize/VARIANT_COUNT)).collect();
+    let stride=(SEEDS.len()/(limit/2).max(1)).max(1);
+    for &(text,emotion) in SEEDS.iter().step_by(stride){if bases.len()>=limit/2{break;}bases.push((text.into(),emotion));}
+    for (base,emotion) in bases{
+        if emotion>=EMOTION_COUNT{continue;}
+        // Do not multiply an example whose labelled source the model already
+        // misunderstands: this small self-training pass is conservative.
+        if !ok(brain,&base,emotion){continue;}
+        push(&mut out,&base,emotion,limit);
+        if out.len()>=limit{break;}
     }
     out.truncate(limit);
     out

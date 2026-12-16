@@ -26,6 +26,9 @@ pub fn settlement(id:RegionId)->Settlement{
     Settlement{id,x,z,radius,kind,plateau:16.+random(id.0,id.1,12)*8.}
 }
 pub fn nearest_settlement(x:f64,z:f64)->Settlement{settlement(RegionId(region(x),region(z)))}
+/// Two small public facilities in every generated settlement; centers are off
+/// the central street, and residents use the nearby sidewalk/street access.
+pub fn amenity_sites(s:Settlement)->[[f64;2];2]{[[s.x+20.,s.z+10.],[s.x-20.,s.z+10.]]}
 /// A continuous north-south river in each region column, with a seeded meander.
 pub fn river_center(column:i64,z:f64)->f64{
     let phase=random(column,0,23)*std::f64::consts::TAU;
@@ -75,6 +78,7 @@ pub fn buildings(c:&Chunk)->Vec<Building>{
             let x=(gx*32+16) as f64;let z=(gz*32+16) as f64;
             if x<ox as f64||x>=(ox+SIZE) as f64||z<oz as f64||z>=(oz+SIZE) as f64||enabled(x,z)<0.999{continue}
             let s=nearest_settlement(x,z);let f=surface(x,z);
+            if (x-s.x).abs()<40.&&(z-s.z).abs()<26.{continue;}
             if f.town> -18.||f.road<7.||f.river<22.||f.lake<22.||random(gx,gz,51)<0.15{continue}
             let r=random(gx,gz,52);
             let kind=if r<0.64{BuildingKind::House}else if r<0.80{BuildingKind::Shop}else if r<0.94{BuildingKind::Workshop}else{BuildingKind::Hall};

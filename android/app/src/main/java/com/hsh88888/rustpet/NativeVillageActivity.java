@@ -29,7 +29,7 @@ public final class NativeVillageActivity extends NativeActivity {
             pause.setText(paused?"재개":"정지");
             summary.setText("GTP WORLD  ·  "+world.optJSONArray("profiles").length()+" 주민  ·  "+String.format(java.util.Locale.US,"%.0f FPS",root.optDouble("fps",0))+"  ·  "+root.optInt("chunks")+" 청크");
             JSONObject r=profile();
-            if(r!=null)detail.setText(r.optString("name")+"  |  "+goal(r.optString("goal"))+"  |  "+r.optString("mood_name")+"\n에너지 "+r.optInt("energy")+"%  ·  "+r.optInt("credits")+" C  ·  기억 "+r.optInt("memories"));
+            if(r!=null)detail.setText(r.optString("name")+"  |  "+goal(r.optString("goal"))+"  |  "+r.optString("mood_name")+"\n에너지 "+r.optInt("energy")+"%  ·  포만 "+r.optInt("hunger")+"%  ·  즐거움 "+r.optInt("fun")+"%\n"+r.optInt("credits")+" C  ·  기억 "+r.optInt("memories"));
             String n=root.optString("notice");if(!n.isEmpty()&&!n.equals(lastNotice))Toast.makeText(NativeVillageActivity.this,n,Toast.LENGTH_SHORT).show();lastNotice=n;
         }}catch(Exception ignored){}
         timer.postDelayed(this,350);
@@ -51,7 +51,7 @@ public final class NativeVillageActivity extends NativeActivity {
     private Button add(LinearLayout row,String title,Runnable action){Button b=new Button(this);b.setText(title);b.setTextSize(12);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(0,0,0,0);b.setOnClickListener(v->action.run());row.addView(b,new LinearLayout.LayoutParams(0,dp(42),1));return b;}
     private void control(int k,int v){if(!nativeControl(k,v))Toast.makeText(this,"엔진 작업 중 · 다시 눌러주세요",Toast.LENGTH_SHORT).show();}
     private JSONObject profile(){JSONArray a=world.optJSONArray("profiles");return a==null?null:a.optJSONObject(selected);}
-    private String goal(String g){switch(g){case "Rest":return "휴식";case "Work":return "생산";case "Trade":return "거래";case "Explore":return "탐험";case "Share":return "지식 공유";default:return g;}}
+    private String goal(String g){switch(g){case "Rest":return "휴식";case "Work":return "생산";case "Trade":return "거래";case "Explore":return "탐험";case "Share":return "지식 공유";case "Eat":return "식사";case "Play":return "놀이";default:return g;}}
     private void choose(){
         JSONArray a=world.optJSONArray("profiles");if(a==null)return;String[] names=new String[a.length()];
         for(int i=0;i<a.length();i++){JSONObject r=a.optJSONObject(i);names[i]=r.optString("name")+" · "+goal(r.optString("goal"))+" · "+r.optInt("credits")+" C";}
@@ -69,7 +69,7 @@ public final class NativeVillageActivity extends NativeActivity {
     private void society(){
         JSONObject p=profile();StringBuilder b=new StringBuilder();
         b.append("사회 시간: ").append(world.optLong("tick")).append("\n전체 재산: ").append(world.optLong("credits")).append(" C\n시장: ").append(world.optInt("markets")).append("\n마을 방문: ").append(world.optLong("visits")).append("\n지식 공유: ").append(world.optLong("shares")).append("\n행동 경험: ").append(world.optLong("actions")).append("\n자기개선: ").append(world.optInt("training_accepted")).append("/").append(world.optInt("training_runs")).append("\n").append(world.optString("training_report"));
-        if(p!=null){b.append("\n\n").append(p.optString("name")).append(" · 기술 ").append(p.optJSONArray("skills"));JSONArray a=p.optJSONArray("recent");if(a!=null)for(int i=0;i<a.length();i++){JSONObject c=a.optJSONObject(i);b.append("\n").append(c.optString("text")).append(" → ").append(emotions[Math.max(0,Math.min(29,c.optInt("mood")/4))]);}}
+        if(p!=null){b.append("\n\n").append(p.optString("name")).append(" · 식사 ").append(p.optInt("meals")).append(" · 놀이 ").append(p.optInt("plays")).append(" · 기술 ").append(p.optJSONArray("skills"));JSONArray a=p.optJSONArray("recent");if(a!=null)for(int i=0;i<a.length();i++){JSONObject c=a.optJSONObject(i);b.append("\n").append(c.optString("text")).append(" → ").append(emotions[Math.max(0,Math.min(29,c.optInt("mood")/4))]);}}
         new AlertDialog.Builder(this).setTitle("GTP 사회와 AI").setMessage(b.toString()).setPositiveButton("닫기",null).setNeutralButton("자기개선", (d,w)->control(6,0)).show();
     }
     @Override protected void onResume(){super.onResume();timer.removeCallbacks(poll);timer.post(poll);}

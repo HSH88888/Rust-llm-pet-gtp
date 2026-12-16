@@ -38,6 +38,7 @@ pub struct Renderer {
     worker:Worker,pending:HashMap<t::Key,u64>,epoch:u64,blocked:HashSet<t::Key>,geometry_bytes:usize,
     resolution:perf::Resolution,render_size:(u32,u32),pub stats:perf::Stats,
     legacy:Option<LegacyGpu>,pub legacy_visible:usize,
+    clock:std::time::Instant,
     pub backend:wgpu::Backend,
 }
 const HDR:wgpu::TextureFormat=wgpu::TextureFormat::Rgba16Float;
@@ -123,7 +124,7 @@ impl Renderer{
         let robots=std::array::from_fn(|i|device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("robot avatar mesh"),contents:bytemuck::cast_slice(&rv[i]),usage:wgpu::BufferUsages::VERTEX}));
         let instances=device.create_buffer(&wgpu::BufferDescriptor{label:Some("chunk and tree instances"),size:((t::MAX_ACTIVE+t::MAX_TREES+society::COUNT+legacy::PETS+1)*std::mem::size_of::<t::Instance>()) as u64,usage:wgpu::BufferUsages::VERTEX|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
         let depth=depth(&device,render_size.0,render_size.1);
-        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,robots,robot_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),legacy:None,legacy_visible:0,backend})
+        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,robots,robot_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),legacy:None,legacy_visible:0,clock:std::time::Instant::now(),backend})
     }
     pub fn install_legacy(&mut self,path:&std::path::Path)->Result<(),String>{
         let m=legacy::read_mesh(path).map_err(|e|e.to_string())?;
@@ -234,7 +235,7 @@ impl Renderer{
                 let r=t::relative(a.x,a.z,o);let y=a.y as f32;
                 let min=Vec3::new(r[0]-1.,y,r[1]-1.);let max=Vec3::new(r[0]+1.,y+3.,r[1]+1.);
                 if !perf::visible(vp,min,max)&&!perf::visible(lvp,min,max){continue;}
-                instances.push(t::Instance{offset_scale:[r[0],y,r[1],1.0+0.08*(a.mood%4) as f32],rotation:[1.,0.,0.,0.]});
+                instances.push(t::Instance{offset_scale:[r[0],y,r[1],1.0+0.08*(a.mood%4) as f32],rotation:[a.yaw.cos(),a.yaw.sin(),(self.clock.elapsed().as_secs_f32()*5.+a.id as f32*1.7).rem_euclid(std::f32::consts::TAU),1.+goal as f32+if a.moving{0.5}else{0.}]});
             }
             *range=start..instances.len();
         }
@@ -326,7 +327,7 @@ impl Renderer{
 
 fn robot_mesh(goal:usize)->Vec<t::Vertex>{
     let mut out=Vec::new();
-    let colors=[[0.45,0.65,0.95],[0.95,0.69,0.22],[0.21,0.78,0.52],[0.62,0.42,0.93],[0.94,0.48,0.62]];
+    let colors=[[0.45,0.65,0.95],[0.95,0.69,0.22],[0.21,0.78,0.52],[0.62,0.42,0.93],[0.94,0.48,0.62],[0.96,0.51,0.25],[0.28,0.78,0.82]];
     let mut cube=|min:Vec3,max:Vec3,color:[f32;3]|{
         let p=[Vec3::new(min.x,min.y,min.z),Vec3::new(max.x,min.y,min.z),Vec3::new(min.x,max.y,min.z),Vec3::new(max.x,max.y,min.z),
                Vec3::new(min.x,min.y,max.z),Vec3::new(max.x,min.y,max.z),Vec3::new(min.x,max.y,max.z),Vec3::new(max.x,max.y,max.z)];
@@ -338,12 +339,14 @@ fn robot_mesh(goal:usize)->Vec<t::Vertex>{
         }
     };
     let c=colors[goal];let dark=[0.19,0.24,0.30];
-    cube(Vec3::new(-0.48,0.48,-0.34),Vec3::new(0.48,1.35,0.34),c);
+    cube(Vec3::new(-0.46,0.56,-0.33),Vec3::new(0.46,1.35,0.33),c);
+    cube(Vec3::new(-0.31,0.80,-0.36),Vec3::new(0.31,1.19,-0.33),[0.82,0.87,0.90]);
+    cube(Vec3::new(-0.12,0.92,-0.39),Vec3::new(0.12,1.09,-0.36),dark);
     cube(Vec3::new(-0.60,1.42,-0.40),Vec3::new(0.60,2.15,0.40),[0.82,0.85,0.88]);
     cube(Vec3::new(-0.47,1.62,-0.43),Vec3::new(0.47,1.98,-0.40),dark);
     for x in [-0.25,0.12]{cube(Vec3::new(x,1.74,-0.46),Vec3::new(x+0.13,1.89,-0.43),c);}
-    for x in [-0.42,0.12]{cube(Vec3::new(x,0.,-0.28),Vec3::new(x+0.30,0.48,0.28),dark);}
-    for x in [-0.75,0.50]{cube(Vec3::new(x,0.64,-0.21),Vec3::new(x+0.25,1.30,0.21),c);}
+    for x in [-0.42,0.12]{cube(Vec3::new(x,0.07,-0.23),Vec3::new(x+0.30,0.51,0.23),dark);cube(Vec3::new(x-0.025,0.,-0.34),Vec3::new(x+0.325,0.14,0.25),[0.62,0.68,0.72]);}
+    for x in [-0.75,0.50]{cube(Vec3::new(x,0.70,-0.19),Vec3::new(x+0.25,1.30,0.19),c);cube(Vec3::new(x,0.57,-0.20),Vec3::new(x+0.25,0.76,0.20),dark);}
     cube(Vec3::new(-0.04,2.15,-0.04),Vec3::new(0.04,2.40,0.04),dark);
     cube(Vec3::new(-0.10,2.40,-0.10),Vec3::new(0.10,2.54,0.10),c);
     out

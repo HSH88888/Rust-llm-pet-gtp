@@ -6,14 +6,37 @@ struct Camera { view_proj:mat4x4<f32>, light_view_proj:mat4x4<f32>, eye:vec4<f32
 struct In { @location(0) pos:vec3<f32>, @location(1) normal:vec3<f32>, @location(2) color:vec3<f32>, @location(3) offset_scale:vec4<f32>, @location(4) rotation:vec4<f32> };
 struct Out { @builtin(position) clip:vec4<f32>, @location(0) world:vec3<f32>, @location(1) normal:vec3<f32>, @location(2) color:vec3<f32> };
 fn rotate_y(p:vec3<f32>,r:vec4<f32>)->vec3<f32>{return vec3<f32>(p.x*r.x+p.z*r.y,p.y,-p.x*r.y+p.z*r.x);}
+// Local-space procedural joint animation, identical in shadow and color passes.
+fn joint_pitch(p:vec3<f32>,a:f32)->vec3<f32>{return vec3<f32>(p.x,p.y*cos(a)-p.z*sin(a),p.y*sin(a)+p.z*cos(a));}
+fn limb(p:vec3<f32>,r:vec4<f32>)->vec4<f32>{
+    if(r.w<1.0){return vec4<f32>(0.0);}
+    let goal=floor(r.w)-1.0;let moving=fract(r.w)>0.1;
+    let side=select(-1.0,1.0,p.x>0.0);let swing=sin(r.z)*side;
+    if(p.y<0.54){return vec4<f32>(select(0.0,0.55*swing,moving),0.0,0.52,0.0);}
+    if(abs(p.x)>0.49&&p.y<1.40){
+        var a=0.08*sin(r.z*0.65);
+        if(moving){a=-0.48*swing;}else if(goal==1.0){a=-0.65+0.30*sin(r.z);}else if(goal==4.0||goal==5.0){a=-0.95+0.22*sin(r.z);}else if(goal==6.0){a=-0.6+0.65*swing;}
+        return vec4<f32>(a,0.0,1.26,0.0);
+    }
+    return vec4<f32>(0.0);
+}
+fn animated_position(v:In)->vec3<f32>{
+    let l=limb(v.pos,v.rotation);let pivot=l.yzw;
+    var p=joint_pitch(v.pos-pivot,l.x)+pivot;
+    if(v.rotation.w>=1.0){let moving=fract(v.rotation.w)>0.1;let goal=floor(v.rotation.w)-1.0;
+        p.y=p.y+select(0.015*sin(v.rotation.z*0.6),0.075*abs(sin(v.rotation.z)),moving);
+        if(goal==6.0&&!moving){p.y=p.y+0.18*abs(sin(v.rotation.z));}
+    }
+    return rotate_y(p,v.rotation)*v.offset_scale.w+v.offset_scale.xyz;
+}
 @vertex fn vs_shadow(v:In)->@builtin(position) vec4<f32>{
-    return camera.light_view_proj*vec4<f32>(rotate_y(v.pos,v.rotation)*v.offset_scale.w+v.offset_scale.xyz,1.);
+    return camera.light_view_proj*vec4<f32>(animated_position(v),1.);
 }
 @vertex fn vs_main(v:In)->Out{
     var o:Out;
-    o.world=rotate_y(v.pos,v.rotation)*v.offset_scale.w+v.offset_scale.xyz;
+    o.world=animated_position(v);
     o.clip=camera.view_proj*vec4<f32>(o.world,1.);
-    o.normal=rotate_y(v.normal,v.rotation);o.color=v.color;return o;
+    o.normal=rotate_y(joint_pitch(v.normal,limb(v.pos,v.rotation).x),v.rotation);o.color=v.color;return o;
 }
 fn sun_visibility(p:vec3<f32>,n:vec3<f32>,nl:f32)->f32{
     let clip=camera.light_view_proj*vec4<f32>(p+n*0.16,1.);

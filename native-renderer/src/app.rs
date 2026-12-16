@@ -5,7 +5,7 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>,legacy_d
     let mut window:Option<Arc<Window>>=None;
     let mut renderer:Option<Renderer>=None;
     let mut society:Option<crate::society::Society>=None;let mut society_time=Instant::now();
-    let mut camera=Camera::default();let mut follow:Option<usize>=None;let mut paused=false;if legacy_dir.is_some(){camera.x=22.;camera.z=2.;camera.distance=70.;camera.yaw=-0.35;}
+    let mut camera=Camera::default();let mut follow:Option<usize>=None;let mut paused=false;let mut visual:Vec<crate::society::Avatar>=Vec::new();if legacy_dir.is_some(){camera.x=22.;camera.z=2.;camera.distance=70.;camera.yaw=-0.35;}
     let mut legacy_frame=crate::legacy::Frame::default();let mut legacy_poll=Instant::now();let mut dragging=false;
     let mut last:Option<(f64,f64)>=None;
     let mut touches=std::collections::BTreeMap::<u64,(f64,f64)>::new();
@@ -40,7 +40,7 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>,legacy_d
                     }}
                 }
             }
-            Event::Suspended=>{renderer=None;society=None;keys.clear();dragging=false;last=None;touches.clear();}
+            Event::Suspended=>{renderer=None;society=None;visual.clear();keys.clear();dragging=false;last=None;touches.clear();}
             Event::WindowEvent{window_id,event} if window.as_ref().is_some_and(|w|w.id()==window_id)=>{
                 match event{
                     WindowEvent::CloseRequested=>target.exit(),
@@ -104,9 +104,17 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>,legacy_d
                         let snapshot=if let Some(s)=&society{
                             if !paused&&society_time.elapsed().as_millis()>=250{s.tick();society_time=Instant::now();}s.snapshot()
                         }else{crate::society::Snapshot::default()};
-                        if let Some(id)=follow{if let Some(a)=snapshot.avatars.iter().find(|a|a.id==id){let k=(dt*8.).min(1.);camera.x+=(a.x-camera.x)*k;camera.z+=(a.z-camera.z)*k;}}
+                        let mut display=snapshot.clone();
+                        if visual.len()!=display.avatars.len(){visual=display.avatars.clone();}
+                        for (a,v) in display.avatars.iter_mut().zip(&mut visual){
+                            let dx=a.x-v.x;let dz=a.z-v.z;let k=if dx.hypot(dz)>500.{1.}else{1.-(-dt*12.).exp()};
+                            v.x+=dx*k;v.z+=dz*k;v.y+=(a.y-v.y)*k;
+                            if dx.hypot(dz)>0.12{a.moving=true;a.yaw=(-dx).atan2(-dz) as f32;}
+                            a.x=v.x;a.y=v.y;a.z=v.z;v.goal=a.goal;v.mood=a.mood;
+                        }
+                        if let Some(id)=follow{if let Some(a)=display.avatars.iter().find(|a|a.id==id){let k=(dt*8.).min(1.);camera.x+=(a.x-camera.x)*k;camera.z+=(a.z-camera.z)*k;}}
                         if keys.contains(&KeyCode::KeyF){if let Some(a)=snapshot.avatars.first(){camera.x=a.x;camera.z=a.z;}}
-                        if let Some(r)=&mut renderer{match r.render(&camera,&snapshot,legacy_dir.as_ref().map(|_|&legacy_frame)){
+                        if let Some(r)=&mut renderer{match r.render(&camera,&display,legacy_dir.as_ref().map(|_|&legacy_frame)){
                             Ok(())=>{
                                 let now=Instant::now();if let Some(prev)=last_present{r.frame_interval(now.duration_since(prev).as_secs_f64());}last_present=Some(now);
                                 #[cfg(target_os="android")]

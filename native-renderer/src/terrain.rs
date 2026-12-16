@@ -4,6 +4,7 @@ use bytemuck::{Pod, Zeroable};
 pub const RADIUS: i64 = 6;
 pub const MAX_ACTIVE: usize = 169;
 pub const MAX_TREES: usize = MAX_ACTIVE * 36;
+pub const MAX_FEATURE_VERTICES:usize=36_000;
 pub const LIMIT: f64 = (MAX_CHUNK * SIZE - 2048) as f64;
 pub type Key = (i64, i64);
 
@@ -71,10 +72,74 @@ pub fn tree_mesh()->Vec<Vertex>{
         }
     }v
 }
+
+// Chunk-local static geometry. One buffer per chunk, never global f32 coordinates.
+// Roads follow the exact terrain triangles, bridges rise over the water plane.
+pub fn features(c:&Chunk)->Vec<Vertex>{
+    use rust_pet::geography as g;
+    use glam::Vec3;
+    let ox=(c.cx*SIZE) as f64;let oz=(c.cz*SIZE) as f64;
+    if ox>=-CORE as f64&&ox+SIZE as f64<=CORE as f64&&oz>=-CORE as f64&&oz+SIZE as f64<=CORE as f64{return Vec::new();}
+    let mut out=Vec::new();
+    fn tri(out:&mut Vec<Vertex>,a:Vec3,b:Vec3,c:Vec3,color:[f32;3]){
+        let n=(b-a).cross(c-a).normalize_or_zero().to_array();
+        for p in [a,b,c]{out.push(Vertex{pos:p.to_array(),normal:n,color});}
+    }
+    fn quad(o:&mut Vec<Vertex>,a:Vec3,b:Vec3,c:Vec3,d:Vec3,color:[f32;3]){tri(o,a,b,c,color);tri(o,c,b,d,color);}
+    fn top(o:&mut Vec<Vertex>,x:f32,z:f32,w:f32,d:f32,y:f32,color:[f32;3]){
+        quad(o,Vec3::new(x,y,z),Vec3::new(x,y,z+d),Vec3::new(x+w,y,z),Vec3::new(x+w,y,z+d),color);
+    }
+    // 8m water cells, level surface; submerged terrain occludes the rectangular
+    // tessellation where the bank rises above the water. No terrain replacement.
+    for j in 0..16{for i in 0..16{
+        let x=i as f64*8.;let z=j as f64*8.;
+        if !g::water_possible(ox+x+4.,oz+z+4.){continue}
+        let wet=[(x,z),(x+8.,z),(x,z+8.),(x+8.,z+8.)].iter().any(|&(a,b)|g::sample_chunk(c,ox+a,oz+b)<g::WATER_LEVEL);
+        if wet{top(&mut out,x as f32,z as f32,8.,8.,g::WATER_LEVEL as f32,[0.16,0.47,0.67]);}
+    }}
+    // 4m tiles approximate globally defined road strips and cross chunk edges.
+    // Use a slight offset from the terrain to avoid z-fighting; over water create a deck.
+    let road_height=|x:f64,z:f64|{
+        let h=g::sample_chunk(c,ox+x,oz+z);let f=g::surface(ox+x,oz+z);
+        let bank=(1.-(f.river.min(f.lake)/12.).clamp(0.,1.))*1.3;
+        (h+0.16).max(if f.river.min(f.lake)<12.{g::WATER_LEVEL+0.55+bank}else{h+0.16}) as f32
+    };
+    for j in 0..32{for i in 0..32{
+        let x=i as f64*4.;let z=j as f64*4.;let wx=ox+x+2.;let wz=oz+z+2.;
+        if wx.abs().max(wz.abs())<CORE as f64+160.||g::surface(wx,wz).road>0.{continue}
+        let p=|a:f64,b:f64|Vec3::new(a as f32,road_height(a,b),b as f32);
+        quad(&mut out,p(x,z),p(x,z+4.),p(x+4.,z),p(x+4.,z+4.),[0.32,0.32,0.30]);
+    }}
+    // Baked simple houses, shops, workshops and halls with walls and pitched roofs.
+    for b in g::buildings(c){
+        let x=(b.x-ox-b.width/2.) as f32;let z=(b.z-oz-b.depth/2.) as f32;
+        let w=b.width as f32;let d=b.depth as f32;let y=b.y as f32-0.6;let h=b.height as f32+0.6;
+        let color=match b.kind{g::BuildingKind::House=>[0.82,0.72,0.57],g::BuildingKind::Shop=>[0.70,0.79,0.85],g::BuildingKind::Workshop=>[0.63,0.64,0.58],g::BuildingKind::Hall=>[0.86,0.79,0.65]};
+        let p=|a:f32,b:f32,c:f32|Vec3::new(x+a,y+b,z+c);
+        quad(&mut out,p(0.,0.,0.),p(0.,h,0.),p(w,0.,0.),p(w,h,0.),color);
+        quad(&mut out,p(w,0.,d),p(w,h,d),p(0.,0.,d),p(0.,h,d),color);
+        quad(&mut out,p(0.,0.,d),p(0.,h,d),p(0.,0.,0.),p(0.,h,0.),color);
+        quad(&mut out,p(w,0.,0.),p(w,h,0.),p(w,0.,d),p(w,h,d),color);
+        let ridge=h+2.4;
+        let roof=[0.42,0.20,0.14];
+        quad(&mut out,p(0.,h,0.),p(0.,h,d),p(w/2.,ridge,0.),p(w/2.,ridge,d),roof);
+        quad(&mut out,p(w/2.,ridge,0.),p(w/2.,ridge,d),p(w,h,0.),p(w,h,d),roof);
+        tri(&mut out,p(0.,h,0.),p(w/2.,ridge,0.),p(w,h,0.),color);
+        tri(&mut out,p(w,h,d),p(w/2.,ridge,d),p(0.,h,d),color);
+        for f in [0.20f32,0.65]{let a=w*f;let b=a+w*0.15;
+            quad(&mut out,p(a,h*0.43,-0.025),p(a,h*0.72,-0.025),p(b,h*0.43,-0.025),p(b,h*0.72,-0.025),[0.18,0.32,0.43]);
+        }
+        quad(&mut out,p(w*0.43,0.5,-0.035),p(w*0.43,h*0.48,-0.035),p(w*0.57,0.5,-0.035),p(w*0.57,h*0.48,-0.035),[0.28,0.17,0.09]);
+    }
+    debug_assert!(out.len()<=MAX_FEATURE_VERTICES);
+    out
+}
+
 #[cfg(test)] mod tests{
     use super::*;
     #[test] fn bounded_and_negative(){let p=plan(-0.1,-0.1);assert_eq!(p.len(),169);assert_eq!(p[0],(-1,-1));assert_eq!(p.iter().collect::<std::collections::HashSet<_>>().len(),169);}
     #[test] fn far_origin(){let o=origin(1_000_000_001.,-1_000_000_001.);assert_eq!(relative(1_000_000_001.,-1_000_000_001.,o),[1.,127.]);}
     #[test] fn mesh_edges(){let a=mesh(&chunk((20,-20)));let b=mesh(&chunk((21,-20)));for z in 0..=STEPS{let u=a[z*(STEPS+1)+STEPS];let v=b[z*(STEPS+1)];assert_eq!(u.pos[1],v.pos[1]);assert_eq!(u.normal,v.normal);assert_eq!(u.color,v.color);}}
+    #[test] fn feature_mesh(){let c=chunk((23,23));let v=features(&c);assert!(!v.is_empty());assert!(v.len()<=MAX_FEATURE_VERTICES&&v.len()%3==0);assert!(v.iter().all(|v|v.pos.iter().chain(v.normal.iter()).all(|x|x.is_finite())));assert!(features(&chunk((0,0))).is_empty());}
     #[test] fn geometry(){assert_eq!(mesh(&chunk((0,0))).len(),289);let i=indices();assert_eq!(i.len(),1536);assert!(i.iter().all(|x|*x<289));assert!(tree_mesh().iter().all(|v|v.normal.iter().all(|x|x.is_finite())));}
 }

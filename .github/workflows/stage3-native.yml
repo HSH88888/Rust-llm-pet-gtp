@@ -1,4 +1,4 @@
-name: GTP stage 3 native graphics
+name: GTP native graphics and world verification
 on:
   push:
     branches: [main]
@@ -39,11 +39,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: false
+          packages: ''
       - name: Android SDK and Rust target
         run: |
           rustup target add aarch64-linux-android
-          sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          # Install only packages this application needs; avoid unrelated emulator/system-image licenses.
+          set +o pipefail
+          yes | sdkmanager "platforms;android-36" "build-tools;36.0.0" "ndk;27.2.12479018"
+          sdk_status=${PIPESTATUS[1]}
+          set -o pipefail
+          test "$sdk_status" -eq 0
+          test -f "$ANDROID_HOME/platforms/android-36/android.jar"
+          test -x "$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
       - name: Build both Rust libraries
         run: |

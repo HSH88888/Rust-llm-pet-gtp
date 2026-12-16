@@ -9,7 +9,7 @@ use winit::window::Window;
 #[repr(C)]
 #[derive(Clone,Copy,Pod,Zeroable)]
 struct Uniform { view_proj:[[f32;4];4],light_view_proj:[[f32;4];4],eye:[f32;4],sun:[f32;4],sun_color:[f32;4],sky:[f32;4],params:[f32;4] }
-struct GpuChunk { vertices:wgpu::Buffer, trees:Vec<[f64;5]> }
+struct GpuChunk { vertices:wgpu::Buffer, features:Option<(wgpu::Buffer,u32)>, trees:Vec<[f64;5]> }
 pub struct Camera {pub x:f64,pub z:f64,pub yaw:f32,pub distance:f32,pub elevation:f32,pub hour:f32}
 impl Default for Camera {fn default()->Self{Self{x:950.,z:950.,yaw:0.65,distance:180.,elevation:0.62,hour:15.5}}}
 impl Camera {
@@ -126,7 +126,9 @@ impl Renderer{
         for key in self.desired.iter().copied().filter(|k|!self.chunks.contains_key(k)).take(3).collect::<Vec<_>>(){
             let c=t::chunk(key);let v=t::mesh(&c);
             let vertices=self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("local chunk vertices"),contents:bytemuck::cast_slice(&v),usage:wgpu::BufferUsages::VERTEX});
-            self.chunks.insert(key,GpuChunk{vertices,trees:c.trees});
+            let fv=t::features(&c);
+            let features=if fv.is_empty(){None}else{Some((self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("chunk roads, water and buildings"),contents:bytemuck::cast_slice(&fv),usage:wgpu::BufferUsages::VERTEX}),fv.len() as u32))};
+            self.chunks.insert(key,GpuChunk{vertices,features,trees:c.trees});
         }
     }
     pub fn render(&mut self,cam:&Camera)->Result<(),wgpu::SurfaceError>{
@@ -168,6 +170,7 @@ impl Renderer{
                     if (x+64.-(o[0]+target.x as f64)).hypot(z+64.-(o[1]+target.z as f64))>460.{continue;}
                     let a=i as u64*stride;
                     pass.set_vertex_buffer(0,self.chunks[k].vertices.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw_indexed(0..self.index_count,0,0..1);
+                    if let Some((buffer,count))=&self.chunks[k].features{pass.set_vertex_buffer(0,buffer.slice(..));pass.draw(0..*count,0..1);}
                 }
                 if instances.len()>keys.len(){pass.set_vertex_buffer(0,self.tree.slice(..));pass.set_vertex_buffer(1,self.instances.slice(keys.len() as u64*stride..instances.len() as u64*stride));pass.draw(0..self.tree_count,0..(instances.len()-keys.len()) as u32);}
             }
@@ -180,6 +183,7 @@ impl Renderer{
             for (i,k) in keys.iter().enumerate(){
                 let a=i as u64*stride;
                 pass.set_vertex_buffer(0,self.chunks[k].vertices.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw_indexed(0..self.index_count,0,0..1);
+                    if let Some((buffer,count))=&self.chunks[k].features{pass.set_vertex_buffer(0,buffer.slice(..));pass.draw(0..*count,0..1);}
             }
             if instances.len()>keys.len(){pass.set_vertex_buffer(0,self.tree.slice(..));pass.set_vertex_buffer(1,self.instances.slice(keys.len() as u64*stride..instances.len() as u64*stride));pass.draw(0..self.tree_count,0..(instances.len()-keys.len()) as u32);}
         }

@@ -139,7 +139,7 @@ fn accuracy(brain: &Brain, set: &[(&str, usize)]) -> f32 {
 }
 
 /// 경계 탐색 문장 만들기 — 씨앗 문장 + 가르친 문장에 말투만 흔든다.
-fn probes(brain: &Brain, limit: usize) -> Vec<(String, usize)> {
+fn probes(brain: &Brain, limit: usize, pair: (usize, usize)) -> Vec<(String, usize)> {
     let mut out: Vec<(String, usize)> = Vec::new();
     fn push(out: &mut Vec<(String, usize)>, base: &str, emo: usize, limit: usize) {
         for (i, p) in PREFIX.iter().enumerate() {
@@ -153,39 +153,19 @@ fn probes(brain: &Brain, limit: usize) -> Vec<(String, usize)> {
             }
         }
     }
-    // 재료 — ① 로봇이 스스로 배운 문장 ② 씨앗 문장.
-    let mut bases: Vec<String> = brain
-        .taught_all()
-        .iter()
-        .rev()
+    // Labels come from explicit global lessons and the labelled seed corpus,
+    // never from the student's current prediction. Keep personal lessons personal.
+    let mut bases: Vec<(String, usize)> = brain.taught_all().iter().rev()
+        .filter(|t| t.robot.is_none())
         .take(limit / 2)
-        .map(|t| t.text.clone())
+        .map(|t| (t.text.clone(), t.state as usize / VARIANT_COUNT))
         .collect();
-    if bases.len() < limit / 4 {
-        let step = (SEEDS.len() / (limit / 2).max(1)).max(1);
-        let mut k = 0;
-        while k < SEEDS.len() && bases.len() < limit / 2 {
-            bases.push(SEEDS[k].0.to_string());
-            k += step;
-        }
-    }
-    // 라벨은 **지금 뇌가 확신하는 답** — 말투만 흔들어도 같은 답이어야 한다(자기 일관성).
-    for base in bases {
-        let probs = brain.raw(None, &base).probs;
-        if margin(&probs) < 0.15 {
-            continue;
-        }
-        let sums = emotion_sums(&probs);
-        let mut best = 0usize;
-        for i in 1..EMOTION_COUNT {
-            if sums[i] > sums[best] {
-                best = i;
-            }
-        }
-        push(&mut out, &base, best, limit);
-        if out.len() >= limit {
-            break;
-        }
+    let mut seed_bases: Vec<_> = SEEDS.iter().copied().collect();
+    seed_bases.sort_by_key(|(_, e)| if *e == pair.0 || *e == pair.1 { 0 } else { 1 });
+    bases.extend(seed_bases.into_iter().map(|(t, e)| (t.to_string(), e)));
+    for (base, label) in bases {
+        push(&mut out, &base, label, limit);
+        if out.len() >= limit { break; }
     }
     out.truncate(limit);
     out
@@ -234,7 +214,7 @@ impl Brain {
         }
 
         // ---- ① 경계 탐색 문장
-        let probes = probes(self, limit);
+        let probes = probes(self, limit, (pair.0, pair.1));
         let probes_ok_before = probes.iter().filter(|(t, e)| ok_hear(self, t, *e)).count();
         let margin_before = if probes.is_empty() {
             0.0
@@ -250,6 +230,7 @@ impl Brain {
             .taught_all()
             .iter()
             .rev()
+            .filter(|t| t.robot.is_none())
             .take(32)
             .map(|t| (t.text.clone(), (t.state as usize) / VARIANT_COUNT))
             .collect();

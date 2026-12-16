@@ -8,14 +8,13 @@ android {
 
     defaultConfig {
         // Gemini 판은 Claude 판과 나란히 설치되도록 applicationId 를 따로 둔다(JNI 패키지는 그대로).
-        applicationId = "com.hsh88888.rustpet.gemini"
+        applicationId = "com.hsh88888.rustpet.gtp"
         minSdk = 26
         targetSdk = 36
         // CI 가 -PbuildNumber=<실행 번호> 를 넘기면 빌드마다 버전 코드가 올라가 덮어 설치된다.
-        // 버전 — v4.2.2 (자동차 경주 최고 속도 2배: 12~21 m/s · 바퀴 18~36바퀴로 경기 시간 10~15분 유지 ·
-        //              출발 진입 틱 경로 보간으로 끊김 0)
-        versionCode = 422
-        versionName = "4.2.2"
+        // GTP clean Gemini baseline + village reliability changes.
+        versionCode = 460
+        versionName = "4.6.0"
         // 순수 러스트 두뇌는 arm64-v8a JNI .so 로 들어간다.
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -24,23 +23,12 @@ android {
 
     sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs")
 
-    signingConfigs {
-        // 저장소에 들어 있는 고정 키 — 어느 PC·CI 에서 빌드해도 서명이 같아 덮어 설치가 된다.
-        // (개인용 앱이라 공개 저장소에 두었다. 스토어 배포용 키로는 쓰지 말 것.)
-        create("pet") {
-            storeFile = rootProject.file("keystore/rustpet-claude.jks")
-            storePassword = "rustpetclaude"
-            keyAlias = "rustpet"
-            keyPassword = "rustpetclaude"
-        }
-    }
-
     buildTypes {
         release {
             // 약 1MB 대로 줄이기 위해 R8 + 리소스 축소. 저장소의 고정 키로 서명한다.
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("pet")
+            // Release signing is configured separately by the owner.
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

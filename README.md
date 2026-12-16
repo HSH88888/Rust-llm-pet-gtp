@@ -1,3 +1,22 @@
+# Rust-llm-pet-gtp — clean Gemini rebuild (GTP 4.6.0)
+
+The entire active source tree was rebuilt from [Gemini main at 1a51b69](https://github.com/HSH88888/Rust-llm-pet-gemini/tree/1a51b695a614a7f1dde4a1334903ea24debef835) (Android v4.2.2). The prior GTP experimental renderer and code are not part of this tree. Original upstream history/documentation follows below. The Gemini repository itself was not edited.
+
+## GTP changes
+
+- All 33 original robots, geometry, shops, rides, economy, audio and interiors remain in the game.
+- Social visits now prioritize available neighbors based on existing saved affinity, distance, and bounded exploration.
+- Exhausted residents recover before starting poverty-driven work; full ride seats cause waiting instead of overlapping boarding.
+- Native handles now use monotonic IDs and reference-counted synchronized sessions; a closed handle cannot access freed memory.
+- Self-play uses corpus labels and global human lessons, prioritizes the most confused emotion pair among seed phrases, and excludes personal lessons from global labels and checks. Existing emotion network remains fixed at 120 outputs.
+- Separate Android app ID com.hsh88888.rustpet.gtp. The upstream signing key is not copied. CI produces a debug-signed APK artifact; no stable signing key or GTP update-list entry has been configured here. Existing installations may have an incompatible signer or save; preserve data before installing. No physical-device validation is claimed.
+
+## Verification
+
+Run cargo test --release from rust-pet; run Android unit tests and assembleDebug from android after building native libraries. CI artifacts are available under Actions. No build success is claimed until CI passes.
+
+---
+
 # 🐾 Rust-llm-pet-gemini
 
 > **Gemini 버전** — Claude 판(원본 [Rust-llm-pat-100](https://github.com/HSH88888/Rust-llm-pat-100) 계열)의

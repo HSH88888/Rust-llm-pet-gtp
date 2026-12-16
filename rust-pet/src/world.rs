@@ -2153,7 +2153,13 @@ impl World {
                 let arrive = step_toward(&mut self.pets[i], tx, tz, sp, dt);
                 self.pets[i].driving = drive && !arrive;
                 if arrive {
-                    let seat = self.free_seat(i, ride) as u8;
+                    let Some(seat) = self.available_seat(i, ride) else {
+                        let p = &mut self.pets[i];
+                        p.vel = [0.0; 3];
+                        p.hint = format!("{}는 {} 빈 좌석을 기다려요", name, ride.label());
+                        return;
+                    };
+                    let seat = seat as u8;
                     let (pos, yaw) = ride.seat_pose(clock, seat as usize);
                     let fit = self.ride_fit(i, ride);
                     {
@@ -2417,12 +2423,25 @@ impl World {
     fn pick_target(&mut self, i: usize) -> [f32; 3] {
         let roll = self.rng.f32();
         if roll < 0.18 {
-            let villagers: Vec<usize> = (0..ACTOR_COUNT).filter(|&k| self.pets[k].role == "villager").collect();
-            let other = villagers[self.rng.below(villagers.len())];
-            if other != i && !self.pets[other].at_home {
+            // Seek available neighbors: remembered affinity, distance, and a
+            // small exploration bonus decide whom to visit, not pure chance.
+            let origin = self.pets[i].pos;
+            let mut best: Option<(usize, f32)> = None;
+            for other in 0..PET_COUNT {
+                if other == i || self.pets[other].at_home || self.pets[other].homebound
+                    || self.pets[other].mode.busy() || self.racing(other) || self.talking(other) {
+                    continue;
+                }
+                let p = &self.pets[other];
+                let d = (p.pos[0] - origin[0]).hypot(p.pos[2] - origin[2]);
+                let score = 0.8 * self.pets[i].affinity[other] - (d / 100.0).min(1.0) * 0.5
+                    + self.rng.f32() * 0.35;
+                if best.map_or(true, |(_, old)| score > old) { best = Some((other, score)); }
+            }
+            if let Some((other, _)) = best {
                 let base = self.pets[other].pos;
                 let a = self.rng.range(0.0, std::f32::consts::TAU);
-                let r = self.rng.range(0.95, 1.4);
+                let r = self.rng.range(0.70, 0.95);
                 return [base[0] + a.cos() * r, 0.0, base[2] + a.sin() * r];
             }
         }
@@ -2495,16 +2514,21 @@ impl World {
     }
 
     /// 기구의 빈 좌석 — 이미 탄 로봇과 겹치지 않게 고른다.
-    pub fn free_seat(&self, i: usize, ride: Ride) -> usize {
+    pub fn available_seat(&self, i: usize, ride: Ride) -> Option<usize> {
         for s in 0..ride.seats() {
             let used = self.pets.iter().any(|p| {
                 p.id != i && p.ride == Some(ride) && p.mode == Mode::Park && p.seat as usize == s
             });
             if !used {
-                return s;
+                return Some(s);
             }
         }
-        i % ride.seats()
+        None
+    }
+
+    // Legacy preview/test helper. Boarding always uses the checked API above.
+    pub fn free_seat(&self, i: usize, ride: Ride) -> usize {
+        self.available_seat(i, ride).unwrap_or(i % ride.seats())
     }
 
     /// 1,000가지 표현 중 이 상황·이 성향의 한 문장을 골라 말하게 한다.
@@ -3104,7 +3128,8 @@ impl World {
             if busy || self.racing(i) || self.talking(i) || self.cheer_slot(i).is_some() {
                 continue;
             }
-            if econ::needs_job(money) && self.clock >= job_ready && !at_home {
+            if econ::needs_job(money) && self.clock >= job_ready && !at_home
+                && !self.pets[i].homebound && energy >= 0.38 {
                 self.start_job(i);
                 continue;
             }
@@ -6567,3 +6592,17 @@ mod solar_tests {
 
 
 
+
+#[cfg(test)]
+#[test]
+fn full_carousel_has_no_available_seat() {
+    let mut w = World::new();
+    for i in 0..Ride::Carousel.seats() {
+        w.pets[i].mode = Mode::Park;
+        w.pets[i].ride = Some(Ride::Carousel);
+        w.pets[i].seat = i as u8;
+    }
+    assert_eq!(w.available_seat(10, Ride::Carousel), None);
+    w.pets[2].mode = Mode::Idle;
+    assert_eq!(w.available_seat(10, Ride::Carousel), Some(2));
+}

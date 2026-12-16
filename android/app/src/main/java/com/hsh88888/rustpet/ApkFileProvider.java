@@ -20,7 +20,7 @@ import java.io.FileNotFoundException;
  */
 public class ApkFileProvider extends ContentProvider {
 
-    public static final String AUTHORITY = "com.hsh88888.rustpet.gemini.apk";
+    public static final String AUTHORITY = "com.hsh88888.rustpet.gtp.apk";
 
     /** 파일 하나를 가리키는 content:// 주소. */
     public static Uri uriFor(Context c, File f) {

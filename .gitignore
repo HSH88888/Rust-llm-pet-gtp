@@ -12,3 +12,8 @@ android/local.properties
 # 빌드 산출물(CI 가 만든다)
 android/app/src/main/jniLibs/
 *.apk
+
+# Signing material must not be checked in.
+android/keystore/
+*.jks
+*.keystore

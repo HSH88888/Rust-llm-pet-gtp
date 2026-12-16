@@ -1,0 +1,51 @@
+[package]
+name = "rust-pet"
+version = "4.2.1"
+edition = "2021"
+rust-version = "1.70"
+description = "듣고 표정으로 답하는 순수 러스트 120-상태 감정 펫 마을 v4.2.1 — Three.js 큰 마을 · 정점 색 굽기로 60fps · 새 뇌(n-gram 표·Sparse Attention·로봇별 MoE) · 태양광 협동조합 경제, 외부 크레이트 0개"
+license = "MIT"
+
+[lib]
+name = "rust_pet"
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "pet"
+path = "src/bin/pet.rs"
+
+# 미리보기·검증용 — 마을을 굴려 월드 JSON 을 낸다(APK 에는 들어가지 않는다).
+[[bin]]
+name = "snap_seq"
+path = "src/bin/snap_seq.rs"
+
+[[bin]]
+name = "econ_demo"
+path = "src/bin/econ_demo.rs"
+
+# 태양광 협동조합 72시간 시뮬레이션 — 전/후 비교표(APK 에는 안 들어간다).
+[[bin]]
+name = "coop_sim"
+path = "src/bin/coop_sim.rs"
+
+# 자기개선 두뇌(경계 탐색 + Holdout 게이트 + EWC) 표 — APK 에는 안 들어간다.
+[[bin]]
+name = "brain_selfplay"
+path = "src/bin/brain_selfplay.rs"
+
+# 뇌 정확도 표 — 새 뇌를 같은 학습·같은 평가로 다시 재 본다(APK 에는 안 들어간다).
+[[bin]]
+name = "brain_eval"
+path = "src/bin/brain_eval.rs"
+
+# 외부 크레이트 0개 — 이 표는 반드시 비어 있어야 한다(tests/independent_test.rs 가 검사).
+[dependencies]
+
+[features]
+# PC JVM 에서 JNI 경계를 그대로 시험할 때만 켠다. 안드로이드 빌드는 이 기능 없이도 심볼을 낸다.
+jni-host = []
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

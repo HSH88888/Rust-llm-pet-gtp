@@ -1,0 +1,75 @@
+use crate::renderer::{Camera,Renderer};
+use std::{sync::Arc,time::Instant};
+use winit::{event::{Event,WindowEvent,ElementState,MouseButton,MouseScrollDelta,TouchPhase},event_loop::{ControlFlow,EventLoop},keyboard::{KeyCode,PhysicalKey},window::{Window,WindowBuilder}};
+pub fn run(event_loop:EventLoop<()>){
+    let mut window:Option<Arc<Window>>=None;
+    let mut renderer:Option<Renderer>=None;
+    let mut camera=Camera::default();let mut dragging=false;
+    let mut last:Option<(f64,f64)>=None;let mut touch_id=None;
+    let mut keys=std::collections::HashSet::new();let mut time=Instant::now();
+    event_loop.run(move |event,target|{
+        target.set_control_flow(ControlFlow::Wait);
+        match event{
+            Event::Resumed=>{
+                if renderer.is_none(){
+                    if window.is_none(){match WindowBuilder::new().with_title("Rust Pet GTP - Native Terrain Preview").build(target){
+                        Ok(w)=>window=Some(Arc::new(w)),Err(e)=>{log::error!("Window: {e}");target.exit();return;}
+                    }}
+                    if let Some(w)=&window{match pollster::block_on(Renderer::new(w.clone())){
+                        Ok(r)=>{log::info!("GPU backend {:?}",r.backend);renderer=Some(r);time=Instant::now();w.request_redraw();}
+                        Err(e)=>{log::error!("GPU initialization: {e}");target.exit();}
+                    }}
+                }
+            }
+            Event::Suspended=>{renderer=None;keys.clear();dragging=false;last=None;touch_id=None;}
+            Event::WindowEvent{window_id,event} if window.as_ref().is_some_and(|w|w.id()==window_id)=>{
+                match event{
+                    WindowEvent::CloseRequested=>target.exit(),
+                    WindowEvent::Resized(s)=>{if let Some(r)=&mut renderer{r.resize(s.width,s.height);}},
+                    WindowEvent::Focused(false)=>{keys.clear();dragging=false;last=None;touch_id=None;},
+                    WindowEvent::KeyboardInput{event,..}=>{
+                        if let PhysicalKey::Code(code)=event.physical_key{
+                            if event.state==ElementState::Pressed {if code==KeyCode::Escape{target.exit();}keys.insert(code);}else{keys.remove(&code);}
+                        }
+                    }
+                    WindowEvent::MouseInput{state,button:MouseButton::Left,..}=>{dragging=state==ElementState::Pressed;last=None;}
+                    WindowEvent::CursorMoved{position,..}=>{
+                        if dragging{if let Some((x,z))=last{pan(&mut camera,position.x-x,position.y-z);}last=Some((position.x,position.y));}
+                    }
+                    WindowEvent::MouseWheel{delta,..}=>{let y=match delta{MouseScrollDelta::LineDelta(_,y)=>y,MouseScrollDelta::PixelDelta(p)=>p.y as f32/40.};camera.zoom((-0.12*y).exp());}
+                    WindowEvent::Touch(t)=>match t.phase{
+                        TouchPhase::Started if touch_id.is_none()=>{touch_id=Some(t.id);last=Some((t.location.x,t.location.y));}
+                        TouchPhase::Moved if touch_id==Some(t.id)=>{if let Some((x,z))=last{pan(&mut camera,t.location.x-x,t.location.y-z);}last=Some((t.location.x,t.location.y));}
+                        TouchPhase::Ended|TouchPhase::Cancelled if touch_id==Some(t.id)=>{touch_id=None;last=None;}
+                        _=>{}
+                    },
+                    WindowEvent::RedrawRequested=>{
+                        let dt=time.elapsed().as_secs_f64().min(0.05);time=Instant::now();
+                        let mut x=0.;let mut z=0.;let speed=120.*dt;
+                        if keys.contains(&KeyCode::KeyW)||keys.contains(&KeyCode::ArrowUp){z-=speed;}
+                        if keys.contains(&KeyCode::KeyS)||keys.contains(&KeyCode::ArrowDown){z+=speed;}
+                        if keys.contains(&KeyCode::KeyA)||keys.contains(&KeyCode::ArrowLeft){x-=speed;}
+                        if keys.contains(&KeyCode::KeyD)||keys.contains(&KeyCode::ArrowRight){x+=speed;}
+                        if keys.contains(&KeyCode::KeyQ){camera.yaw-=dt as f32;}
+                        if keys.contains(&KeyCode::KeyE){camera.yaw+=dt as f32;}
+                        if keys.contains(&KeyCode::KeyR){camera=Camera::default();}
+                        camera.pan(x,z);
+                        if let Some(r)=&mut renderer{match r.render(&camera){
+                            Ok(())|Err(wgpu::SurfaceError::Timeout)=>{},
+                            Err(wgpu::SurfaceError::Lost|wgpu::SurfaceError::Outdated)=>{let s=window.as_ref().unwrap().inner_size();r.resize(s.width,s.height);}
+                            Err(wgpu::SurfaceError::OutOfMemory)=>target.exit(),
+                        }}
+                    }
+                    _=>{}
+                }
+            }
+            Event::AboutToWait=>{if renderer.is_some(){if let Some(w)=&window{w.request_redraw();}}}
+            _=>{}
+        }
+    }).expect("event loop failed");
+}
+fn pan(camera:&mut Camera,dx:f64,dy:f64){
+    let k=camera.distance as f64*0.0025;
+    let a=camera.yaw as f64;
+    camera.pan((-dx*a.cos()-dy*a.sin())*k,(dx*a.sin()-dy*a.cos())*k);
+}

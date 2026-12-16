@@ -238,16 +238,17 @@ impl Renderer{
             let start=instances.len();
             for a in society.avatars.iter().take(society::COUNT){
                 if a.id!=id||(a.x-ex).hypot(a.z-ez)>600.{continue;}
-                let goal=a.goal.index();let r=t::relative(a.x,a.z,o);let y=a.y as f32+if a.shuttle{0.8}else{0.};
+                let goal=a.goal.index();let mut r=t::relative(a.x,a.z,o);let mut y=a.y as f32+if a.shuttle{0.8}else{0.};let mut yaw=a.yaw;let mut scale=1.0+0.08*(a.mood%4) as f32;
+                if let Some(seat)=a.ride_seat{let theta=self.clock.elapsed().as_secs_f32()*0.8;let phi=seat as f32*std::f32::consts::FRAC_PI_2-theta;r[0]+=1.2*phi.cos();r[1]+=1.2*phi.sin();y+=1.35;yaw=-phi;scale=0.42;}
                 let min=Vec3::new(r[0]-1.,y,r[1]-1.);let max=Vec3::new(r[0]+1.,y+3.,r[1]+1.);
                 if !perf::visible(vp,min,max)&&!perf::visible(lvp,min,max){continue;}
-                instances.push(t::Instance{offset_scale:[r[0],y,r[1],1.0+0.08*(a.mood%4) as f32],rotation:[a.yaw.cos(),a.yaw.sin(),(self.clock.elapsed().as_secs_f32()*5.+a.id as f32*1.7).rem_euclid(std::f32::consts::TAU),1.+goal as f32+if a.moving&&!a.shuttle{0.5}else{0.}+(a.mood/4) as f32*16.]});
+                instances.push(t::Instance{offset_scale:[r[0],y,r[1],scale],rotation:[yaw.cos(),yaw.sin(),(self.clock.elapsed().as_secs_f32()*5.+a.id as f32*1.7).rem_euclid(std::f32::consts::TAU),1.+goal as f32+if a.ride_seat.is_some()||a.shuttle{0.25}else if a.moving{0.5}else{0.}+(a.mood/4) as f32*16.]});
             }
             *range=start..instances.len();
         }
         let shuttle_start=instances.len();
         for a in &society.avatars{if !a.shuttle||(a.x-ex).hypot(a.z-ez)>600.{continue;}let q=t::relative(a.x,a.z,o);
-            instances.push(t::Instance{offset_scale:[q[0],a.y as f32,q[1],1.],rotation:[a.yaw.cos(),a.yaw.sin(),0.,0.]});
+            instances.push(t::Instance{offset_scale:[q[0],a.y as f32,q[1],1.],rotation:[a.yaw.cos(),a.yaw.sin(),(self.clock.elapsed().as_secs_f32()*12.).rem_euclid(std::f32::consts::TAU),-1.]});
         }
         let shuttle_end=instances.len();
         let ride_start=instances.len();
@@ -404,8 +405,17 @@ fn shuttle_mesh()->Vec<t::Vertex>{
     box_at(Vec3::new(-1.04,0.82,-1.55),Vec3::new(1.04,1.0,-0.78),[0.50,0.78,0.80]);
     for x in [-1.09,0.98]{box_at(Vec3::new(x,0.50,-0.76),Vec3::new(x+0.11,0.91,0.65),[0.19,0.32,0.39]);}
     box_at(Vec3::new(-0.98,0.39,-1.88),Vec3::new(0.98,0.53,-1.79),[0.20,0.23,0.26]);
-    for x in [-1.2,0.9]{for z in [-1.4,0.85]{box_at(Vec3::new(x,0.,z),Vec3::new(x+0.3,0.6,z+0.55),[0.12,0.14,0.16]);}}
     for x in [-0.88,0.48]{box_at(Vec3::new(x,0.50,-1.83),Vec3::new(x+0.4,0.72,-1.8),[0.98,0.86,0.48]);}
+    drop(box_at);
+    for x in [-1.15f32,1.15]{for z in [-1.12f32,1.12]{
+        for i in 0..16{let a=i as f32*std::f32::consts::TAU/16.;let b=(i+1) as f32*std::f32::consts::TAU/16.;
+            let p=|t:f32,xx:f32,r:f32|Vec3::new(xx,0.34+r*t.cos(),z+r*t.sin());
+            let l=x-0.16;let r=x+0.16;let col=[0.10,0.12,0.14];
+            let mut tri=|a:Vec3,b:Vec3,c:Vec3,color:[f32;3]|{let n=(b-a).cross(c-a).normalize_or_zero().to_array();for q in [a,b,c]{v.push(t::Vertex{pos:q.to_array(),normal:n,color});}};
+            tri(p(a,l,0.34),p(b,l,0.34),p(a,r,0.34),col);tri(p(b,l,0.34),p(b,r,0.34),p(a,r,0.34),col);
+            for xx in [l,r]{let hub=if i%4<2{[0.72,0.76,0.80]}else{[0.28,0.31,0.35]};tri(Vec3::new(xx,0.34,z),p(a,xx,0.34),p(b,xx,0.34),hub);}
+        }
+    }}
     v
 }
 

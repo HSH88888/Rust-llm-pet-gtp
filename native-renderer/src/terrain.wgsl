@@ -10,9 +10,9 @@ fn rotate_y(p:vec3<f32>,r:vec4<f32>)->vec3<f32>{return vec3<f32>(p.x*r.x+p.z*r.y
 fn joint_pitch(p:vec3<f32>,a:f32)->vec3<f32>{return vec3<f32>(p.x,p.y*cos(a)-p.z*sin(a),p.y*sin(a)+p.z*cos(a));}
 fn limb(p:vec3<f32>,r:vec4<f32>)->vec4<f32>{
     if(r.w<1.0){return vec4<f32>(0.0);}
-    let goal=(floor(r.w)-16.0*floor(r.w/16.0))-1.0;let moving=fract(r.w)>0.1;
+    let goal=(floor(r.w)-16.0*floor(r.w/16.0))-1.0;let moving=fract(r.w)>0.4;
     let side=select(-1.0,1.0,p.x>0.0);let swing=sin(r.z)*side;
-    if(p.y<0.54){return vec4<f32>(select(0.0,0.55*swing,moving),0.0,0.52,0.0);}
+    if(p.y<0.54){let seated=fract(r.w)>0.1&&fract(r.w)<0.4;return vec4<f32>(select(select(0.0,0.55*swing,moving),-1.15,seated),0.0,0.52,0.0);}
     if(abs(p.x)>0.49&&p.y<1.40){
         var a=0.08*sin(r.z*0.65);
         if(moving){a=-0.48*swing;}else if(goal==1.0){a=-0.65+0.30*sin(r.z);}else if(goal==4.0||goal==5.0){a=-0.95+0.22*sin(r.z);}else if(goal==6.0){a=-0.6+0.65*swing;}
@@ -23,9 +23,9 @@ fn limb(p:vec3<f32>,r:vec4<f32>)->vec4<f32>{
 fn animated_position(v:In)->vec3<f32>{
     let l=limb(v.pos,v.rotation);let pivot=l.yzw;
     var p=joint_pitch(v.pos-pivot,l.x)+pivot;
-    if(v.rotation.w>=1.0){let moving=fract(v.rotation.w)>0.1;let goal=(floor(v.rotation.w)-16.0*floor(v.rotation.w/16.0))-1.0;
+    if(v.rotation.w>=1.0){let moving=fract(v.rotation.w)>0.4;let goal=(floor(v.rotation.w)-16.0*floor(v.rotation.w/16.0))-1.0;
         p.y=p.y+select(0.015*sin(v.rotation.z*0.6),0.075*abs(sin(v.rotation.z)),moving);
-        if(goal==6.0&&!moving){p.y=p.y+0.18*abs(sin(v.rotation.z));}
+        if(goal==6.0&&!moving&&fract(v.rotation.w)<0.1){p.y=p.y+0.18*abs(sin(v.rotation.z));}
     }
     if(v.rotation.w>=1.0&&v.pos.z< -0.43&&abs(v.pos.x)<0.30&&v.pos.y>1.63&&v.pos.y<1.90){
         let mood=floor(v.rotation.w/16.0);
@@ -36,6 +36,9 @@ fn animated_position(v:In)->vec3<f32>{
             p.y=1.815+(p.y-1.815)*eye*blink*sleepy;
         }else{let smile=select(-1.0,1.0,mood<12.0||mood==20.0);
             p.y=p.y+smile*abs(p.x)*0.20;}
+    }
+    if(v.rotation.w< -0.5&&abs(v.pos.x)>1.1&&v.pos.y<0.69&&abs(abs(v.pos.z)-1.12)<0.35){
+        let center=vec3<f32>(0.0,0.34,select(-1.12,1.12,v.pos.z>0.0));p=joint_pitch(v.pos-center,v.rotation.z)+center;
     }
     return rotate_y(p,v.rotation)*v.offset_scale.w+v.offset_scale.xyz;
 }

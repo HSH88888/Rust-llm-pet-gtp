@@ -21,11 +21,13 @@ jobs:
       - name: Install native window and software Vulkan runtime
         run: |
           sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libwayland-dev libx11-dev libxi-dev mesa-vulkan-drivers xvfb xauth
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libx11-dev libxi-dev mesa-vulkan-drivers xvfb xauth
       - name: Rust renderer and WGSL validation
         run: cargo test --manifest-path native-renderer/Cargo.toml
       - name: Render 70 frames in a virtual display
         run: |
+          export XDG_RUNTIME_DIR="$(mktemp -d)"
+          chmod 700 "$XDG_RUNTIME_DIR"
           cargo build --manifest-path native-renderer/Cargo.toml
           timeout 90s xvfb-run -a env GTP_SMOKE_FRAMES=70 RUST_LOG=info WGPU_BACKEND=vulkan native-renderer/target/debug/gtp-native
   android:

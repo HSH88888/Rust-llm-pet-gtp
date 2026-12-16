@@ -13,7 +13,7 @@ pub type Key = (i64, i64);
 pub struct Vertex { pub pos: [f32;3], pub normal: [f32;3], pub color: [f32;3] }
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
-pub struct Instance { pub offset_scale: [f32;4] }
+pub struct Instance { pub offset_scale: [f32;4], pub rotation:[f32;4] }
 
 pub fn cell(x:f64,z:f64)->Key { ((x/SIZE as f64).floor() as i64,(z/SIZE as f64).floor() as i64) }
 pub fn origin(x:f64,z:f64)->[f64;2] {

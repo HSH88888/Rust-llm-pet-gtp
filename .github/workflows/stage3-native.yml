@@ -28,6 +28,7 @@ jobs:
           cargo test --manifest-path native-renderer/Cargo.toml
           node tools/gtp-terrain-test.js
           node tools/gtp-terrain-stream-test.js
+          node tools/gtp-village-export-test.js
       - name: Render 240 frames with live robot society
         run: |
           export XDG_RUNTIME_DIR="$(mktemp -d)"
@@ -75,14 +76,14 @@ jobs:
           "$BT/zipalign" -c -P 16 -v 4 "$APK"
           "$BT/aapt" dump badging "$APK" | tee apk-badging.txt
           grep -F "package: name='com.hsh88888.rustpet.gtp'" apk-badging.txt
-          grep -F "versionName='4.3.6-integration-alpha'" apk-badging.txt
+          grep -F "versionName='4.3.7-village-migration-alpha'" apk-badging.txt
           "$BT/aapt" dump xmltree "$APK" AndroidManifest.xml > apk-manifest.txt
-          grep -F 'android.app.NativeActivity' apk-manifest.txt
+          grep -F 'NativeVillageActivity' apk-manifest.txt
           grep -F 'gtp_native' apk-manifest.txt
           python3 tools/verify-native-apk.py "$APK"
           mkdir -p dist
-          cp "$APK" dist/Rust-Pet-GTP-v4.3.6-arm64.apk
-          (cd dist && sha256sum Rust-Pet-GTP-v4.3.6-arm64.apk > SHA256SUMS.txt)
+          cp "$APK" dist/Rust-Pet-GTP-v4.3.7-arm64.apk
+          (cd dist && sha256sum Rust-Pet-GTP-v4.3.7-arm64.apk > SHA256SUMS.txt)
           cp apk-badging.txt dist/
       - uses: actions/upload-artifact@v4
         with:

@@ -3,16 +3,17 @@ struct Camera { view_proj:mat4x4<f32>, light_view_proj:mat4x4<f32>, eye:vec4<f32
 @group(0) @binding(0) var<uniform> camera:Camera;
 @group(0) @binding(1) var shadow_tex:texture_depth_2d;
 @group(0) @binding(2) var shadow_sampler:sampler_comparison;
-struct In { @location(0) pos:vec3<f32>, @location(1) normal:vec3<f32>, @location(2) color:vec3<f32>, @location(3) offset_scale:vec4<f32> };
+struct In { @location(0) pos:vec3<f32>, @location(1) normal:vec3<f32>, @location(2) color:vec3<f32>, @location(3) offset_scale:vec4<f32>, @location(4) rotation:vec4<f32> };
 struct Out { @builtin(position) clip:vec4<f32>, @location(0) world:vec3<f32>, @location(1) normal:vec3<f32>, @location(2) color:vec3<f32> };
+fn rotate_y(p:vec3<f32>,r:vec4<f32>)->vec3<f32>{return vec3<f32>(p.x*r.x+p.z*r.y,p.y,-p.x*r.y+p.z*r.x);}
 @vertex fn vs_shadow(v:In)->@builtin(position) vec4<f32>{
-    return camera.light_view_proj*vec4<f32>(v.pos*v.offset_scale.w+v.offset_scale.xyz,1.);
+    return camera.light_view_proj*vec4<f32>(rotate_y(v.pos,v.rotation)*v.offset_scale.w+v.offset_scale.xyz,1.);
 }
 @vertex fn vs_main(v:In)->Out{
     var o:Out;
-    o.world=v.pos*v.offset_scale.w+v.offset_scale.xyz;
+    o.world=rotate_y(v.pos,v.rotation)*v.offset_scale.w+v.offset_scale.xyz;
     o.clip=camera.view_proj*vec4<f32>(o.world,1.);
-    o.normal=v.normal;o.color=v.color;return o;
+    o.normal=rotate_y(v.normal,v.rotation);o.color=v.color;return o;
 }
 fn sun_visibility(p:vec3<f32>,n:vec3<f32>,nl:f32)->f32{
     let clip=camera.light_view_proj*vec4<f32>(p+n*0.16,1.);

@@ -1,11 +1,12 @@
 use crate::renderer::{Camera,Renderer};
 use std::{sync::Arc,time::Instant};
 use winit::{event::{Event,WindowEvent,ElementState,MouseButton,MouseScrollDelta,TouchPhase},event_loop::{ControlFlow,EventLoop},keyboard::{KeyCode,PhysicalKey},window::{Window,WindowBuilder}};
-pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>){
+pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>,legacy_dir:Option<std::path::PathBuf>){
     let mut window:Option<Arc<Window>>=None;
     let mut renderer:Option<Renderer>=None;
     let mut society:Option<crate::society::Society>=None;let mut society_time=Instant::now();
-    let mut camera=Camera::default();let mut dragging=false;
+    let mut camera=Camera::default();if legacy_dir.is_some(){camera.x=22.;camera.z=2.;camera.distance=70.;camera.yaw=-0.35;}
+    let mut legacy_frame=crate::legacy::Frame::default();let mut legacy_poll=Instant::now();let mut dragging=false;
     let mut last:Option<(f64,f64)>=None;
     let mut touches=std::collections::BTreeMap::<u64,(f64,f64)>::new();
     let mut keys=std::collections::HashSet::new();let mut time=Instant::now();let mut report=Instant::now();let mut last_present:Option<Instant>=None;
@@ -17,7 +18,7 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>){
         target.set_control_flow(ControlFlow::Wait);
         match event{
             Event::Resumed=>{
-                if society.is_none(){society=Some(crate::society::Society::start(save_dir.clone()));society_time=Instant::now();}
+                if legacy_dir.is_none()&&society.is_none(){society=Some(crate::society::Society::start(save_dir.clone()));society_time=Instant::now();}
                 if renderer.is_none(){
                     if window.is_none(){match WindowBuilder::new().with_title("Rust Pet GTP - Native Terrain Preview").build(target){
                         Ok(w)=>window=Some(Arc::new(w)),Err(e)=>{log::error!("Window: {e}");
@@ -26,7 +27,12 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>){
                             target.exit();return;}
                     }}
                     if let Some(w)=&window{match pollster::block_on(Renderer::new(w.clone())){
-                        Ok(r)=>{log::info!("GPU backend {:?}",r.backend);renderer=Some(r);time=Instant::now();report=Instant::now();last_present=None;w.request_redraw();}
+                        Ok(mut r)=>{
+                            if let Some(dir)=&legacy_dir{
+                                if let Err(e)=r.install_legacy(&dir.join("legacy-village.bin")){log::error!("Original village import: {e}");target.exit();return;}
+                                if let Ok(f)=crate::legacy::read_frame(&dir.join("legacy-live.json")){legacy_frame=f;}
+                            }
+                            log::info!("GPU backend {:?}",r.backend);renderer=Some(r);time=Instant::now();report=Instant::now();last_present=None;w.request_redraw();}
                         Err(e)=>{log::error!("GPU initialization: {e}");
                             #[cfg(not(target_os="android"))]
                             if smoke_frames.is_some(){panic!("GPU initialization failed: {e}");}
@@ -74,17 +80,20 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>){
                         if keys.contains(&KeyCode::KeyD)||keys.contains(&KeyCode::ArrowRight){x+=speed;}
                         if keys.contains(&KeyCode::KeyQ){camera.yaw-=dt as f32;}
                         if keys.contains(&KeyCode::KeyE){camera.yaw+=dt as f32;}
-                        if keys.contains(&KeyCode::KeyR){camera=Camera::default();}
+                        if keys.contains(&KeyCode::KeyR){camera=Camera::default();if legacy_dir.is_some(){camera.x=22.;camera.z=2.;camera.distance=70.;}}
                         if keys.contains(&KeyCode::KeyT){camera.hour=(camera.hour+dt as f32*3.).rem_euclid(24.);}
                         if keys.contains(&KeyCode::KeyY){camera.hour=(camera.hour-dt as f32*3.).rem_euclid(24.);}
                         #[cfg(target_os="android")]
                         { camera.hour=(camera.hour+dt as f32/60.).rem_euclid(24.); }
                         camera.pan(x,z);
+                        if let Some(dir)=&legacy_dir{if legacy_poll.elapsed().as_millis()>=250{
+                            if let Ok(f)=crate::legacy::read_frame(&dir.join("legacy-live.json")){legacy_frame=f;}legacy_poll=Instant::now();
+                        }}
                         let snapshot=if let Some(s)=&society{
                             if society_time.elapsed().as_millis()>=250{s.tick();society_time=Instant::now();}s.snapshot()
                         }else{crate::society::Snapshot::default()};
                         if keys.contains(&KeyCode::KeyF){if let Some(a)=snapshot.avatars.first(){camera.x=a.x;camera.z=a.z;}}
-                        if let Some(r)=&mut renderer{match r.render(&camera,&snapshot){
+                        if let Some(r)=&mut renderer{match r.render(&camera,&snapshot,legacy_dir.as_ref().map(|_|&legacy_frame)){
                             Ok(())=>{
                                 let now=Instant::now();if let Some(prev)=last_present{r.frame_interval(now.duration_since(prev).as_secs_f64());}last_present=Some(now);
                                 if report.elapsed().as_secs_f64()>=1.0{let s=r.stats;
@@ -96,8 +105,10 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>){
                                 }
                                 #[cfg(not(target_os="android"))]
                                 {frames+=1;if smoke_frames.is_some_and(|n|frames>=n){
-                                    assert_eq!(snapshot.avatars.len(),crate::society::COUNT);
-                                    assert!(snapshot.tick>0&&snapshot.actions>0,"live society did not progress");
+                                    if legacy_dir.is_some(){assert_eq!(legacy_frame.pets.len(),crate::legacy::PETS);}else{
+                                        assert_eq!(snapshot.avatars.len(),crate::society::COUNT);
+                                        assert!(snapshot.tick>0&&snapshot.actions>0,"live society did not progress");
+                                    }
                                     assert!(r.stats.resident>0&&r.stats.visible>0,"no terrain rendered");
                                     log::info!("Integrated smoke: {} robots, {} ticks, {} actions, {} visible chunks",snapshot.avatars.len(),snapshot.tick,snapshot.actions,r.stats.visible);
                                     log::info!("Presented {frames} native GPU frames");target.exit();}}

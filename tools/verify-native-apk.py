@@ -26,4 +26,5 @@ with zipfile.ZipFile(sys.argv[1]) as apk:
         path = f"lib/arm64-v8a/{library}"
         verify(apk.read(path), path)
     assert "assets/gtp-terrain.js" in apk.namelist(), "legacy streaming asset missing"
+    assert "assets/gtp-village-export.js" in apk.namelist(), "village converter missing"
     assert "classes.dex" in apk.namelist(), "Android Java code missing"

@@ -2,6 +2,7 @@ use crate::terrain as t;
 use bytemuck::{Pod,Zeroable};
 use glam::{Mat4,Vec3};
 use crate::lighting::Lighting;
+use crate::legacy;
 use crate::{perf,stream::{Worker,MAX_PENDING},society};
 use std::{collections::{HashMap,HashSet},sync::Arc};
 use wgpu::util::DeviceExt;
@@ -15,7 +16,7 @@ pub struct Camera {pub x:f64,pub z:f64,pub yaw:f32,pub distance:f32,pub elevatio
 impl Default for Camera {fn default()->Self{Self{x:950.,z:950.,yaw:0.65,distance:180.,elevation:0.62,hour:15.5}}}
 impl Camera {
     pub fn pan(&mut self,dx:f64,dz:f64){self.x=(self.x+dx).clamp(-t::LIMIT,t::LIMIT);self.z=(self.z+dz).clamp(-t::LIMIT,t::LIMIT);}
-    pub fn zoom(&mut self,factor:f32){self.distance=(self.distance*factor).clamp(15.,420.);}
+    pub fn zoom(&mut self,factor:f32){self.distance=(self.distance*factor).clamp(2.,620.);}
     fn pose(&self)->([f64;2],Vec3,Vec3){
         let o=t::origin(self.x,self.z);let r=t::relative(self.x,self.z,o);
         let target=Vec3::new(r[0],t::ground(self.x,self.z) as f32+2.,r[1]);
@@ -25,6 +26,7 @@ impl Camera {
         (o,eye,target)
     }
 }
+struct LegacyGpu {town:wgpu::Buffer,town_count:u32,pets:Vec<(wgpu::Buffer,u32)>,bounds:(Vec3,Vec3)}
 pub struct Renderer {
     surface:wgpu::Surface<'static>, device:wgpu::Device,queue:wgpu::Queue,
     config:wgpu::SurfaceConfiguration, pipeline:wgpu::RenderPipeline,
@@ -35,6 +37,7 @@ pub struct Renderer {
     chunks:HashMap<t::Key,GpuChunk>, desired:Vec<t::Key>, center:Option<t::Key>,
     worker:Worker,pending:HashMap<t::Key,u64>,epoch:u64,blocked:HashSet<t::Key>,geometry_bytes:usize,
     resolution:perf::Resolution,render_size:(u32,u32),pub stats:perf::Stats,
+    legacy:Option<LegacyGpu>,
     pub backend:wgpu::Backend,
 }
 const HDR:wgpu::TextureFormat=wgpu::TextureFormat::Rgba16Float;
@@ -50,7 +53,7 @@ fn tone_bind(device:&wgpu::Device,layout:&wgpu::BindGroupLayout,hdr:&wgpu::Textu
 }
 const DEPTH:wgpu::TextureFormat=wgpu::TextureFormat::Depth24Plus;
 const VERTEX_ATTR:[wgpu::VertexAttribute;3]=wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3,2=>Float32x3];
-const INSTANCE_ATTR:[wgpu::VertexAttribute;1]=wgpu::vertex_attr_array![3=>Float32x4];
+const INSTANCE_ATTR:[wgpu::VertexAttribute;2]=wgpu::vertex_attr_array![3=>Float32x4,4=>Float32x4];
 fn depth(device:&wgpu::Device,w:u32,h:u32)->wgpu::TextureView {
     device.create_texture(&wgpu::TextureDescriptor{label:Some("depth"),size:wgpu::Extent3d{width:w,height:h,depth_or_array_layers:1},
       mip_level_count:1,sample_count:1,dimension:wgpu::TextureDimension::D2,format:DEPTH,
@@ -118,9 +121,21 @@ impl Renderer{
         let rv:[Vec<t::Vertex>;society::ACTIONS]=std::array::from_fn(robot_mesh);
         let robot_counts=std::array::from_fn(|i|rv[i].len() as u32);
         let robots=std::array::from_fn(|i|device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("robot avatar mesh"),contents:bytemuck::cast_slice(&rv[i]),usage:wgpu::BufferUsages::VERTEX}));
-        let instances=device.create_buffer(&wgpu::BufferDescriptor{label:Some("chunk and tree instances"),size:((t::MAX_ACTIVE+t::MAX_TREES+society::COUNT)*std::mem::size_of::<t::Instance>()) as u64,usage:wgpu::BufferUsages::VERTEX|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
+        let instances=device.create_buffer(&wgpu::BufferDescriptor{label:Some("chunk and tree instances"),size:((t::MAX_ACTIVE+t::MAX_TREES+society::COUNT+legacy::PETS+1)*std::mem::size_of::<t::Instance>()) as u64,usage:wgpu::BufferUsages::VERTEX|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
         let depth=depth(&device,render_size.0,render_size.1);
-        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,robots,robot_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),backend})
+        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,robots,robot_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),legacy:None,backend})
+    }
+    pub fn install_legacy(&mut self,path:&std::path::Path)->Result<(),String>{
+        let m=legacy::read_mesh(path).map_err(|e|e.to_string())?;
+        let bytes=(m.town.len()+m.pets.iter().map(Vec::len).sum::<usize>())*std::mem::size_of::<t::Vertex>();
+        if bytes as u64>self.device.limits().max_buffer_size{return Err("Original village exceeds GPU buffer capacity".into());}
+        let mut lo=Vec3::splat(f32::INFINITY);let mut hi=Vec3::splat(f32::NEG_INFINITY);
+        for v in &m.town{let p=Vec3::from_array(v.pos);lo=lo.min(p);hi=hi.max(p);}
+        let town=self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("Original authored town mesh"),contents:bytemuck::cast_slice(&m.town),usage:wgpu::BufferUsages::VERTEX});
+        let pets=m.pets.iter().map(|v|(self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("Original robot mesh"),contents:bytemuck::cast_slice(v),usage:wgpu::BufferUsages::VERTEX}),v.len() as u32)).collect();
+        log::info!("GTP original village imported: {} triangles, {} robot meshes, {} bytes",m.town.len()/3,m.pets.len(),bytes);
+        self.legacy=Some(LegacyGpu{town,town_count:m.town.len() as u32,pets,bounds:(lo,hi)});
+        self.center=None;self.chunks.clear();self.geometry_bytes=0;Ok(())
     }
     fn resize_targets(&mut self){
         let size=perf::scaled(self.config.width,self.config.height,self.resolution.scale);
@@ -137,7 +152,7 @@ impl Renderer{
     fn stream(&mut self,x:f64,z:f64){
         let key=t::cell(x,z);
         if self.center!=Some(key){
-            self.center=Some(key);self.epoch=self.epoch.wrapping_add(1);self.desired=t::plan(x,z);self.blocked.clear();
+            self.center=Some(key);self.epoch=self.epoch.wrapping_add(1);self.desired=t::plan(x,z);if self.legacy.is_some(){self.desired.retain(|&(a,b)|!(a>=-5&&a<5&&b>=-5&&b<5));}self.blocked.clear();
             let keep:HashSet<_>=self.desired.iter().copied().collect();
             self.chunks.retain(|k,_|keep.contains(k));
             self.geometry_bytes=self.chunks.values().map(|c|c.bytes).sum();
@@ -166,7 +181,7 @@ impl Renderer{
             if !self.worker.request(k,self.epoch){break;}self.pending.insert(k,self.epoch);
         }
     }
-    pub fn render(&mut self,cam:&Camera,society:&society::Snapshot)->Result<(),wgpu::SurfaceError>{
+    pub fn render(&mut self,cam:&Camera,society:&society::Snapshot,legacy_frame:Option<&legacy::Frame>)->Result<(),wgpu::SurfaceError>{
         let (o,eye,target)=cam.pose();let ex=o[0]+eye.x as f64;let ez=o[1]+eye.z as f64;
         self.stream(ex,ez);
         let view=Mat4::look_at_rh(eye,target,Vec3::Y);
@@ -187,7 +202,7 @@ impl Renderer{
         for (i,k) in keys.iter().enumerate(){
             let x=(k.0*rust_pet::infinite_map::SIZE) as f64;let z=(k.1*rust_pet::infinite_map::SIZE) as f64;
             let r=t::relative(x,z,o);let c=&self.chunks[k];
-            instances.push(t::Instance{offset_scale:[r[0],0.,r[1],1.]});
+            instances.push(t::Instance{offset_scale:[r[0],0.,r[1],1.],rotation:[1.,0.,0.,0.]});
             let min=Vec3::new(r[0]-4.,c.low-0.1,r[1]-4.);
             let max=Vec3::new(r[0]+132.,c.high+0.1,r[1]+132.);
             let dist=(x+64.-ex).hypot(z+64.-ez);
@@ -204,7 +219,7 @@ impl Renderer{
                 let min=Vec3::new(r[0]-2.*sc,y,r[1]-2.*sc);
                 let max=Vec3::new(r[0]+2.*sc,y+6.*sc,r[1]+2.*sc);
                 if !perf::visible(vp,min,max)&&!(cast&&perf::visible(lvp,min,max)){continue;}
-                tree_instances[usize::from(distance>180.)].push(t::Instance{offset_scale:[r[0],y,r[1],sc]});
+                tree_instances[usize::from(distance>180.)].push(t::Instance{offset_scale:[r[0],y,r[1],sc],rotation:[1.,0.,0.,0.]});
             }
         }
         let tree_start=keys.len();let tree_mid=tree_start+tree_instances[0].len();
@@ -219,9 +234,27 @@ impl Renderer{
                 let r=t::relative(a.x,a.z,o);let y=a.y as f32;
                 let min=Vec3::new(r[0]-1.,y,r[1]-1.);let max=Vec3::new(r[0]+1.,y+3.,r[1]+1.);
                 if !perf::visible(vp,min,max)&&!perf::visible(lvp,min,max){continue;}
-                instances.push(t::Instance{offset_scale:[r[0],y,r[1],1.0+0.08*(a.mood%4) as f32]});
+                instances.push(t::Instance{offset_scale:[r[0],y,r[1],1.0+0.08*(a.mood%4) as f32],rotation:[1.,0.,0.,0.]});
             }
             *range=start..instances.len();
+        }
+        let mut legacy_draws=Vec::new();let mut legacy_town=None;
+        if let Some(m)=&self.legacy{
+            let shift=Vec3::new(-o[0] as f32,0.,-o[1] as f32);
+            let draw=(ex.abs().max(ez.abs())<1800.)&&perf::visible(vp,m.bounds.0+shift,m.bounds.1+shift);
+            let cast=light.intensity>0.02&&(ex.abs().max(ez.abs())<1800.)&&perf::visible(lvp,m.bounds.0+shift,m.bounds.1+shift);
+            if draw||cast{let i=instances.len();instances.push(t::Instance{offset_scale:[shift.x,0.,shift.z,1.],rotation:[1.,0.,0.,0.]});legacy_town=Some((i,draw,cast));}
+            if let Some(frame)=legacy_frame{
+                for p in &frame.pets{
+                    if p.at_home||p.id>=m.pets.len()||(p.x-ex).hypot(p.z-ez)>650.{continue;}
+                    let q=t::relative(p.x,p.z,o);let y=p.y as f32;let min=Vec3::new(q[0]-2.,y-1.,q[1]-2.);let max=Vec3::new(q[0]+2.,y+3.,q[1]+2.);
+                    let draw=perf::visible(vp,min,max);let cast=light.intensity>0.02&&perf::visible(lvp,min,max);
+                    if !(draw||cast){continue;}
+                    let angle=std::f32::consts::PI-p.yaw;
+                    let i=instances.len();instances.push(t::Instance{offset_scale:[q[0],y,q[1],1.],rotation:[angle.cos(),angle.sin(),0.,0.]});
+                    legacy_draws.push((p.id,i,draw,cast));
+                }
+            }
         }
         let mut draws=0usize;let mut triangles=0usize;
         if !instances.is_empty(){self.queue.write_buffer(&self.instances,0,bytemuck::cast_slice(&instances));}
@@ -249,6 +282,10 @@ impl Renderer{
                     pass.set_vertex_buffer(0,self.robots[kind].slice(..));pass.set_vertex_buffer(1,self.instances.slice(range.start as u64*stride..range.end as u64*stride));
                     pass.draw(0..self.robot_counts[kind],0..range.len() as u32);draws+=1;triangles+=self.robot_counts[kind] as usize/3*range.len();
                 }
+            if let Some(m)=&self.legacy{
+                if let Some((i,draw,cast))=legacy_town{if cast{let a=i as u64*stride;pass.set_vertex_buffer(0,m.town.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..m.town_count,0..1);draws+=1;triangles+=m.town_count as usize/3;}}
+                for &(id,i,draw,cast) in &legacy_draws{if !cast{continue;}let (buf,count)=&m.pets[id];let a=i as u64*stride;pass.set_vertex_buffer(0,buf.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..*count,0..1);draws+=1;triangles+=*count as usize/3;}
+            }
             }
         }
         // Pass 2: physically based direct light and linear HDR color.
@@ -270,6 +307,10 @@ impl Renderer{
                     pass.set_vertex_buffer(0,self.robots[kind].slice(..));pass.set_vertex_buffer(1,self.instances.slice(range.start as u64*stride..range.end as u64*stride));
                     pass.draw(0..self.robot_counts[kind],0..range.len() as u32);draws+=1;triangles+=self.robot_counts[kind] as usize/3*range.len();
                 }
+            if let Some(m)=&self.legacy{
+                if let Some((i,draw,cast))=legacy_town{if draw{let a=i as u64*stride;pass.set_vertex_buffer(0,m.town.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..m.town_count,0..1);draws+=1;triangles+=m.town_count as usize/3;}}
+                for &(id,i,draw,cast) in &legacy_draws{if !draw{continue;}let (buf,count)=&m.pets[id];let a=i as u64*stride;pass.set_vertex_buffer(0,buf.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..*count,0..1);draws+=1;triangles+=*count as usize/3;}
+            }
         }
         // Pass 3: tone map the HDR buffer to the display (SDR swapchain).
         {

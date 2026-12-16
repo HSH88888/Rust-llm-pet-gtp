@@ -12,6 +12,10 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Three.js 마을 화면 — v3.0.0 에서 순수 러스트 GLES 렌더러를 대신한다.
@@ -34,6 +38,10 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
     }
 
     private static final String TAG = "Pet3D";
+    // One worker, no queued jobs: a fast pan cannot accumulate old terrain requests.
+    private static final ThreadPoolExecutor TERRAIN = new ThreadPoolExecutor(
+            0, 1, 20L, TimeUnit.SECONDS, new SynchronousQueue<Runnable>(),
+            r -> new Thread(r, "gtp-terrain"));
 
     private WebView web;
     private Listener listener;
@@ -241,6 +249,27 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
     // ------------------------------------------------------------ JS → Java
 
     private class Bridge {
+        @JavascriptInterface
+        public boolean terrainRequest(int requestId, long cx, long cz) {
+            if (requestId <= 0 || cx < -8000000L || cx > 8000000L ||
+                    cz < -8000000L || cz > 8000000L || !NativePet.isLoaded()) return false;
+            try {
+                TERRAIN.execute(() -> {
+                    String payload = "";
+                    try {
+                        payload = NativePet.nativeTerrainChunk(cx, cz);
+                    } catch (RuntimeException | LinkageError e) {
+                        Log.w(TAG, "Rust terrain query failed", e);
+                    }
+                    js("window.GtpTerrain && GtpTerrain.deliver(" + requestId + "," +
+                            quote(payload == null ? "" : payload) + ")");
+                });
+                return true;
+            } catch (RejectedExecutionException busy) {
+                return false;
+            }
+        }
+
         @JavascriptInterface
         public void ready() {
             pageReady = true;

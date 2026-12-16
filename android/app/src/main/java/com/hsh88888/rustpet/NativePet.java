@@ -50,6 +50,9 @@ public final class NativePet {
     /** 마을 배치 + 가슴 LED 120상태 프레임 표(화면이 처음 한 번 받는다). */
     public static native String nativeScene();
 
+    /** Deterministic 128 m terrain chunk in signed global chunk coordinates. */
+    public static native String nativeTerrainChunk(long cx, long cz);
+
     public static native String nativeNames();
 
     public static native String nativeStats(long handle);

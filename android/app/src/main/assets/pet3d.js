@@ -180,6 +180,7 @@
   var renderer = MV.renderer;
   var scene = MV.scene;
   var camera = MV.camera;
+  var terrain = window.GtpTerrain ? GtpTerrain.create(MV, Android) : null;
   // 화소 상한은 MV.init 이 정한다(v1.4.2 와 같은 Math.min(dpr, 1.5)) — 예전엔 여기서 1 로 덮어썼다.
   try { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); renderer.shadowMap.type = T.PCFSoftShadowMap; } catch (e) {}
   camera.fov = 42;
@@ -359,11 +360,22 @@
     c2.dist   = clamp(c2.dist, 2.0, 620);
     c2.el = clamp(c2.el, 0.12, 1.45);
     var target = new T.Vector3(c2.tx, c2.ty === undefined ? 0.6 : c2.ty, c2.tz);
+    if (terrain && terrain.active) {
+      var wantedY = terrain.heightAt(c2.tx, c2.tz);
+      if (wantedY !== null) app.terrainY = wantedY;
+      if (Math.max(Math.abs(c2.tx), Math.abs(c2.tz)) <= GtpTerrain.CORE) app.terrainY = 0;
+      target.y += app.terrainY || 0;
+    }
     camera.position.set(
       target.x + Math.sin(c2.az) * Math.cos(c2.el) * c2.dist,
       target.y + Math.sin(c2.el) * c2.dist,
       target.z + Math.cos(c2.az) * Math.cos(c2.el) * c2.dist
     );
+    if (terrain && terrain.active) {
+      var cameraGround = terrain.heightAt(camera.position.x, camera.position.z);
+      if (cameraGround !== null && Math.max(Math.abs(camera.position.x), Math.abs(camera.position.z)) > GtpTerrain.CORE)
+        camera.position.y = Math.max(camera.position.y, cameraGround + 2.0);
+    }
     camera.lookAt(target);
   }
 
@@ -380,10 +392,15 @@
     } else if (app.interior >= 0 && app.interiorBuilding) {
       cx = app.interiorBuilding.x; cz = app.interiorBuilding.z;
     }
-    cx = clamp(cx, -520, 520);
-    cz = clamp(cz, -520, 520);
-    S.position.set(cx + SUN_DIR.x, SUN_DIR.y, cz + SUN_DIR.z);
-    S.target.position.set(cx, 0, cz);
+    var ground = 0;
+    if (terrain && terrain.active) {
+      var h = terrain.heightAt(cx, cz);
+      if (h !== null && Math.max(Math.abs(cx), Math.abs(cz)) > GtpTerrain.CORE) ground = h;
+    } else {
+      cx = clamp(cx, -520, 520); cz = clamp(cz, -520, 520);
+    }
+    S.position.set(cx + SUN_DIR.x, SUN_DIR.y + ground, cz + SUN_DIR.z);
+    S.target.position.set(cx, ground, cz);
     S.target.updateMatrixWorld();
   }
 
@@ -410,8 +427,9 @@
     // v4.2.1 — 호수 건너편까지 넓게(사용자 요청: "저쪽으로 이동 못하게 했는데 가능하게, 거기에
     //  또 이 정도 크기의 마을을 만들려고"). 예전에는 ±210/±180 에서 막혀 호수·북쪽 들판을
     //  볼 수 없었다. ±520 이면 호수 건너와 북서 들판 전체를 자유롭게 돌아볼 수 있다.
-    c.tx = clamp(c.tx, -520, 520);
-    c.tz = clamp(c.tz, -520, 520);
+    var limit = terrain && terrain.active ? GtpTerrain.PAN_LIMIT : 520;
+    c.tx = clamp(c.tx, -limit, limit);
+    c.tz = clamp(c.tz, -limit, limit);
   }
 
   // ------------------------------------------------------------ 로봇
@@ -1905,7 +1923,7 @@
         }
       } else {
         if (touch.dist > 4 && d > 4) {
-          app.cam.dist = clamp(app.cam.dist / (d / touch.dist), 2.0, 420);
+          app.cam.dist = clamp(app.cam.dist / (d / touch.dist), 2.0, terrain && terrain.active ? 620 : 420);
         }
         // 두 손가락을 비틀면 마을이 그 방향으로 돌아간다.
         var da = wrapPi(a - touch.ang);
@@ -1960,7 +1978,7 @@
   });
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
-    if (app.eye < 0) app.cam.dist = clamp(app.cam.dist * (1 + Math.sign(e.deltaY) * 0.1), 2.0, 420);
+    if (app.eye < 0) app.cam.dist = clamp(app.cam.dist * (1 + Math.sign(e.deltaY) * 0.1), 2.0, terrain && terrain.active ? 620 : 420);
   }, { passive: false });
 
   var raycaster = new T.Raycaster();
@@ -2129,7 +2147,9 @@
       MV.lakeTex.offset.y = (app.clock * 0.0035) % 1;
     }
     updateCamera(dt);
+    if (terrain && terrain.active) terrain.update(camera, app.interior < 0);
     updateSunShadow();
+    camera.updateMatrixWorld(true);
     audioFrame(dt);
     if (now - app.lastOverlay > 90) { app.lastOverlay = now; postOverlay(); }
   }
@@ -2139,7 +2159,8 @@
     if (app.paused) { requestAnimationFrame(frame); return; }
     try {
       stepFrame(dt, now);
-      renderer.render(scene, camera);
+      if (terrain && terrain.active) terrain.render(renderer, scene, camera);
+      else renderer.render(scene, camera);
     } catch (e) {
       if (!app.errOnce) { app.errOnce = true; fail('그리기 오류: ' + e.message); }
     }
@@ -2488,10 +2509,11 @@
     },
     pan: function (dx, dy) { panCamera(dx, dy); updateCamera(0.016); },
     twist: function (da) { app.cam.az += da; updateCamera(0.016); },
-    pinch: function (scale) { app.cam.dist = clamp(app.cam.dist / scale, 2.0, 420); updateCamera(0.016); },
+    pinch: function (scale) { app.cam.dist = clamp(app.cam.dist / scale, 2.0, terrain && terrain.active ? 620 : 420); updateCamera(0.016); },
     stats: function () {
       // 한 프레임을 그린 직후의 그리기 호출·삼각형 수(헤드리스 검사용)
-      renderer.render(scene, camera);
+      if (terrain && terrain.active) terrain.render(renderer, scene, camera);
+      else renderer.render(scene, camera);
       var i = renderer.info.render;
       return { calls: i.calls, tris: i.triangles, geos: renderer.info.memory.geometries, texs: renderer.info.memory.textures };
     }
@@ -2507,7 +2529,8 @@
         parentVis: app.robots[0].group.parent ? app.robots[0].group.parent.visible : null,
         hidden: app.hidden ? app.hidden.length : -1
       } : null,
-      cam: camera.position.toArray()
+      cam: camera.position.toArray(),
+      terrain: terrain ? terrain.stats() : null
     };
   };
 

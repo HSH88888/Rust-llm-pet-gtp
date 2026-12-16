@@ -2,7 +2,8 @@
 use std::fmt::Write;
 pub const SIZE: i64 = 128;
 pub const STEPS: usize = 16;
-pub const CORE: i64 = 384;
+/// Preserve the entire authored town, lake, river and outer forest.
+pub const CORE: i64 = 640;
 pub const MAX_CHUNK: i64 = 8_000_000;
 const SEED: u64 = 0x6774_7020_3230_3236;
 fn random(x:i64,z:i64,s:u64)->f64 {
@@ -18,7 +19,7 @@ fn noise(x:f64,z:f64,scale:f64,s:u64)->f64{
     lerp(lerp(random(a,b,s),random(a+1,b,s),u),lerp(random(a,b+1,s),random(a+1,b+1,s),u),v)
 }
 fn fade(x:f64,z:f64)->f64{smooth((x.abs().max(z.abs())-CORE as f64)/160.0)}
-pub fn height(x:f64,z:f64)->f64{0.08+fade(x,z)*(4.0+45.0*noise(x,z,480.0,SEED).powi(3)+8.0*noise(x,z,96.0,SEED^11)+1.8*noise(x,z,28.0,SEED^31))}
+pub fn height(x:f64,z:f64)->f64{-0.06+fade(x,z)*(4.0+45.0*noise(x,z,480.0,SEED).powi(3)+8.0*noise(x,z,96.0,SEED^11)+1.8*noise(x,z,28.0,SEED^31))}
 fn color(x:f64,z:f64)->[f64;3]{
     let a=noise(x,z,160.0,SEED^4);let b=noise(x,z,27.0,SEED^8);
     let grass=[0.30+0.15*a,0.46+0.14*a,0.19+0.09*b];let rock=[0.47,0.46,0.39];
@@ -58,8 +59,9 @@ pub fn chunk_json(cx:i64,cz:i64)->String{
 #[cfg(test)] mod tests {
     use super::*;
     #[test] fn deterministic(){assert_eq!(generate(-50,40),generate(-50,40));assert_ne!(generate(-50,40),generate(-51,40));}
-    #[test] fn core_guard(){assert!(generate(-3,2).is_none());assert!(generate(3,2).is_some());}
+    #[test] fn core_guard(){assert!(generate(-5,4).is_none());assert!(generate(5,4).is_some());assert_eq!(height(640.0,0.0),-0.06);}
     #[test] fn edges(){let a=generate(-40,50).unwrap();let b=generate(-39,50).unwrap();for j in 0..=STEPS{let i=j*(STEPS+1);assert_eq!(a.heights[i+STEPS],b.heights[i]);assert_eq!(a.normals[i+STEPS],b.normals[i]);assert_eq!(a.colors[i+STEPS],b.colors[i]);}}
+    #[test] fn north_south_edges(){let a=generate(-50,-60).unwrap();let b=generate(-50,-59).unwrap();for i in 0..=STEPS{let k=STEPS*(STEPS+1)+i;assert_eq!(a.heights[k],b.heights[i]);assert_eq!(a.normals[k],b.normals[i]);assert_eq!(a.colors[k],b.colors[i]);}}
     #[test] fn bounds(){let c=generate(MAX_CHUNK,-MAX_CHUNK).unwrap();assert_eq!(c.heights.len(),289);assert!(c.heights.iter().all(|v|v.is_finite()));assert!(c.trees.len()<=36);assert!(generate(i64::MAX,0).is_none());}
-    #[test] fn json(){assert_eq!(chunk_json(0,0),"null");assert!(chunk_json(4,4).starts_with("{\"cx\":4"));}
+    #[test] fn json(){assert_eq!(chunk_json(0,0),"null");assert!(chunk_json(5,5).starts_with("{\"cx\":5"));}
 }

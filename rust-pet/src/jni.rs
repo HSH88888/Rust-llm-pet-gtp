@@ -337,6 +337,14 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeClose(
     }
 }
 
+/// Pure terrain query: no session pointer, simulation lock or file I/O.
+#[no_mangle]
+pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeTerrainChunk(
+    env: JniEnv, _class: JObject, cx: i64, cz: i64,
+) -> JString {
+    json_guard!(env, crate::infinite_map::chunk_json(cx, cz))
+}
+
 // ---------------------------------------------------------------- 3D 월드
 
 /// 화면에서 고른 번호 → 세계의 선택 번호.

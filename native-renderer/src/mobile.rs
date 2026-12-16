@@ -30,3 +30,10 @@ pub fn publish(s:&Snapshot,p:&Stats,paused:bool){
     let Ok(text)=env.get_string(&text) else{return 0;};let s=String::from(text).chars().take(160).collect::<String>();
     if s.trim().is_empty(){return 0;}enqueue(Command::Work(Work::Speak(id as usize,s,if target<0{None}else{Some(target as usize)})))
 }
+
+#[no_mangle]pub extern "system" fn Java_com_hsh88888_rustpet_NativeVillageActivity_nativeTeachIntent(mut env:JNIEnv,_:JClass,id:jint,label:JString,text:JString)->jboolean{
+    if id<0||id as usize>=COUNT{return 0;}
+    let Ok(l)=env.get_string(&label) else{return 0;};let l=String::from(l).chars().take(32).collect::<String>();
+    let Ok(t)=env.get_string(&text) else{return 0;};let t=String::from(t).chars().take(160).collect::<String>();
+    if l.trim().is_empty()||t.trim().is_empty(){return 0;}enqueue(Command::Work(Work::TeachIntent(id as usize,l,t)))
+}

@@ -72,7 +72,8 @@ fn smith(nv:f32,k:f32)->f32{return nv/max(nv*(1.0-k)+k,0.00001);}
     let nl=max(dot(n,l),0.0);let nv=max(dot(n,v),0.001);
     let nh=max(dot(n,h),0.0);let hv=clamp(dot(h,v),0.0,1.0);
     // Natural terrain/wood/leaves are dielectrics; material values vary with color.
-    let albedo=pow(clamp(i.color,vec3<f32>(0.0),vec3<f32>(1.0)),vec3<f32>(2.2));
+    let variation=0.97+0.03*sin(i.world.x*2.1)*sin(i.world.z*2.7);
+    let albedo=pow(clamp(i.color*variation,vec3<f32>(0.0),vec3<f32>(1.0)),vec3<f32>(2.2));
     let water=i.color.b>i.color.g*1.28&&i.color.g>i.color.r*2.0;
     let roughness=select(clamp(0.70+0.20*(1.0-i.color.g),0.45,0.95),0.18,water);
     let metalness=0.0;let a=roughness*roughness;let k=(roughness+1.0)*(roughness+1.0)/8.0;

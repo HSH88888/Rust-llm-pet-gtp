@@ -40,6 +40,7 @@ pub struct Renderer {
     legacy:Option<LegacyGpu>,pub legacy_visible:usize,
     clock:std::time::Instant,
     shuttle:wgpu::Buffer,shuttle_count:u32,
+    carousel:wgpu::Buffer,carousel_count:u32,
     pub backend:wgpu::Backend,
 }
 const HDR:wgpu::TextureFormat=wgpu::TextureFormat::Rgba16Float;
@@ -125,9 +126,11 @@ impl Renderer{
         let robots=std::array::from_fn(|i|device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("robot avatar mesh"),contents:bytemuck::cast_slice(&rv[i]),usage:wgpu::BufferUsages::VERTEX}));
         let sv=shuttle_mesh();let shuttle_count=sv.len() as u32;
         let shuttle=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("electric shuttle"),contents:bytemuck::cast_slice(&sv),usage:wgpu::BufferUsages::VERTEX});
-        let instances=device.create_buffer(&wgpu::BufferDescriptor{label:Some("chunk and tree instances"),size:((t::MAX_ACTIVE+t::MAX_TREES+society::COUNT*2+legacy::PETS+1)*std::mem::size_of::<t::Instance>()) as u64,usage:wgpu::BufferUsages::VERTEX|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
+        let cv=carousel_mesh();let carousel_count=cv.len() as u32;
+        let carousel=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("rotating playground carousel"),contents:bytemuck::cast_slice(&cv),usage:wgpu::BufferUsages::VERTEX});
+        let instances=device.create_buffer(&wgpu::BufferDescriptor{label:Some("chunk and tree instances"),size:((t::MAX_ACTIVE+t::MAX_TREES+society::COUNT*2+legacy::PETS+10)*std::mem::size_of::<t::Instance>()) as u64,usage:wgpu::BufferUsages::VERTEX|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
         let depth=depth(&device,render_size.0,render_size.1);
-        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,robots,robot_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),legacy:None,legacy_visible:0,clock:std::time::Instant::now(),shuttle,shuttle_count,backend})
+        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,robots,robot_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),legacy:None,legacy_visible:0,clock:std::time::Instant::now(),shuttle,shuttle_count,carousel,carousel_count,backend})
     }
     pub fn install_legacy(&mut self,path:&std::path::Path)->Result<(),String>{
         let m=legacy::read_mesh(path).map_err(|e|e.to_string())?;
@@ -247,6 +250,17 @@ impl Renderer{
             instances.push(t::Instance{offset_scale:[q[0],a.y as f32,q[1],1.],rotation:[a.yaw.cos(),a.yaw.sin(),0.,0.]});
         }
         let shuttle_end=instances.len();
+        let ride_start=instances.len();
+        // At most nine nearby deterministic park sites, with one shared rotating mesh.
+        let center=rust_pet::geography::nearest_settlement(cam.x,cam.z).id;
+        for dz in -1..=1{for dx in -1..=1{
+            let town=rust_pet::geography::settlement(rust_pet::geography::RegionId(center.0+dx,center.1+dz));
+            let p=rust_pet::geography::amenity_sites(town)[1];let x=p[0]-4.;let z=p[1]+3.;
+            if (x-ex).hypot(z-ez)>430.||x.abs().max(z.abs())<800.{continue;}
+            let q=t::relative(x,z,o);let y=t::ground(x,z) as f32;let theta=self.clock.elapsed().as_secs_f32()*0.8;
+            instances.push(t::Instance{offset_scale:[q[0],y+0.40,q[1],1.],rotation:[theta.cos(),theta.sin(),0.,0.]});
+        }}
+        let ride_end=instances.len();
         let mut legacy_draws=Vec::new();let mut legacy_town=None;
         if let Some(m)=&self.legacy{
             let shift=Vec3::new(-o[0] as f32,0.,-o[1] as f32);
@@ -296,6 +310,10 @@ impl Renderer{
                     pass.set_vertex_buffer(0,self.shuttle.slice(..));pass.set_vertex_buffer(1,self.instances.slice(shuttle_start as u64*stride..shuttle_end as u64*stride));
                     pass.draw(0..self.shuttle_count,0..(shuttle_end-shuttle_start) as u32);draws+=1;triangles+=self.shuttle_count as usize/3*(shuttle_end-shuttle_start);
                 }
+                if ride_end>ride_start{
+                    pass.set_vertex_buffer(0,self.carousel.slice(..));pass.set_vertex_buffer(1,self.instances.slice(ride_start as u64*stride..ride_end as u64*stride));
+                    pass.draw(0..self.carousel_count,0..(ride_end-ride_start) as u32);draws+=1;triangles+=self.carousel_count as usize/3*(ride_end-ride_start);
+                }
             if let Some(m)=&self.legacy{
                 if let Some((i,draw,cast))=legacy_town{if cast{let a=i as u64*stride;pass.set_vertex_buffer(0,m.town.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..m.town_count,0..1);draws+=1;triangles+=m.town_count as usize/3;}}
                 for &(id,i,draw,cast) in &legacy_draws{if !cast{continue;}let (buf,count)=&m.pets[id];let a=i as u64*stride;pass.set_vertex_buffer(0,buf.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..*count,0..1);draws+=1;triangles+=*count as usize/3;}
@@ -324,6 +342,10 @@ impl Renderer{
                 if shuttle_end>shuttle_start{
                     pass.set_vertex_buffer(0,self.shuttle.slice(..));pass.set_vertex_buffer(1,self.instances.slice(shuttle_start as u64*stride..shuttle_end as u64*stride));
                     pass.draw(0..self.shuttle_count,0..(shuttle_end-shuttle_start) as u32);draws+=1;triangles+=self.shuttle_count as usize/3*(shuttle_end-shuttle_start);
+                }
+                if ride_end>ride_start{
+                    pass.set_vertex_buffer(0,self.carousel.slice(..));pass.set_vertex_buffer(1,self.instances.slice(ride_start as u64*stride..ride_end as u64*stride));
+                    pass.draw(0..self.carousel_count,0..(ride_end-ride_start) as u32);draws+=1;triangles+=self.carousel_count as usize/3*(ride_end-ride_start);
                 }
             if let Some(m)=&self.legacy{
                 if let Some((i,draw,cast))=legacy_town{if draw{let a=i as u64*stride;pass.set_vertex_buffer(0,m.town.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..m.town_count,0..1);draws+=1;triangles+=m.town_count as usize/3;}}
@@ -379,7 +401,32 @@ fn shuttle_mesh()->Vec<t::Vertex>{
     };
     box_at(Vec3::new(-1.1,0.38,-1.8),Vec3::new(1.1,0.82,1.8),[0.25,0.68,0.72]);
     box_at(Vec3::new(-0.95,0.82,0.8),Vec3::new(0.95,1.28,1.6),[0.23,0.36,0.44]);
+    box_at(Vec3::new(-1.04,0.82,-1.55),Vec3::new(1.04,1.0,-0.78),[0.50,0.78,0.80]);
+    for x in [-1.09,0.98]{box_at(Vec3::new(x,0.50,-0.76),Vec3::new(x+0.11,0.91,0.65),[0.19,0.32,0.39]);}
+    box_at(Vec3::new(-0.98,0.39,-1.88),Vec3::new(0.98,0.53,-1.79),[0.20,0.23,0.26]);
     for x in [-1.2,0.9]{for z in [-1.4,0.85]{box_at(Vec3::new(x,0.,z),Vec3::new(x+0.3,0.6,z+0.55),[0.12,0.14,0.16]);}}
     for x in [-0.88,0.48]{box_at(Vec3::new(x,0.50,-1.83),Vec3::new(x+0.4,0.72,-1.8),[0.98,0.86,0.48]);}
     v
+}
+
+fn carousel_mesh()->Vec<t::Vertex>{
+    let mut out=Vec::new();
+    let mut tri=|a:Vec3,b:Vec3,c:Vec3,color:[f32;3]|{let n=(b-a).cross(c-a).normalize_or_zero().to_array();for p in [a,b,c]{out.push(t::Vertex{pos:p.to_array(),normal:n,color});}};
+    let n=24;let tau=std::f32::consts::TAU;
+    for i in 0..n{
+        let a=i as f32*tau/n as f32;let b=(i+1) as f32*tau/n as f32;
+        let p=|t:f32,r:f32,y:f32|Vec3::new(t.cos()*r,y,t.sin()*r);
+        let c=if i%4<2{[0.95,0.49,0.19]}else{[0.26,0.64,0.74]};
+        tri(Vec3::new(0.,0.30,0.),p(b,2.,0.30),p(a,2.,0.30),[0.68,0.50,0.28]);
+        tri(p(a,2.,0.),p(a,2.,0.30),p(b,2.,0.),c);tri(p(b,2.,0.),p(a,2.,0.30),p(b,2.,0.30),c);
+        tri(Vec3::new(0.,3.1,0.),p(b,2.2,2.2),p(a,2.2,2.2),c);
+    }
+    drop(tri);
+    // Four seats and central support using a small helper.
+    for (x,z,w,h,col) in [(0.,0.,0.16,2.6,[0.50,0.54,0.56]),(1.2,0.,0.42,0.9,[0.90,0.32,0.25]),(-1.2,0.,0.42,0.9,[0.25,0.64,0.90]),(0.,1.2,0.42,0.9,[0.35,0.76,0.42]),(0.,-1.2,0.42,0.9,[0.95,0.78,0.25])]{
+        let a=Vec3::new(x-w,0.30,z-w);let b=Vec3::new(x+w,h+0.30,z+w);
+        let p=[Vec3::new(a.x,a.y,a.z),Vec3::new(b.x,a.y,a.z),Vec3::new(a.x,b.y,a.z),Vec3::new(b.x,b.y,a.z),Vec3::new(a.x,a.y,b.z),Vec3::new(b.x,a.y,b.z),Vec3::new(a.x,b.y,b.z),Vec3::new(b.x,b.y,b.z)];
+        for f in [[0,2,1,3],[5,7,4,6],[4,6,0,2],[1,3,5,7],[2,6,3,7],[4,0,5,1]]{for t in [[f[0],f[1],f[2]],[f[2],f[1],f[3]]]{let normal=(p[t[1]]-p[t[0]]).cross(p[t[2]]-p[t[0]]).normalize().to_array();for i in t{out.push(crate::terrain::Vertex{pos:p[i].to_array(),normal,color:col});}}}
+    }
+    out
 }

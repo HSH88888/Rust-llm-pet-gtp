@@ -4,6 +4,7 @@ pub mod lighting;
 pub mod perf;
 pub mod stream;
 pub mod society;
+pub mod mind;
 pub mod legacy;
 mod app;
 #[cfg(target_os="android")]mod mobile;

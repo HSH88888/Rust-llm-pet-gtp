@@ -182,6 +182,8 @@ pub fn features(c:&Chunk)->Vec<Vertex>{
             cuboid(&mut out,x,z,5.,5.,y+0.35,0.35,[0.55,0.58,0.61]);
             cuboid(&mut out,x,z,4.2,4.2,y+0.7,0.05,[0.12,0.49,0.73]);
             cuboid(&mut out,x,z,0.55,0.55,y+0.75,1.3,[0.69,0.74,0.76]);
+            // Fixed foundation for the separately animated carousel.
+            cuboid(&mut out,x-4.,z+3.,4.6,4.6,y+0.25,0.15,[0.55,0.54,0.50]);
             // Small play structure with stairs, raised platform and slide.
             cuboid(&mut out,x+4.,z+3.,2.2,2.2,y+0.35,1.5,[0.90,0.48,0.22]);
             for k in 0..4{cuboid(&mut out,x+4.,z+1.5-k as f32*0.42,1.2,0.44,y+0.35,1.2-k as f32*0.28,[0.87,0.69,0.31]);}

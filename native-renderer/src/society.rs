@@ -40,13 +40,15 @@ pub struct Robot{
     #[serde(default)]pub rides:u32,
     #[serde(default)]pub knowledge_received:u32,
     #[serde(default)]pub knowledge:Vec<Lesson>,
+    #[serde(default)]pub mind:crate::mind::Mind,
+    #[serde(default)]pub last_intent:String,
 }
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize)]
 pub struct Conversation{pub text:String,pub mood:usize,pub taught:bool}
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize)]
 pub struct Lesson{pub text:String,pub mood:usize,pub teacher:usize}
 #[derive(Clone,Debug,Serialize)]
-pub struct Profile{pub id:usize,pub name:String,pub rides:u32,pub knowledge_received:u32,pub energy:i16,pub hunger:i16,pub fun:i16,pub meals:u32,pub plays:u32,pub credits:u32,pub goods:u16,pub skills:[u16;3],pub goal:Goal,pub mood:usize,pub mood_name:String,pub memories:usize,pub visits:u32,pub shares:u32,pub recent:Vec<Conversation>}
+pub struct Profile{pub id:usize,pub name:String,pub intent_count:usize,pub lifetime_memories:u64,pub last_intent:String,pub intent_labels:Vec<String>,pub rides:u32,pub knowledge_received:u32,pub energy:i16,pub hunger:i16,pub fun:i16,pub meals:u32,pub plays:u32,pub credits:u32,pub goods:u16,pub skills:[u16;3],pub goal:Goal,pub mood:usize,pub mood_name:String,pub memories:usize,pub visits:u32,pub shares:u32,pub recent:Vec<Conversation>}
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize)]
 pub struct Market{pub region:[i64;2],pub credits:u32,pub goods:u32}
 #[derive(Clone,Debug,PartialEq,Serialize,Deserialize)]
@@ -65,7 +67,7 @@ impl State{
             let region=[0,0];let s=town(region);
             Robot{id,name:roster[id].name.into(),x:s.x,z:s.z+((id as f64)-5.5)*2.,region,destination:region,
                 energy:75+(id%5) as i16*4,credits:100,goods:0,skills:[10+(id%3) as u16*5,10,10],
-                values:[0.;ACTIONS],goal:Goal::Work,mood:44,memory:Vec::new(),visits:0,actions:0,shares:0,cooldown:(id%4) as u8,conversations:Vec::new(),context_values:[[0.;ACTIONS];4],hunger:80,fun:80,meals:0,plays:0,local_target:None,action_context:0,shuttle:false,rides:0,knowledge_received:0,knowledge:Vec::new()}
+                values:[0.;ACTIONS],goal:Goal::Work,mood:44,memory:Vec::new(),visits:0,actions:0,shares:0,cooldown:(id%4) as u8,conversations:Vec::new(),context_values:[[0.;ACTIONS];4],hunger:80,fun:80,meals:0,plays:0,local_target:None,action_context:0,shuttle:false,rides:0,knowledge_received:0,knowledge:Vec::new(),mind:crate::mind::Mind::default(),last_intent:String::new()}
         }).collect();
         Self{version:1,tick:0,robots,markets:vec![Market{region:[0,0],credits:500,goods:0}],minted:0,consumed:0,training_runs:0,training_accepted:0,training_report:String::new()}
     }
@@ -73,7 +75,7 @@ impl State{
         self.version==1&&self.robots.len()==COUNT&&self.markets.len()<=MARKET_LIMIT&&self.tick<u64::MAX-10000
         &&self.robots.iter().enumerate().all(|(i,r)|r.id==i&&r.name.len()<=64&&r.x.is_finite()&&r.z.is_finite()
             &&r.x.abs()<1_024_000_000.&&r.z.abs()<1_024_000_000.&&region_ok(r.region)&&region_ok(r.destination)
-            &&r.knowledge.len()<=24&&r.knowledge.iter().all(|l|l.teacher<COUNT&&l.mood<states::STATE_COUNT&&l.text.chars().count()<=160)
+            &&r.mind.valid()&&r.last_intent.chars().count()<=32&&r.knowledge.len()<=24&&r.knowledge.iter().all(|l|l.teacher<COUNT&&l.mood<states::STATE_COUNT&&l.text.chars().count()<=160)
             &&r.action_context<4&&(0..=100).contains(&r.hunger)&&(0..=100).contains(&r.fun)&&r.local_target.map_or(true,|p|p.iter().all(|v|v.is_finite()&&v.abs()<1_024_000_000.))
             &&(0..=100).contains(&r.energy)&&r.credits<=1_000_000&&r.goods<=100&&r.skills.iter().all(|v|*v<=1000)
             &&r.values.iter().all(|v|v.is_finite()&&v.abs()<=20.)&&r.mood<states::STATE_COUNT&&r.memory.len()<=MEMORY_LIMIT
@@ -94,7 +96,7 @@ impl State{
             let target=r.local_target.or_else(||if r.goal==Goal::Explore&&r.destination!=r.region{let t=town(r.destination);Some([t.x,t.z])}else{None});
             let yaw=target.map(|p|((r.x-p[0]).atan2(r.z-p[1])) as f32).unwrap_or(r.id as f32*2.39996);
             Avatar{id:r.id,x:r.x,y:y+0.2,z:r.z,goal:r.goal,mood:r.mood,moving:target.is_some(),yaw,shuttle:r.shuttle&&r.local_target.is_none()&&r.region!=r.destination}
-        }).collect(),credits:self.robots.iter().map(|r|r.credits as u64).sum(),memories:self.robots.iter().map(|r|r.memory.len()).sum(),visits:self.robots.iter().map(|r|r.visits as u64).sum(),shares:self.robots.iter().map(|r|r.shares as u64).sum(),actions:self.robots.iter().map(|r|r.actions as u64).sum(),markets:self.markets.len(),profiles:self.robots.iter().map(|r|Profile{id:r.id,name:r.name.clone(),rides:r.rides,knowledge_received:r.knowledge_received,energy:r.energy,hunger:r.hunger,fun:r.fun,meals:r.meals,plays:r.plays,credits:r.credits,goods:r.goods,skills:r.skills,goal:r.goal,mood:r.mood,mood_name:states::EMOTIONS[r.mood/4].into(),memories:r.memory.len(),visits:r.visits,shares:r.shares,recent:r.conversations.iter().rev().take(4).cloned().collect()}).collect(),training_runs:self.training_runs,training_accepted:self.training_accepted,training_report:self.training_report.clone()}
+        }).collect(),credits:self.robots.iter().map(|r|r.credits as u64).sum(),memories:self.robots.iter().map(|r|r.memory.len()).sum(),visits:self.robots.iter().map(|r|r.visits as u64).sum(),shares:self.robots.iter().map(|r|r.shares as u64).sum(),actions:self.robots.iter().map(|r|r.actions as u64).sum(),markets:self.markets.len(),profiles:self.robots.iter().map(|r|Profile{id:r.id,name:r.name.clone(),intent_count:r.mind.intents.len(),lifetime_memories:r.mind.total(),last_intent:r.last_intent.clone(),intent_labels:r.mind.intents.iter().map(|i|i.label.clone()).collect(),rides:r.rides,knowledge_received:r.knowledge_received,energy:r.energy,hunger:r.hunger,fun:r.fun,meals:r.meals,plays:r.plays,credits:r.credits,goods:r.goods,skills:r.skills,goal:r.goal,mood:r.mood,mood_name:states::EMOTIONS[r.mood/4].into(),memories:r.memory.len(),visits:r.visits,shares:r.shares,recent:r.conversations.iter().rev().take(4).cloned().collect()}).collect(),training_runs:self.training_runs,training_accepted:self.training_accepted,training_report:self.training_report.clone()}
     }
     pub fn total_credits(&self)->u64{self.robots.iter().map(|r|r.credits as u64).sum::<u64>()+self.markets.iter().map(|m|m.credits as u64).sum::<u64>()}
     fn market(&mut self,region:[i64;2])->Option<usize>{
@@ -106,6 +108,7 @@ impl State{
     pub fn speak(&mut self,i:usize,text:&str,target:Option<usize>,brain:&mut PetBrain)->bool{
         if i>=self.robots.len()||target.is_some_and(|t|t>=states::STATE_COUNT){return false;}
         let text=text.trim().chars().take(160).collect::<String>();if text.is_empty(){return false;}
+        self.robots[i].last_intent=self.robots[i].mind.classify(&text).map(|(v,_)|v.label.clone()).unwrap_or_default();
         let result=if let Some(t)=target{brain.teach_pet(i,&text,t)}else{brain.hear_pet(i,&text)};
         let remembered=if target.is_none()&&!result.remembered{self.robots[i].knowledge.iter().rev().find(|l|l.text==text).map(|l|l.mood)}else{None};
         let r=&mut self.robots[i];r.mood=remembered.unwrap_or(result.state);
@@ -113,6 +116,7 @@ impl State{
         if r.conversations.len()>=CHAT_LIMIT{r.conversations.remove(0);}
         r.conversations.push(Conversation{text,mood:r.mood,taught:target.is_some()});true
     }
+    pub fn teach_intent(&mut self,i:usize,label:&str,text:&str)->bool{self.robots.get_mut(i).is_some_and(|r|r.mind.teach(label,text,None))}
     fn choose(&self,i:usize)->Goal{
         let r=&self.robots[i];
         if r.energy<20{return Goal::Rest;}
@@ -137,6 +141,7 @@ impl State{
         r.actions=r.actions.saturating_add(1);
         if r.memory.len()>=MEMORY_LIMIT{r.memory.remove(0);}
         r.memory.push(Memory{tick:self.tick,goal,region:r.region,reward,peer});
+        r.mind.remember(j,reward,self.tick,goal.text());
         let text=if reward<0{"일이 잘 안 풀려서 속상해"}else{goal.text()};
         r.mood=brain.hear_pet(i,text).state;
     }
@@ -218,6 +223,8 @@ impl State{
                         brain.absorb(i,j,0.025);
                         let lesson=self.robots[j].knowledge.iter().rev().find(|l|!self.robots[i].knowledge.iter().any(|k|k.text==l.text)).cloned();
                         if let Some(l)=lesson{let r=&mut self.robots[i];if r.knowledge.len()>=24{r.knowledge.remove(0);}r.knowledge.push(l);r.knowledge_received=r.knowledge_received.saturating_add(1);}
+                        let concept=self.robots[j].mind.intents.iter().find(|v|!self.robots[i].mind.intents.iter().any(|k|k.label==v.label)).cloned();
+                        if let Some(v)=concept{if let Some(e)=v.examples.first(){let _=self.robots[i].mind.teach(&v.label,e,v.goal);}}
                         self.record(i,goal,5,Some(j),brain);
                     }else{self.record(i,goal,-2,None,brain);}
                 }
@@ -248,7 +255,7 @@ pub fn save(dir:&Path,s:&State)->io::Result<()>{
 }
 /// Worker owns the only mutable neural model and economy. Queue holds one tick;
 /// snapshots are replaced instead of accumulating. Drop flushes state and joins.
-pub enum Work{Tick,Speak(usize,String,Option<usize>),Train}
+pub enum Work{Tick,Speak(usize,String,Option<usize>),TeachIntent(usize,String,String),Train}
 pub struct Society{tx:Option<std::sync::mpsc::SyncSender<Work>>,latest:std::sync::Arc<std::sync::Mutex<Snapshot>>,join:Option<std::thread::JoinHandle<()>>}
 impl Society{
     pub fn start(dir:Option<PathBuf>)->Self{
@@ -270,6 +277,7 @@ impl Society{
                 match work{
                     Work::Tick=>{s.step(&mut brain);persist=s.tick%80==0;}
                     Work::Speak(i,text,target)=>{persist=s.speak(i,&text,target,&mut brain);}
+                    Work::TeachIntent(i,label,text)=>{persist=s.teach_intent(i,&label,&text);}
                     Work::Train=>{
                         let r=brain.self_improve(1,16,0.15);
                         s.training_runs=s.training_runs.saturating_add(1);
@@ -290,6 +298,14 @@ impl Society{
 impl Drop for Society{fn drop(&mut self){self.tx.take();if let Some(j)=self.join.take(){let _=j.join();}}}
 #[cfg(test)]mod tests{
     use super::*;
+    #[test]fn expandable_intents_in_live_society(){
+        let mut s=State::fresh();let mut b=PetBrain::in_memory();
+        assert!(s.teach_intent(0,"날씨 질문","오늘 날씨 알려줘"));
+        assert!(s.speak(0,"오늘 날씨 알려줘",None,&mut b));
+        assert_eq!(s.snapshot().profiles[0].last_intent,"날씨 질문");
+        for _ in 0..300{s.step(&mut b);}
+        assert!(s.robots.iter().any(|r|r.mind.total()>0));assert!(s.valid());
+    }
     #[test]fn human_lesson_is_retained_and_shuttle_accounted(){
         let mut s=State::fresh();let mut b=PetBrain::in_memory();
         assert!(s.speak(0,"새로운 마을이 좋아",Some(5),&mut b));

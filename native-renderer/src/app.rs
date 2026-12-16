@@ -7,7 +7,7 @@ pub fn run(event_loop:EventLoop<()>){
     let mut camera=Camera::default();let mut dragging=false;
     let mut last:Option<(f64,f64)>=None;
     let mut touches=std::collections::BTreeMap::<u64,(f64,f64)>::new();
-    let mut keys=std::collections::HashSet::new();let mut time=Instant::now();
+    let mut keys=std::collections::HashSet::new();let mut time=Instant::now();let mut report=Instant::now();let mut last_present:Option<Instant>=None;
     #[cfg(not(target_os="android"))]
     let smoke_frames=std::env::var("GTP_SMOKE_FRAMES").ok().and_then(|s|s.parse::<u32>().ok());
     #[cfg(not(target_os="android"))]
@@ -24,7 +24,7 @@ pub fn run(event_loop:EventLoop<()>){
                             target.exit();return;}
                     }}
                     if let Some(w)=&window{match pollster::block_on(Renderer::new(w.clone())){
-                        Ok(r)=>{log::info!("GPU backend {:?}",r.backend);renderer=Some(r);time=Instant::now();w.request_redraw();}
+                        Ok(r)=>{log::info!("GPU backend {:?}",r.backend);renderer=Some(r);time=Instant::now();report=Instant::now();last_present=None;w.request_redraw();}
                         Err(e)=>{log::error!("GPU initialization: {e}");
                             #[cfg(not(target_os="android"))]
                             if smoke_frames.is_some(){panic!("GPU initialization failed: {e}");}
@@ -80,6 +80,13 @@ pub fn run(event_loop:EventLoop<()>){
                         camera.pan(x,z);
                         if let Some(r)=&mut renderer{match r.render(&camera){
                             Ok(())=>{
+                                let now=Instant::now();if let Some(prev)=last_present{r.frame_interval(now.duration_since(prev).as_secs_f64());}last_present=Some(now);
+                                if report.elapsed().as_secs_f64()>=1.0{let s=r.stats;
+                                    log::info!("GTP PERF {:.1} FPS {:.1} ms scale {:.0}% {}x{} chunks {}/{} pending {} LOD {:?} trees {} draws {} triangles {} mesh {:.2} MiB targets ~{:.2} MiB budget skipped {}",s.fps,s.frame_ms,s.scale*100.,s.width,s.height,s.visible,s.resident,s.pending,s.lod,s.trees,s.draws,s.triangles,s.geometry_bytes as f64/1048576.,s.render_target_bytes as f64/1048576.,s.budget_dropped);
+                                    #[cfg(not(target_os="android"))]
+                                    if let Some(w)=&window{w.set_title(&format!("Rust Pet GTP | {:.1} FPS | {}x{} | {} chunks | {} draws",s.fps,s.width,s.height,s.resident,s.draws));}
+                                    report=now;
+                                }
                                 #[cfg(not(target_os="android"))]
                                 {frames+=1;if smoke_frames.is_some_and(|n|frames>=n){log::info!("Presented {frames} native GPU frames");target.exit();}}
                             },

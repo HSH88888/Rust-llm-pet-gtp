@@ -1,5 +1,5 @@
 // Cook-Torrance GGX direct light, hemisphere ambient and filtered sun shadows.
-struct Camera { view_proj:mat4x4<f32>, light_view_proj:mat4x4<f32>, eye:vec4<f32>, sun:vec4<f32>, sun_color:vec4<f32>, sky:vec4<f32>, params:vec4<f32> };
+struct Camera { view_proj:mat4x4<f32>, light_view_proj:mat4x4<f32>, eye:vec4<f32>, sun:vec4<f32>, sun_color:vec4<f32>, sky:vec4<f32>, params:vec4<f32>, display:vec4<f32> };
 @group(0) @binding(0) var<uniform> camera:Camera;
 @group(0) @binding(1) var shadow_tex:texture_depth_2d;
 @group(0) @binding(2) var shadow_sampler:sampler_comparison;

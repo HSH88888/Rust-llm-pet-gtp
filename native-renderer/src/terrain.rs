@@ -54,20 +54,41 @@ pub fn indices()->Vec<u16>{
         out.extend_from_slice(&[a,d,b,b,d,e]);
     }}out
 }
-/// Shared low-poly tree: trunk and two conical foliage layers, GPU-instanced.
-pub fn tree_mesh()->Vec<Vertex>{
+/// Coarse blocks retain every outer-edge vertex. Adjacent levels share the exact
+/// border polyline; no skirts, cracks or duplicated edge geometry.
+pub fn lod_indices(level:usize)->Vec<u16>{
+    if level==0{return indices();}
+    let step=if level==1{2}else{4};let n=STEPS+1;
+    let at=|x:usize,z:usize|(z*n+x) as u16;
+    let mut out=Vec::new();
+    for z in (0..STEPS).step_by(step){for x in (0..STEPS).step_by(step){
+        let center=at(x+step/2,z+step/2);
+        let mut ring=Vec::new();
+        // Clockwise in XZ when viewed from above, for positive Y normals.
+        let l=if x==0{1}else{step};for k in (0..step).step_by(l){ring.push(at(x,z+k));}
+        let b=if z+step==STEPS{1}else{step};for k in (0..step).step_by(b){ring.push(at(x+k,z+step));}
+        let rr=if x+step==STEPS{1}else{step};for k in (0..step).step_by(rr){ring.push(at(x+step,z+step-k));}
+        let tt=if z==0{1}else{step};for k in (0..step).step_by(tt){ring.push(at(x+step-k,z));}
+        for i in 0..ring.len(){out.extend_from_slice(&[center,ring[i],ring[(i+1)%ring.len()]]);}
+    }}out
+}
+/// Shared low-poly tree: trunk and conical foliage layers, GPU-instanced.
+pub fn tree_mesh()->Vec<Vertex>{tree_mesh_lod(false)}
+pub fn tree_mesh_lod(coarse:bool)->Vec<Vertex>{
     use glam::Vec3;
     let mut v=Vec::new();
     let mut tri=|a:Vec3,b:Vec3,c:Vec3,color:[f32;3]|{
         let n=(b-a).cross(c-a).normalize_or_zero().to_array();
         for p in [a,b,c]{v.push(Vertex{pos:p.to_array(),normal:n,color});}
     };
-    for i in 0..8 {
-        let a=i as f32*std::f32::consts::TAU/8.;let b=(i+1) as f32*std::f32::consts::TAU/8.;
+    let sides=if coarse{4}else{8};
+    for i in 0..sides {
+        let a=i as f32*std::f32::consts::TAU/sides as f32;let b=(i+1) as f32*std::f32::consts::TAU/sides as f32;
         let ring=|angle:f32,r:f32,y:f32|Vec3::new(angle.cos()*r,y,angle.sin()*r);
         let p=ring(a,0.23,0.);let q=ring(b,0.23,0.);let r=ring(a,0.16,2.0);let s=ring(b,0.16,2.0);
         tri(p,r,q,[0.28,0.16,0.08]);tri(q,r,s,[0.28,0.16,0.08]);
-        for (rad,y,top,col) in [(1.65,1.4,4.7,[0.13,0.35,0.12]),(1.2,2.8,5.6,[0.20,0.44,0.17])] {
+        for (layer,(rad,y,top,col)) in [(1.65,1.4,if coarse{5.6}else{4.7},[0.13,0.35,0.12]),(1.2,2.8,5.6,[0.20,0.44,0.17])].into_iter().enumerate() {
+            if coarse&&layer==1{continue;}
             tri(ring(a,rad,y),Vec3::new(0.,top,0.),ring(b,rad,y),col);
         }
     }v
@@ -141,5 +162,14 @@ pub fn features(c:&Chunk)->Vec<Vertex>{
     #[test] fn far_origin(){let o=origin(1_000_000_001.,-1_000_000_001.);assert_eq!(relative(1_000_000_001.,-1_000_000_001.,o),[1.,127.]);}
     #[test] fn mesh_edges(){let a=mesh(&chunk((20,-20)));let b=mesh(&chunk((21,-20)));for z in 0..=STEPS{let u=a[z*(STEPS+1)+STEPS];let v=b[z*(STEPS+1)];assert_eq!(u.pos[1],v.pos[1]);assert_eq!(u.normal,v.normal);assert_eq!(u.color,v.color);}}
     #[test] fn feature_mesh(){let c=chunk((23,23));let v=features(&c);assert!(!v.is_empty());assert!(v.len()<=MAX_FEATURE_VERTICES&&v.len()%3==0);assert!(v.iter().all(|v|v.pos.iter().chain(v.normal.iter()).all(|x|x.is_finite())));assert!(features(&chunk((0,0))).is_empty());}
+    #[test] fn lod_edges(){
+        let a=lod_indices(0);let b=lod_indices(1);let c=lod_indices(2);
+        assert!(a.len()>b.len()&&b.len()>c.len());
+        for idx in [&b,&c]{let used:std::collections::HashSet<_>=idx.iter().copied().collect();
+            for i in 0..=16u16{for p in [i,272+i,17*i,17*i+16]{assert!(used.contains(&p));}}
+            for tri in idx.chunks_exact(3){let p=|i:u16|((i%17) as i32,(i/17) as i32);
+                let (a,b,c)=(p(tri[0]),p(tri[1]),p(tri[2]));assert!((b.1-a.1)*(c.0-a.0)-(b.0-a.0)*(c.1-a.1)>0);}
+        }assert!(tree_mesh_lod(true).len()<tree_mesh().len());
+    }
     #[test] fn geometry(){assert_eq!(mesh(&chunk((0,0))).len(),289);let i=indices();assert_eq!(i.len(),1536);assert!(i.iter().all(|x|*x<289));assert!(tree_mesh().iter().all(|v|v.normal.iter().all(|x|x.is_finite())));}
 }

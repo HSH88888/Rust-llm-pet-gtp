@@ -2,14 +2,15 @@ use crate::terrain as t;
 use bytemuck::{Pod,Zeroable};
 use glam::{Mat4,Vec3};
 use crate::lighting::Lighting;
+use crate::{perf,stream::{Worker,MAX_PENDING}};
 use std::{collections::{HashMap,HashSet},sync::Arc};
 use wgpu::util::DeviceExt;
 use winit::window::Window;
 
 #[repr(C)]
 #[derive(Clone,Copy,Pod,Zeroable)]
-struct Uniform { view_proj:[[f32;4];4],light_view_proj:[[f32;4];4],eye:[f32;4],sun:[f32;4],sun_color:[f32;4],sky:[f32;4],params:[f32;4] }
-struct GpuChunk { vertices:wgpu::Buffer, features:Option<(wgpu::Buffer,u32)>, trees:Vec<[f64;5]> }
+struct Uniform { view_proj:[[f32;4];4],light_view_proj:[[f32;4];4],eye:[f32;4],sun:[f32;4],sun_color:[f32;4],sky:[f32;4],params:[f32;4], display:[f32;4] }
+struct GpuChunk { vertices:wgpu::Buffer, features:Option<(wgpu::Buffer,u32)>, trees:Vec<[f64;5]>, bytes:usize, low:f32, high:f32 }
 pub struct Camera {pub x:f64,pub z:f64,pub yaw:f32,pub distance:f32,pub elevation:f32,pub hour:f32}
 impl Default for Camera {fn default()->Self{Self{x:950.,z:950.,yaw:0.65,distance:180.,elevation:0.62,hour:15.5}}}
 impl Camera {
@@ -30,8 +31,10 @@ pub struct Renderer {
     depth:wgpu::TextureView, uniform:wgpu::Buffer,bind:wgpu::BindGroup,
     shadow:wgpu::TextureView, shadow_pipeline:wgpu::RenderPipeline, shadow_bind:wgpu::BindGroup,
     hdr:wgpu::TextureView, tone_pipeline:wgpu::RenderPipeline, tone_layout:wgpu::BindGroupLayout, tone_bind:wgpu::BindGroup,
-    instances:wgpu::Buffer,index:wgpu::Buffer,index_count:u32,tree:wgpu::Buffer,tree_count:u32,
+    instances:wgpu::Buffer,indices:[wgpu::Buffer;3],index_counts:[u32;3],trees:[wgpu::Buffer;2],tree_counts:[u32;2],
     chunks:HashMap<t::Key,GpuChunk>, desired:Vec<t::Key>, center:Option<t::Key>,
+    worker:Worker,pending:HashMap<t::Key,u64>,epoch:u64,blocked:HashSet<t::Key>,geometry_bytes:usize,
+    resolution:perf::Resolution,render_size:(u32,u32),pub stats:perf::Stats,
     pub backend:wgpu::Backend,
 }
 const HDR:wgpu::TextureFormat=wgpu::TextureFormat::Rgba16Float;
@@ -68,7 +71,9 @@ impl Renderer{
         let shader=device.create_shader_module(wgpu::ShaderModuleDescriptor{label:Some("terrain WGSL"),source:wgpu::ShaderSource::Wgsl(include_str!("terrain.wgsl").into())});
         let uniform=device.create_buffer(&wgpu::BufferDescriptor{label:Some("camera"),size:std::mem::size_of::<Uniform>() as u64,usage:wgpu::BufferUsages::UNIFORM|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
         let shadow=target(&device,SHADOW_SIZE,SHADOW_SIZE,SHADOW,"sun shadow depth");
-        let hdr=target(&device,config.width,config.height,HDR,"linear HDR scene");
+        let resolution=perf::Resolution::new(if cfg!(target_os="android"){0.75}else{1.});
+        let render_size=perf::scaled(config.width,config.height,resolution.scale);
+        let hdr=target(&device,render_size.0,render_size.1,HDR,"linear HDR scene");
         let uniform_entry=wgpu::BindGroupLayoutEntry{binding:0,visibility:wgpu::ShaderStages::VERTEX_FRAGMENT,ty:wgpu::BindingType::Buffer{ty:wgpu::BufferBindingType::Uniform,has_dynamic_offset:false,min_binding_size:None},count:None};
         let shadow_layout=device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor{label:Some("shadow camera layout"),entries:&[uniform_entry]});
         let shadow_bind=device.create_bind_group(&wgpu::BindGroupDescriptor{label:Some("shadow camera bind"),layout:&shadow_layout,entries:&[wgpu::BindGroupEntry{binding:0,resource:uniform.as_entire_binding()}]});
@@ -104,31 +109,58 @@ impl Renderer{
             vertex:wgpu::VertexState{module:&tone_shader,entry_point:"vs_main",buffers:&[]},
             fragment:Some(wgpu::FragmentState{module:&tone_shader,entry_point:"fs_main",targets:&[Some(wgpu::ColorTargetState{format,blend:None,write_mask:wgpu::ColorWrites::ALL})]}),
             primitive:Default::default(),depth_stencil:None,multisample:Default::default(),multiview:None});
-        let idx=t::indices();let index=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("shared terrain indices"),contents:bytemuck::cast_slice(&idx),usage:wgpu::BufferUsages::INDEX});
-        let tv=t::tree_mesh();let tree=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("shared tree mesh"),contents:bytemuck::cast_slice(&tv),usage:wgpu::BufferUsages::VERTEX});
+        let ix:[Vec<u16>;3]=std::array::from_fn(t::lod_indices);
+        let index_counts=std::array::from_fn(|i|ix[i].len() as u32);
+        let indices=std::array::from_fn(|i|device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("seam-safe terrain LOD indices"),contents:bytemuck::cast_slice(&ix[i]),usage:wgpu::BufferUsages::INDEX}));
+        let tv=[t::tree_mesh(),t::tree_mesh_lod(true)];
+        let tree_counts=std::array::from_fn(|i|tv[i].len() as u32);
+        let trees=std::array::from_fn(|i|device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("instanced tree LOD"),contents:bytemuck::cast_slice(&tv[i]),usage:wgpu::BufferUsages::VERTEX}));
         let instances=device.create_buffer(&wgpu::BufferDescriptor{label:Some("chunk and tree instances"),size:((t::MAX_ACTIVE+t::MAX_TREES)*std::mem::size_of::<t::Instance>()) as u64,usage:wgpu::BufferUsages::VERTEX|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
-        let depth=depth(&device,config.width,config.height);
-        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,index,index_count:idx.len() as u32,tree,tree_count:tv.len() as u32,chunks:HashMap::new(),desired:Vec::new(),center:None,backend})
+        let depth=depth(&device,render_size.0,render_size.1);
+        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),backend})
+    }
+    fn resize_targets(&mut self){
+        let size=perf::scaled(self.config.width,self.config.height,self.resolution.scale);
+        if size==self.render_size{return;}
+        self.render_size=size;self.depth=depth(&self.device,size.0,size.1);
+        self.hdr=target(&self.device,size.0,size.1,HDR,"linear HDR scene");
+        self.tone_bind=tone_bind(&self.device,&self.tone_layout,&self.hdr,&self.uniform);
     }
     pub fn resize(&mut self,w:u32,h:u32){
         if w==0||h==0{return;}self.config.width=w;self.config.height=h;
-        self.surface.configure(&self.device,&self.config);self.depth=depth(&self.device,w,h);
-        self.hdr=target(&self.device,w,h,HDR,"linear HDR scene");
-        self.tone_bind=tone_bind(&self.device,&self.tone_layout,&self.hdr,&self.uniform);
+        self.surface.configure(&self.device,&self.config);self.resize_targets();
     }
+    pub fn frame_interval(&mut self,seconds:f64){if self.resolution.sample(seconds){self.resize_targets();}}
     fn stream(&mut self,x:f64,z:f64){
         let key=t::cell(x,z);
         if self.center!=Some(key){
-            self.center=Some(key);self.desired=t::plan(x,z);
-            let keep:HashSet<_>=self.desired.iter().copied().collect();self.chunks.retain(|k,_|keep.contains(k));
+            self.center=Some(key);self.epoch=self.epoch.wrapping_add(1);self.desired=t::plan(x,z);self.blocked.clear();
+            let keep:HashSet<_>=self.desired.iter().copied().collect();
+            self.chunks.retain(|k,_|keep.contains(k));
+            self.geometry_bytes=self.chunks.values().map(|c|c.bytes).sum();
         }
-        // Bounded work per frame; distant chunks are regenerated deterministically.
-        for key in self.desired.iter().copied().filter(|k|!self.chunks.contains_key(k)).take(3).collect::<Vec<_>>(){
-            let c=t::chunk(key);let v=t::mesh(&c);
-            let vertices=self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("local chunk vertices"),contents:bytemuck::cast_slice(&v),usage:wgpu::BufferUsages::VERTEX});
-            let fv=t::features(&c);
-            let features=if fv.is_empty(){None}else{Some((self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("chunk roads, water and buildings"),contents:bytemuck::cast_slice(&fv),usage:wgpu::BufferUsages::VERTEX}),fv.len() as u32))};
-            self.chunks.insert(key,GpuChunk{vertices,features,trees:c.trees});
+        // Only accept wanted results. Stale jobs still count against the six-job cap
+        // until drained, preventing rapid camera movement from accumulating work.
+        for _ in 0..3{
+            let Some(c)=self.worker.receive() else{break};
+            if self.pending.remove(&c.key)!=Some(c.epoch)||!self.desired.contains(&c.key)||self.chunks.contains_key(&c.key){continue;}
+            let bytes=c.bytes();
+            let rank=self.desired.iter().position(|k|*k==c.key).unwrap();
+            if self.geometry_bytes+bytes>perf::GEOMETRY_BUDGET{
+                for k in self.desired[rank+1..].iter().rev(){
+                    if let Some(v)=self.chunks.remove(k){self.geometry_bytes-=v.bytes;self.blocked.insert(*k);}
+                    if self.geometry_bytes+bytes<=perf::GEOMETRY_BUDGET{break;}
+                }
+            }
+            if self.geometry_bytes+bytes>perf::GEOMETRY_BUDGET{self.blocked.insert(c.key);continue;}
+            let vertices=self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("local chunk vertices"),contents:bytemuck::cast_slice(&c.vertices),usage:wgpu::BufferUsages::VERTEX});
+            let features=if c.features.is_empty(){None}else{Some((self.device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("chunk features"),contents:bytemuck::cast_slice(&c.features),usage:wgpu::BufferUsages::VERTEX}),c.features.len() as u32))};
+            self.geometry_bytes+=bytes;self.chunks.insert(c.key,GpuChunk{vertices,features,trees:c.trees,bytes,low:c.low,high:c.high});
+        }
+        for k in self.desired.iter().copied(){
+            if self.pending.len()>=MAX_PENDING{break;}
+            if self.chunks.contains_key(&k)||self.pending.contains_key(&k)||self.blocked.contains(&k){continue;}
+            if !self.worker.request(k,self.epoch){break;}self.pending.insert(k,self.epoch);
         }
     }
     pub fn render(&mut self,cam:&Camera)->Result<(),wgpu::SurfaceError>{
@@ -141,19 +173,41 @@ impl Renderer{
         let u=Uniform{view_proj:(proj*view).to_cols_array_2d(),light_view_proj:lvp.to_cols_array_2d(),eye:[eye.x,eye.y,eye.z,1.],
             sun:[light.direction.x,light.direction.y,light.direction.z,light.intensity],
             sun_color:[light.color.x,light.color.y,light.color.z,1.],sky:[light.sky.x,light.sky.y,light.sky.z,1.],
-            params:[light.exposure,if self.config.format.is_srgb(){0.}else{1.},light.ambient,1./SHADOW_SIZE as f32]};
+            params:[light.exposure,if self.config.format.is_srgb(){0.}else{1.},light.ambient,1./SHADOW_SIZE as f32],
+            display:[self.config.width as f32,self.config.height as f32,self.render_size.0 as f32,self.render_size.1 as f32]};
         self.queue.write_buffer(&self.uniform,0,bytemuck::bytes_of(&u));
+        let vp=proj*view;
         let keys:Vec<_>=self.desired.iter().copied().filter(|k|self.chunks.contains_key(k)).collect();
         let mut instances=Vec::with_capacity(keys.len()+1024);
-        for k in &keys{let r=t::relative((k.0*rust_pet::infinite_map::SIZE) as f64,(k.1*rust_pet::infinite_map::SIZE) as f64,o);instances.push(t::Instance{offset_scale:[r[0],0.,r[1],1.]});}
-        for k in &keys{
+        let mut visible=Vec::new();let mut casters=Vec::new();let mut lod=[0usize;3];
+        let mut tree_instances=[Vec::new(),Vec::new()];
+        for (i,k) in keys.iter().enumerate(){
             let x=(k.0*rust_pet::infinite_map::SIZE) as f64;let z=(k.1*rust_pet::infinite_map::SIZE) as f64;
-            if (x+64.-ex).hypot(z+64.-ez)>430.{continue;}
-            for tree in &self.chunks[k].trees{
-                let r=t::relative(x+tree[0],z+tree[2],o);
-                instances.push(t::Instance{offset_scale:[r[0],tree[1] as f32,r[1],tree[3] as f32]});
+            let r=t::relative(x,z,o);let c=&self.chunks[k];
+            instances.push(t::Instance{offset_scale:[r[0],0.,r[1],1.]});
+            let min=Vec3::new(r[0]-4.,c.low-0.1,r[1]-4.);
+            let max=Vec3::new(r[0]+132.,c.high+0.1,r[1]+132.);
+            let dist=(x+64.-ex).hypot(z+64.-ez);
+            let level=perf::lod(dist,c.features.is_some());
+            let draw=perf::visible(vp,min,max);
+            let cast=light.intensity>0.02&&perf::visible(lvp,min,max);
+            if draw{visible.push((i,level));lod[level]+=1;}
+            if cast{casters.push((i,level));}
+            if !(draw||cast)||dist>520.{continue;}
+            for tree in &c.trees{
+                let xx=x+tree[0];let zz=z+tree[2];let distance=(xx-ex).hypot(zz-ez);
+                if distance>430.{continue;}
+                let r=t::relative(xx,zz,o);let y=tree[1] as f32;let sc=tree[3] as f32;
+                let min=Vec3::new(r[0]-2.*sc,y,r[1]-2.*sc);
+                let max=Vec3::new(r[0]+2.*sc,y+6.*sc,r[1]+2.*sc);
+                if !perf::visible(vp,min,max)&&!(cast&&perf::visible(lvp,min,max)){continue;}
+                tree_instances[usize::from(distance>180.)].push(t::Instance{offset_scale:[r[0],y,r[1],sc]});
             }
         }
+        let tree_start=keys.len();let tree_mid=tree_start+tree_instances[0].len();
+        instances.extend_from_slice(&tree_instances[0]);instances.extend_from_slice(&tree_instances[1]);
+        let tree_ranges=[tree_start..tree_mid,tree_mid..instances.len()];
+        let mut draws=0usize;let mut triangles=0usize;
         if !instances.is_empty(){self.queue.write_buffer(&self.instances,0,bytemuck::cast_slice(&instances));}
         let output=self.surface.get_current_texture()?;
         let view=output.texture.create_view(&Default::default());
@@ -164,34 +218,42 @@ impl Renderer{
             let mut pass=enc.begin_render_pass(&wgpu::RenderPassDescriptor{label:Some("sun shadow pass"),color_attachments:&[],depth_stencil_attachment:Some(wgpu::RenderPassDepthStencilAttachment{view:&self.shadow,depth_ops:Some(wgpu::Operations{load:wgpu::LoadOp::Clear(1.),store:wgpu::StoreOp::Store}),stencil_ops:None}),occlusion_query_set:None,timestamp_writes:None});
             pass.set_pipeline(&self.shadow_pipeline);pass.set_bind_group(0,&self.shadow_bind,&[]);
             if light.intensity>0.02{
-                pass.set_index_buffer(self.index.slice(..),wgpu::IndexFormat::Uint16);
-                for (i,k) in keys.iter().enumerate(){
-                    let x=(k.0*rust_pet::infinite_map::SIZE) as f64;let z=(k.1*rust_pet::infinite_map::SIZE) as f64;
-                    if (x+64.-(o[0]+target.x as f64)).hypot(z+64.-(o[1]+target.z as f64))>460.{continue;}
-                    let a=i as u64*stride;
-                    pass.set_vertex_buffer(0,self.chunks[k].vertices.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw_indexed(0..self.index_count,0,0..1);
-                    if let Some((buffer,count))=&self.chunks[k].features{pass.set_vertex_buffer(0,buffer.slice(..));pass.draw(0..*count,0..1);}
+                for &(i,level) in &casters{
+                    let k=keys[i];let a=i as u64*stride;
+                    pass.set_index_buffer(self.indices[level].slice(..),wgpu::IndexFormat::Uint16);
+                    pass.set_vertex_buffer(0,self.chunks[&k].vertices.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));
+                    pass.draw_indexed(0..self.index_counts[level],0,0..1);draws+=1;triangles+=self.index_counts[level] as usize/3;
+                    if let Some((buffer,count))=&self.chunks[&k].features{pass.set_vertex_buffer(0,buffer.slice(..));pass.draw(0..*count,0..1);draws+=1;triangles+=*count as usize/3;}
                 }
-                if instances.len()>keys.len(){pass.set_vertex_buffer(0,self.tree.slice(..));pass.set_vertex_buffer(1,self.instances.slice(keys.len() as u64*stride..instances.len() as u64*stride));pass.draw(0..self.tree_count,0..(instances.len()-keys.len()) as u32);}
+                for (level,range) in tree_ranges.iter().enumerate(){if range.is_empty(){continue;}
+                    pass.set_vertex_buffer(0,self.trees[level].slice(..));pass.set_vertex_buffer(1,self.instances.slice(range.start as u64*stride..range.end as u64*stride));
+                    pass.draw(0..self.tree_counts[level],0..range.len() as u32);draws+=1;triangles+=self.tree_counts[level] as usize/3*range.len();
+                }
             }
         }
         // Pass 2: physically based direct light and linear HDR color.
         {
             let mut pass=enc.begin_render_pass(&wgpu::RenderPassDescriptor{label:Some("HDR terrain and trees"),color_attachments:&[Some(wgpu::RenderPassColorAttachment{view:&self.hdr,resolve_target:None,ops:wgpu::Operations{load:wgpu::LoadOp::Clear(wgpu::Color{r:light.sky.x as f64,g:light.sky.y as f64,b:light.sky.z as f64,a:1.}),store:wgpu::StoreOp::Store}})],depth_stencil_attachment:Some(wgpu::RenderPassDepthStencilAttachment{view:&self.depth,depth_ops:Some(wgpu::Operations{load:wgpu::LoadOp::Clear(1.),store:wgpu::StoreOp::Discard}),stencil_ops:None}),occlusion_query_set:None,timestamp_writes:None});
             pass.set_pipeline(&self.pipeline);pass.set_bind_group(0,&self.bind,&[]);
-            pass.set_index_buffer(self.index.slice(..),wgpu::IndexFormat::Uint16);
-            for (i,k) in keys.iter().enumerate(){
-                let a=i as u64*stride;
-                pass.set_vertex_buffer(0,self.chunks[k].vertices.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw_indexed(0..self.index_count,0,0..1);
-                    if let Some((buffer,count))=&self.chunks[k].features{pass.set_vertex_buffer(0,buffer.slice(..));pass.draw(0..*count,0..1);}
+            for &(i,level) in &visible{
+                let k=keys[i];let a=i as u64*stride;
+                pass.set_index_buffer(self.indices[level].slice(..),wgpu::IndexFormat::Uint16);
+                pass.set_vertex_buffer(0,self.chunks[&k].vertices.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));
+                pass.draw_indexed(0..self.index_counts[level],0,0..1);draws+=1;triangles+=self.index_counts[level] as usize/3;
+                if let Some((buffer,count))=&self.chunks[&k].features{pass.set_vertex_buffer(0,buffer.slice(..));pass.draw(0..*count,0..1);draws+=1;triangles+=*count as usize/3;}
             }
-            if instances.len()>keys.len(){pass.set_vertex_buffer(0,self.tree.slice(..));pass.set_vertex_buffer(1,self.instances.slice(keys.len() as u64*stride..instances.len() as u64*stride));pass.draw(0..self.tree_count,0..(instances.len()-keys.len()) as u32);}
+            for (level,range) in tree_ranges.iter().enumerate(){if range.is_empty(){continue;}
+                pass.set_vertex_buffer(0,self.trees[level].slice(..));pass.set_vertex_buffer(1,self.instances.slice(range.start as u64*stride..range.end as u64*stride));
+                pass.draw(0..self.tree_counts[level],0..range.len() as u32);draws+=1;triangles+=self.tree_counts[level] as usize/3*range.len();
+            }
         }
         // Pass 3: tone map the HDR buffer to the display (SDR swapchain).
         {
             let mut pass=enc.begin_render_pass(&wgpu::RenderPassDescriptor{label:Some("ACES display pass"),color_attachments:&[Some(wgpu::RenderPassColorAttachment{view:&view,resolve_target:None,ops:wgpu::Operations{load:wgpu::LoadOp::Clear(wgpu::Color::BLACK),store:wgpu::StoreOp::Store}})],depth_stencil_attachment:None,occlusion_query_set:None,timestamp_writes:None});
             pass.set_pipeline(&self.tone_pipeline);pass.set_bind_group(0,&self.tone_bind,&[]);pass.draw(0..3,0..1);
         }
-        self.queue.submit(Some(enc.finish()));output.present();Ok(())
+        self.queue.submit(Some(enc.finish()));output.present();
+        self.stats=perf::Stats{fps:self.resolution.fps,frame_ms:self.resolution.frame_ms,scale:self.resolution.scale,resident:self.chunks.len(),pending:self.pending.len(),visible:visible.len(),lod,trees:instances.len()-keys.len(),draws:draws+1,triangles:triangles+1,geometry_bytes:self.geometry_bytes,render_target_bytes:self.render_size.0 as usize*self.render_size.1 as usize*12+SHADOW_SIZE as usize*SHADOW_SIZE as usize*4,budget_dropped:self.blocked.len(),width:self.render_size.0,height:self.render_size.1};
+        Ok(())
     }
 }

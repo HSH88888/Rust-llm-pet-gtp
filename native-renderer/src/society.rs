@@ -219,6 +219,26 @@ impl Drop for Society{fn drop(&mut self){self.tx.take();if let Some(j)=self.join
         let _=fs::remove_dir_all(&d);let s=State::fresh();save(&d,&s).unwrap();assert_eq!(load(&d).unwrap(),s);
         fs::write(d.join(SAVE),b"bad").unwrap();assert!(load(&d).is_err());fs::remove_dir_all(d).unwrap();
     }
+    #[test]fn worker_restart_and_corruption_preservation(){
+        let d=std::env::temp_dir().join(format!("gtp-worker-test-{}",std::process::id()));
+        let _=fs::remove_dir_all(&d);
+        let await_tick=|s:&Society,min:u64|{
+            let start=std::time::Instant::now();
+            while s.snapshot().tick<min{
+                assert!(start.elapsed()<std::time::Duration::from_secs(15),"worker did not advance");
+                s.tick();std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        };
+        {let s=Society::start(Some(d.clone()));await_tick(&s,20);assert!(s.snapshot().actions>0);}
+        let before=load(&d).unwrap();assert!(before.tick>=20);
+        {let s=Society::start(Some(d.clone()));await_tick(&s,before.tick+10);}
+        let after=load(&d).unwrap();assert!(after.tick>=before.tick+10);
+        assert!(after.snapshot().actions>=before.snapshot().actions);
+        fs::write(d.join(SAVE),b"preserve damaged save").unwrap();
+        {let s=Society::start(Some(d.clone()));await_tick(&s,2);}
+        assert_eq!(fs::read(d.join(SAVE)).unwrap(),b"preserve damaged save");
+        fs::remove_dir_all(d).unwrap();
+    }
     #[test]fn travel_on_trunk(){let mut s=State::fresh();let mut b=PetBrain::in_memory();let r=&mut s.robots[0];r.goal=Goal::Explore;r.destination=[1,0];r.z=1024.;
         for _ in 0..180{s.step(&mut b);}assert_eq!(s.robots[0].region,[1,0]);assert!(s.robots[0].visits>0);}
 }

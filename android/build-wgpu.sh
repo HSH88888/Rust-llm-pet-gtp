@@ -17,6 +17,7 @@ export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CLANG"
 export CC_aarch64_linux_android="$CLANG"
 export AR_aarch64_linux_android="$HOST/bin/llvm-ar"
 export CARGO_TARGET_DIR="$ROOT/native-renderer/target"
+export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
 cargo build --manifest-path "$ROOT/native-renderer/Cargo.toml" --release --lib --target aarch64-linux-android
 OUT="$HERE/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUT"

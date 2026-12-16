@@ -95,7 +95,12 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>){
                                     report=now;
                                 }
                                 #[cfg(not(target_os="android"))]
-                                {frames+=1;if smoke_frames.is_some_and(|n|frames>=n){log::info!("Presented {frames} native GPU frames");target.exit();}}
+                                {frames+=1;if smoke_frames.is_some_and(|n|frames>=n){
+                                    assert_eq!(snapshot.avatars.len(),crate::society::COUNT);
+                                    assert!(snapshot.tick>0&&snapshot.actions>0,"live society did not progress");
+                                    assert!(r.stats.resident>0&&r.stats.visible>0,"no terrain rendered");
+                                    log::info!("Integrated smoke: {} robots, {} ticks, {} actions, {} visible chunks",snapshot.avatars.len(),snapshot.tick,snapshot.actions,r.stats.visible);
+                                    log::info!("Presented {frames} native GPU frames");target.exit();}}
                             },
                             Err(wgpu::SurfaceError::Timeout)=>{},
                             Err(wgpu::SurfaceError::Lost|wgpu::SurfaceError::Outdated)=>{let s=window.as_ref().unwrap().inner_size();r.resize(s.width,s.height);}

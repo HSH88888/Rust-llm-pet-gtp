@@ -98,6 +98,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
             hud.toast("엔진을 불러오지 못했어요: " + NativePet.loadError());
             return;
         }
+        PetWorldService.claimForeground();
         handle = NativePet.nativeOpen(getFilesDir().getAbsolutePath());
         if (handle == 0) {
             hud.toast("펫을 열지 못했어요.");
@@ -856,6 +857,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
     @Override
     protected void onResume() {
         super.onResume();
+        PetWorldService.claimForeground();
         if(nativeHandoff){nativeHandoff=false;if(handle==0){handle=NativePet.nativeOpen(getFilesDir().getAbsolutePath());petView.setHandle(handle);}rememberTick(System.currentTimeMillis());}
         petView.onResume();
         hud.setServiceOn(PetWorldService.isEnabled(this));
@@ -893,7 +895,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         ticker.removeCallbacks(tickTask);
         if (listening) stopListening();
         if (handle != 0) NativePet.nativeWorldSave(handle);
-        if (!nativeHandoff && PetWorldService.isEnabled(this)) startWorldService(PetWorldService.ACTION_RESUME);
+        if (!nativeHandoff){PetWorldService.releaseForeground();if(PetWorldService.isEnabled(this))startWorldService(PetWorldService.ACTION_RESUME);}
         petView.onPause();
         super.onPause();
     }

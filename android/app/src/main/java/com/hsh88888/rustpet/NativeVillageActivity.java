@@ -50,6 +50,7 @@ public final class NativeVillageActivity extends NativeActivity {
     private void add(LinearLayout row,String name,Runnable action){Button b=new Button(this);b.setText(name);b.setAllCaps(false);b.setOnClickListener(v->action.run());row.addView(b);}
     @Override protected void onResume(){
         super.onResume();
+        PetWorldService.claimForeground();
         if(!NativePet.load()){finish();return;}
         if(handle==0)handle=NativePet.nativeOpen(getFilesDir().getAbsolutePath());
         if(handle==0){finish();return;}
@@ -59,6 +60,10 @@ public final class NativeVillageActivity extends NativeActivity {
         timer.removeCallbacks(tick);
         if(handle!=0){NativePet.nativeWorldSave(handle);NativePet.nativeClose(handle);handle=0;}
         getSharedPreferences("rust_pet_world",MODE_PRIVATE).edit().putLong("last_tick_wall",System.currentTimeMillis()).apply();
+        if(!isFinishing()){
+            PetWorldService.releaseForeground();
+            if(PetWorldService.isEnabled(this))try{startForegroundService(new android.content.Intent(this,PetWorldService.class).setAction(PetWorldService.ACTION_RESUME));}catch(RuntimeException e){Log.w("GTPVillage","background resume",e);}
+        }
         super.onPause();
     }
     private void publish(String next){

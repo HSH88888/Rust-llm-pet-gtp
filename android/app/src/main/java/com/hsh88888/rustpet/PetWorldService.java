@@ -35,6 +35,11 @@ public class PetWorldService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long handle;
+    private static PetWorldService active;
+    private static boolean foregroundOwner;
+    public static void claimForeground(){foregroundOwner=true;if(active!=null)active.pauseSession();}
+    public static void releaseForeground(){foregroundOwner=false;}
+    private void pauseSession(){ticking=false;handler.removeCallbacks(tick);if(handle!=0){NativePet.nativeDiscard(handle);handle=0;}}
     private long lastAt;
     private String summary = "30마리 생활 중";
     private boolean ticking;
@@ -60,7 +65,7 @@ public class PetWorldService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
-        createChannel();
+        active=this;createChannel();
     }
 
     @Override
@@ -73,10 +78,9 @@ public class PetWorldService extends Service {
         }
         // startForegroundService 로 띄운 경우 5초 안에 포그라운드를 알려야 한다 — PAUSE 도 포함.
         startForeground(NOTIFICATION_ID, buildNotification());
-        if (ACTION_PAUSE.equals(action)) {
+        if (ACTION_PAUSE.equals(action) || foregroundOwner) {
             // 앱이 화면에 보이는 동안은 앱이 직접 굴린다. 알림은 유지.
-            ticking = false;
-            handler.removeCallbacks(tick);
+            pauseSession();
             return START_STICKY;
         }
         if (handle == 0) {
@@ -179,6 +183,7 @@ public class PetWorldService extends Service {
             NativePet.nativeClose(handle);
             handle = 0;
         }
+        if(active==this)active=null;
         super.onDestroy();
     }
 

@@ -6,10 +6,10 @@
 //! `--features jni-host` 로 PC에서 빌드하면 같은 심볼을 실제 JDK JVM에 올려 시험할 수 있다
 //! (tests/jni_host/ 참고). 인덱스가 틀리면 그 자리에서 죽으므로, 호스트 JVM 검증이 곧 회귀 테스트다.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, atomic::{AtomicI64, Ordering}};
 
 use crate::brain::PetBrain;
 use crate::json;
@@ -63,26 +63,25 @@ struct Session {
     world: World,
 }
 
-struct Handle {
-    session: Mutex<Session>,
+struct Handle { session: Mutex<Option<Session>> }
+fn live()->&'static Mutex<HashMap<i64,Arc<Handle>>>{
+    static LIVE:OnceLock<Mutex<HashMap<i64,Arc<Handle>>>>=OnceLock::new();
+    LIVE.get_or_init(||Mutex::new(HashMap::new()))
 }
-
-/// 살아 있는 핸들 목록. 닫힌 핸들(또는 엉뚱한 값)로 들어온 호출이 해제된 메모리를
-/// 건드리지 않도록, 포인터를 역참조하기 전에 여기서 확인한다.
-fn live() -> &'static Mutex<HashSet<i64>> {
-    static LIVE: OnceLock<Mutex<HashSet<i64>>> = OnceLock::new();
-    LIVE.get_or_init(|| Mutex::new(HashSet::new()))
+fn register(session:Session)->i64{
+    static NEXT:AtomicI64=AtomicI64::new(1);
+    let id=NEXT.fetch_add(1,Ordering::Relaxed);
+    if id<=0{return 0;}
+    match live().lock(){Ok(mut m)=>{m.insert(id,Arc::new(Handle{session:Mutex::new(Some(session))}));id},Err(_)=>0}
 }
-
-fn handle_ref<'a>(h: i64) -> Option<&'a Handle> {
-    if h == 0 {
-        return None;
-    }
-    let known = live().lock().ok().map(|set| set.contains(&h)).unwrap_or(false);
-    if !known {
-        return None;
-    }
-    unsafe { (h as *const Handle).as_ref() }
+fn with_locked<T>(h:i64,f:impl FnOnce(&mut Session)->T)->Option<T>{
+    let handle=live().lock().ok()?.get(&h)?.clone();
+    let mut guard=handle.session.lock().ok()?;
+    guard.as_mut().map(f)
+}
+fn take_session(h:i64)->Option<Session>{
+    let handle=live().lock().ok()?.remove(&h)?;
+    let result=handle.session.lock().ok()?.take();result
 }
 
 macro_rules! json_guard {
@@ -94,14 +93,8 @@ macro_rules! json_guard {
     };
 }
 
-fn with_session(h: i64, f: impl FnOnce(&mut Session) -> String) -> String {
-    match handle_ref(h) {
-        Some(handle) => match handle.session.lock() {
-            Ok(mut s) => f(&mut s),
-            Err(_) => json::error_json("brain lock poisoned"),
-        },
-        None => json::error_json("pet not open"),
-    }
+fn with_session(h:i64,f:impl FnOnce(&mut Session)->String)->String{
+    with_locked(h,f).unwrap_or_else(||json::error_json("pet not open"))
 }
 
 #[no_mangle]
@@ -141,14 +134,7 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeOpen(
             world: World::in_memory(),
         },
     };
-    let handle = Box::new(Handle {
-        session: Mutex::new(session),
-    });
-    let raw = Box::into_raw(handle) as i64;
-    if let Ok(mut set) = live().lock() {
-        set.insert(raw);
-    }
-    raw
+    register(session)
 }
 
 /// 월드만 여는 핸들 — 서비스가 쓴다. 두뇌를 메모리로만 들고 있어서 닫아도
@@ -164,17 +150,7 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldOpen(
         Some(p) if !p.trim().is_empty() => World::open(&PathBuf::from(p)),
         _ => World::in_memory(),
     };
-    let handle = Box::new(Handle {
-        session: Mutex::new(Session {
-            brain: PetBrain::in_memory(),
-            world,
-        }),
-    });
-    let raw = Box::into_raw(handle) as i64;
-    if let Ok(mut set) = live().lock() {
-        set.insert(raw);
-    }
-    raw
+    register(Session { brain: PetBrain::in_memory(), world })
 }
 
 #[no_mangle]
@@ -240,13 +216,7 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeSave(
     _class: JObject,
     handle: i64,
 ) -> u8 {
-    match handle_ref(handle).and_then(|h| h.session.lock().ok()) {
-        Some(mut s) => match s.brain.save() {
-            Ok(saved) => saved as u8,
-            Err(_) => 0,
-        },
-        None => 0,
-    }
+    with_locked(handle,|s|s.brain.save().unwrap_or(false) as u8).unwrap_or(0)
 }
 
 #[no_mangle]
@@ -315,27 +285,17 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeClose(
     _class: JObject,
     handle: i64,
 ) {
-    if handle == 0 {
-        return;
-    }
-    let known = live().lock().map(|mut set| set.remove(&handle)).unwrap_or(false);
-    if known {
-        unsafe {
-            // 닫기 전에 지금까지의 생활을 저장한다.
-            if let Some(h) = (handle as *const Handle).as_ref() {
-                if let Ok(mut s) = h.session.lock() {
-                    let session = &mut *s;
-                    let Session { world, brain, .. } = session;
-                    world.sync_brain_affinity(brain);
-                    let _ = brain.save_if_dirty();
-                    let _ = brain.save();
-                    let _ = world.save();
-                }
-            }
-            drop(Box::from_raw(handle as *mut Handle));
-        }
+    if let Some(mut s)=take_session(handle){
+        s.world.sync_brain_affinity(&mut s.brain);
+        let _=s.brain.save();
+        let _=s.world.save();
     }
 }
+/// Stop a previously saved background session without overwriting a newer owner.
+#[no_mangle]
+pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeDiscard(
+    _env:JniEnv,_class:JObject,handle:i64
+){let _=take_session(handle);}
 
 /// Pure terrain query: no session pointer, simulation lock or file I/O.
 #[no_mangle]
@@ -527,19 +487,11 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldSave(
     _class: JObject,
     handle: i64,
 ) -> u8 {
-    match handle_ref(handle).and_then(|h| h.session.lock().ok()) {
-        Some(mut s) => {
-            let session = &mut *s;
-            let Session { world, brain, .. } = session;
-            world.sync_brain_affinity(brain);
-            let _ = brain.save();
-            match world.save() {
-                Ok(saved) => saved as u8,
-                Err(_) => 0,
-            }
-        }
-        None => 0,
-    }
+    with_locked(handle,|s|{
+        s.world.sync_brain_affinity(&mut s.brain);
+        let _=s.brain.save();
+        s.world.save().unwrap_or(false) as u8
+    }).unwrap_or(0)
 }
 
 /// 디스크의 `world_state.bin` 을 다시 읽는다 — 백그라운드 진행을 덮어쓰지 않게.
@@ -559,6 +511,15 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldReload(
 mod tests {
     use super::*;
 
+    #[test]
+    fn opaque_session_discard_cannot_reuse_old_handle(){
+        let h=register(Session{brain:PetBrain::in_memory(),world:World::in_memory()});
+        assert!(with_locked(h,|s|s.world.pets.len()).is_some());
+        assert!(take_session(h).is_some());
+        assert!(with_locked(h,|_|()).is_none());
+        let next=register(Session{brain:PetBrain::in_memory(),world:World::in_memory()});
+        assert_ne!(h,next);assert!(take_session(next).is_some());
+    }
     #[test]
     fn every_robot_on_screen_maps_to_itself_when_selected() {
         for i in 0..ACTOR_COUNT as i32 {

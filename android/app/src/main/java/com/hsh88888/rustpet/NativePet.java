@@ -62,6 +62,7 @@ public final class NativePet {
     public static native String nativeStateName(int id);
 
     public static native void nativeClose(long handle);
+    public static native void nativeDiscard(long handle);
 
     // ---- 3D 월드
     public static native long nativeWorldOpen(String dir);

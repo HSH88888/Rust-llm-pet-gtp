@@ -1,0 +1,6 @@
+[package]
+name = "gtp-terrain-preview"
+version = "0.1.0"
+edition = "2021"
+[lib]
+path = "../rust-pet/src/infinite_map.rs"

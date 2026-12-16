@@ -22,5 +22,5 @@ OUT="$HERE/app/src/main/jniLibs/arm64-v8a"
 mkdir -p "$OUT"
 cp "$CARGO_TARGET_DIR/aarch64-linux-android/release/libgtp_native.so" "$OUT/"
 "$HOST/bin/llvm-strip" --strip-unneeded "$OUT/libgtp_native.so"
-"$HOST/bin/llvm-nm" -D "$OUT/libgtp_native.so" | grep -q 'ANativeActivity_onCreate'
+"$HOST/bin/llvm-nm" -D "$OUT/libgtp_native.so" | grep 'ANativeActivity_onCreate' >/dev/null
 echo "Native preview library: $OUT/libgtp_native.so"

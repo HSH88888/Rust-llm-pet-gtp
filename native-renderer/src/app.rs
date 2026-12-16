@@ -8,17 +8,27 @@ pub fn run(event_loop:EventLoop<()>){
     let mut last:Option<(f64,f64)>=None;
     let mut touches=std::collections::BTreeMap::<u64,(f64,f64)>::new();
     let mut keys=std::collections::HashSet::new();let mut time=Instant::now();
+    #[cfg(not(target_os="android"))]
+    let smoke_frames=std::env::var("GTP_SMOKE_FRAMES").ok().and_then(|s|s.parse::<u32>().ok());
+    #[cfg(not(target_os="android"))]
+    let mut frames=0u32;
     event_loop.run(move |event,target|{
         target.set_control_flow(ControlFlow::Wait);
         match event{
             Event::Resumed=>{
                 if renderer.is_none(){
                     if window.is_none(){match WindowBuilder::new().with_title("Rust Pet GTP - Native Terrain Preview").build(target){
-                        Ok(w)=>window=Some(Arc::new(w)),Err(e)=>{log::error!("Window: {e}");target.exit();return;}
+                        Ok(w)=>window=Some(Arc::new(w)),Err(e)=>{log::error!("Window: {e}");
+                            #[cfg(not(target_os="android"))]
+                            if smoke_frames.is_some(){panic!("Window creation failed: {e}");}
+                            target.exit();return;}
                     }}
                     if let Some(w)=&window{match pollster::block_on(Renderer::new(w.clone())){
                         Ok(r)=>{log::info!("GPU backend {:?}",r.backend);renderer=Some(r);time=Instant::now();w.request_redraw();}
-                        Err(e)=>{log::error!("GPU initialization: {e}");target.exit();}
+                        Err(e)=>{log::error!("GPU initialization: {e}");
+                            #[cfg(not(target_os="android"))]
+                            if smoke_frames.is_some(){panic!("GPU initialization failed: {e}");}
+                            target.exit();}
                     }}
                 }
             }
@@ -65,9 +75,17 @@ pub fn run(event_loop:EventLoop<()>){
                         if keys.contains(&KeyCode::KeyR){camera=Camera::default();}
                         camera.pan(x,z);
                         if let Some(r)=&mut renderer{match r.render(&camera){
-                            Ok(())|Err(wgpu::SurfaceError::Timeout)=>{},
+                            Ok(())=>{
+                                #[cfg(not(target_os="android"))]
+                                {frames+=1;if smoke_frames.is_some_and(|n|frames>=n){log::info!("Presented {frames} native GPU frames");target.exit();}}
+                            },
+                            Err(wgpu::SurfaceError::Timeout)=>{},
                             Err(wgpu::SurfaceError::Lost|wgpu::SurfaceError::Outdated)=>{let s=window.as_ref().unwrap().inner_size();r.resize(s.width,s.height);}
-                            Err(wgpu::SurfaceError::OutOfMemory)=>target.exit(),
+                            Err(wgpu::SurfaceError::OutOfMemory)=>{
+                                #[cfg(not(target_os="android"))]
+                                if smoke_frames.is_some(){panic!("GPU out of memory");}
+                                target.exit();
+                            },
                         }}
                     }
                     _=>{}

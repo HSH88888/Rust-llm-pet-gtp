@@ -37,7 +37,7 @@ fn animated_position(v:In)->vec3<f32>{
         }else{let smile=select(-1.0,1.0,mood<12.0||mood==20.0);
             p.y=p.y+smile*abs(p.x)*0.20;}
     }
-    if(v.rotation.w< -0.5&&abs(v.pos.x)>1.1&&v.pos.y<0.69&&abs(abs(v.pos.z)-1.12)<0.35){
+    if(v.rotation.w< -0.5&&v.color.r>=2.0){
         let center=vec3<f32>(0.0,0.34,select(-1.12,1.12,v.pos.z>0.0));p=joint_pitch(v.pos-center,v.rotation.z)+center;
     }
     return rotate_y(p,v.rotation)*v.offset_scale.w+v.offset_scale.xyz;
@@ -49,7 +49,9 @@ fn animated_position(v:In)->vec3<f32>{
     var o:Out;
     o.world=animated_position(v);
     o.clip=camera.view_proj*vec4<f32>(o.world,1.);
-    o.normal=rotate_y(joint_pitch(v.normal,limb(v.pos,v.rotation).x),v.rotation);o.color=v.color;return o;
+    var n=joint_pitch(v.normal,limb(v.pos,v.rotation).x);o.color=v.color;
+    if(v.rotation.w< -0.5&&v.color.r>=2.0){n=joint_pitch(n,v.rotation.z);o.color.r=o.color.r-2.0;}
+    o.normal=rotate_y(n,v.rotation);return o;
 }
 fn sun_visibility(p:vec3<f32>,n:vec3<f32>,nl:f32)->f32{
     let clip=camera.light_view_proj*vec4<f32>(p+n*0.16,1.);

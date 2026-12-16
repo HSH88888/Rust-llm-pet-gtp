@@ -83,6 +83,7 @@ impl Mind{
             let _=self.teach(labels[goal],phrase,Some(goal));
         }
     }
+    pub fn rebuild_missing_weights(&mut self){for i in &mut self.intents{if i.weights.is_empty(){i.weights=fit(&i.examples);}}}
     pub fn parameters(&self)->usize{self.intents.len()*INPUTS}
     pub fn total(&self)->u64{self.episodes.iter().map(|e|e.count as u64).sum()}
 }

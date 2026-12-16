@@ -411,7 +411,7 @@ fn shuttle_mesh()->Vec<t::Vertex>{
         for i in 0..16{let a=i as f32*std::f32::consts::TAU/16.;let b=(i+1) as f32*std::f32::consts::TAU/16.;
             let p=|t:f32,xx:f32,r:f32|Vec3::new(xx,0.34+r*t.cos(),z+r*t.sin());
             let l=x-0.16;let r=x+0.16;let col=[0.10,0.12,0.14];
-            let mut tri=|a:Vec3,b:Vec3,c:Vec3,color:[f32;3]|{let n=(b-a).cross(c-a).normalize_or_zero().to_array();for q in [a,b,c]{v.push(t::Vertex{pos:q.to_array(),normal:n,color});}};
+            let mut tri=|a:Vec3,b:Vec3,c:Vec3,color:[f32;3]|{let n=(b-a).cross(c-a).normalize_or_zero().to_array();for q in [a,b,c]{v.push(t::Vertex{pos:q.to_array(),normal:n,color:[color[0]+2.,color[1],color[2]]});}};
             tri(p(a,l,0.34),p(b,l,0.34),p(a,r,0.34),col);tri(p(b,l,0.34),p(b,r,0.34),p(a,r,0.34),col);
             for xx in [l,r]{let hub=if i%4<2{[0.72,0.76,0.80]}else{[0.28,0.31,0.35]};tri(Vec3::new(xx,0.34,z),p(a,xx,0.34),p(b,xx,0.34),hub);}
         }

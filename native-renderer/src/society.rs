@@ -261,8 +261,8 @@ pub fn load(dir:&Path)->io::Result<State>{
     let raw=fs::read(path)?;let at=raw.iter().position(|b|*b==b'\n').ok_or_else(||io::Error::new(io::ErrorKind::InvalidData,"save header"))?;
     let expected=std::str::from_utf8(&raw[..at]).ok().and_then(|v|u64::from_str_radix(v,16).ok());
     let body=&raw[at+1..];if expected!=Some(checksum(body)){return Err(io::Error::new(io::ErrorKind::InvalidData,"save checksum"));}
-    let s:State=serde_json::from_slice(body).map_err(|e|io::Error::new(io::ErrorKind::InvalidData,e))?;
-    if !s.valid(){return Err(io::Error::new(io::ErrorKind::InvalidData,"save bounds"));}Ok(s)
+    let mut s:State=serde_json::from_slice(body).map_err(|e|io::Error::new(io::ErrorKind::InvalidData,e))?;
+    if !s.valid(){return Err(io::Error::new(io::ErrorKind::InvalidData,"save bounds"));}for r in &mut s.robots{r.mind.rebuild_missing_weights();}Ok(s)
 }
 pub fn save(dir:&Path,s:&State)->io::Result<()>{
     if !s.valid(){return Err(io::Error::new(io::ErrorKind::InvalidData,"invalid society"));}

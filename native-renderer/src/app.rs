@@ -105,11 +105,11 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>,legacy_d
                                 }
                                 #[cfg(not(target_os="android"))]
                                 {frames+=1;if smoke_frames.is_some_and(|n|frames>=n){
-                                    if legacy_dir.is_some(){assert_eq!(legacy_frame.pets.len(),crate::legacy::PETS);}else{
+                                    if legacy_dir.is_some(){assert_eq!(legacy_frame.pets.len(),crate::legacy::PETS);assert!(r.legacy_visible>1,"original town and robots must be visible");log::info!("Imported village smoke: {} original pets, {} visible authored meshes",legacy_frame.pets.len(),r.legacy_visible);}else{
                                         assert_eq!(snapshot.avatars.len(),crate::society::COUNT);
                                         assert!(snapshot.tick>0&&snapshot.actions>0,"live society did not progress");
                                     }
-                                    assert!(r.stats.resident>0&&r.stats.visible>0,"no terrain rendered");
+                                    if legacy_dir.is_none(){assert!(r.stats.resident>0&&r.stats.visible>0,"no terrain rendered");}
                                     log::info!("Integrated smoke: {} robots, {} ticks, {} actions, {} visible chunks",snapshot.avatars.len(),snapshot.tick,snapshot.actions,r.stats.visible);
                                     log::info!("Presented {frames} native GPU frames");target.exit();}}
                             },

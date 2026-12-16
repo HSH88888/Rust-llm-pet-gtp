@@ -2175,6 +2175,7 @@
         if(!app.world||!app.robots.length) throw Error('Village is still loading');
         // Force full detail and neutral local geometry; do not export low-detail proxies.
         var rigs=app.robots.map(function(r){return r;});
+        if(rigs.length!==33||rigs.some(function(r){return !r||!r.group;}))throw Error('All 33 original robot rigs are required');
         return GtpVillageExport.transfer([MV.root,MV.far],rigs,Android);
       }catch(e){if(Android.villageAbort)Android.villageAbort(String(e.message||e));}
     },

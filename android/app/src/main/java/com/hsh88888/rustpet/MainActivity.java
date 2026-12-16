@@ -409,7 +409,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         petView.exportVillage(error->{
             exportingVillage=false;
             if(error!=null){hud.toast("마을 변환 실패: "+error);return;}
-            if(isFinishing()||isDestroyed()||handle==0)return;
+            if(isFinishing()||isDestroyed()||handle==0||!hasWindowFocus())return;
             try{
                 ticker.removeCallbacks(tickTask);
                 NativePet.nativeWorldSave(handle);

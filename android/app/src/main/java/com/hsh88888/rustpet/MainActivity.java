@@ -403,27 +403,36 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
 
     @Override
     public void onNativePreview() {
-        if (!BuildConfig.NATIVE_PREVIEW || exportingVillage || handle==0) return;
-        if(petView.inBuilding())petView.exitBuilding();
-        exportingVillage=true;
-        hud.toast("기존 마을과 로봇 모델을 Rust 그래픽으로 변환합니다.");
-        petView.exportVillage(error->{
-            exportingVillage=false;
-            if(error!=null){hud.toast("마을 변환 실패: "+error);return;}
-            if(isFinishing()||isDestroyed()||handle==0||!hasWindowFocus())return;
-            try{
-                ticker.removeCallbacks(tickTask);
-                NativePet.nativeWorldSave(handle);
-                NativePet.nativeClose(handle);handle=0;petView.setHandle(0);
-                nativeHandoff=true;
-                startActivity(new Intent(this, NativeVillageActivity.class));
-            }catch(RuntimeException e){
-                nativeHandoff=false;
-                if(handle==0){handle=NativePet.nativeOpen(getFilesDir().getAbsolutePath());petView.setHandle(handle);}
-                ticker.removeCallbacks(tickTask);ticker.postDelayed(tickTask,TICK_MS);
-                hud.toast("네이티브 마을을 열지 못했어요: "+e.getMessage());
-            }
-        });
+        if(handle==0||world==null)return;
+        final int id=hud.selected();
+        final String info=NativePet.nativeIntentInfo(handle,id);
+        new AlertDialog.Builder(this).setTitle("GTP · AI 학습")
+            .setMessage(info).setPositiveButton("새 의도 가르치기",(d,w)->showIntentTeaching(id))
+            .setNeutralButton("자기개선",(d,w)->{
+                final long current=handle;
+                hud.toast("AI 학습 검증 중");
+                new Thread(()->{
+                    String result=NativePet.nativeWorldSelfImprove(current);
+                    runOnUiThread(()->{if(isFinishing()||isDestroyed()||handle!=current)return;
+                        WorldSnapshot fresh=parseWorld(result);if(fresh!=null&&fresh.ok){world=fresh;petView.push(result);hud.update(world);hud.toast("AI 자기개선 결과가 장부에 반영됐어요");}
+                    });
+                },"gtp-training").start();
+            }).setNegativeButton("닫기",null).show();
+    }
+    private void showIntentTeaching(int id){
+        if(handle==0)return;
+        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(8));
+        android.widget.EditText label=new android.widget.EditText(this);label.setHint("의도 이름 (예: 회전목마)");panel.addView(label);
+        android.widget.EditText example=new android.widget.EditText(this);example.setHint("예문 (예: 회전목마 타러 가자)");panel.addView(example);
+        android.widget.Spinner action=new android.widget.Spinner(this);
+        action.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"인식만","집에서 쉬기","일하러 가기","간식 먹기","회전목마 타기"}));panel.addView(action);
+        int[] codes={-1,0,1,5,6};
+        new AlertDialog.Builder(this).setTitle("선택한 로봇에게 새 의도 가르치기").setView(panel)
+            .setPositiveButton("저장",(d,w)->{
+                if(handle==0)return;
+                String msg=NativePet.nativeIntentTeach(handle,id,label.getText().toString(),example.getText().toString(),codes[action.getSelectedItemPosition()]);
+                hud.toast(msg);
+            }).setNegativeButton("취소",null).show();
     }
 
     private void askUpdate(UpdateCheck.Info info) {

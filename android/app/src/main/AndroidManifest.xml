@@ -26,18 +26,19 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
-        <!-- GTP starts its own Rust world directly; legacy activity is not a launcher. -->
-        <activity android:name=".MainActivity" android:exported="false"
-            android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" />
-        <activity android:name=".NativeVillageActivity" android:label="@string/app_name"
-            android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden|density|uiMode"
-            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen"
-            android:windowSoftInputMode="adjustResize">
-            <meta-data android:name="android.app.lib_name" android:value="gtp_native" />
+        <!-- Main game: authored 33-resident village, original Android HUD and Rust world. -->
+        <activity android:name=".MainActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+        <!-- Experimental renderer retained in source, not a player-facing launcher. -->
+        <activity android:name=".NativeVillageActivity" android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|density|uiMode"
+            android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen">
+            <meta-data android:name="android.app.lib_name" android:value="gtp_native" />
         </activity>
 
         <service

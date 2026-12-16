@@ -72,6 +72,8 @@ public final class NativePet {
     public static native String nativeWorldTick(long handle, float seconds);
 
     public static native String nativeWorldSay(long handle, String text);
+    public static native String nativeIntentTeach(long handle,int pet,String label,String example,int action);
+    public static native String nativeIntentInfo(long handle,int pet);
 
     public static native String nativeWorldTeach(long handle, String text, int petIndex, int stateId);
 

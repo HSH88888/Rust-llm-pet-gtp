@@ -61,6 +61,7 @@ pub unsafe fn new_string(env: JniEnv, s: &str) -> JString {
 struct Session {
     brain: PetBrain,
     world: World,
+    intents:crate::gtp_intents::Book,
 }
 
 struct Handle { session: Mutex<Option<Session>> }
@@ -127,11 +128,13 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeOpen(
             Session {
                 brain: PetBrain::open(&d),
                 world: World::open(&d),
+                intents:crate::gtp_intents::Book::open(Some(&d)),
             }
         }
         _ => Session {
             brain: PetBrain::in_memory(),
             world: World::in_memory(),
+            intents:crate::gtp_intents::Book::open(None),
         },
     };
     register(session)
@@ -150,7 +153,7 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldOpen(
         Some(p) if !p.trim().is_empty() => World::open(&PathBuf::from(p)),
         _ => World::in_memory(),
     };
-    register(Session { brain: PetBrain::in_memory(), world })
+    register(Session { brain: PetBrain::in_memory(), world, intents:crate::gtp_intents::Book::open(None) })
 }
 
 #[no_mangle]
@@ -362,6 +365,11 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldSay(
         let session = &mut *s;
         let Session { world, brain, .. } = session;
         world.hear(brain, &text);
+        let id=world.selected;
+        if let Some((label,action))=session.intents.minds.get(id).and_then(|m|m.classify(&text)).map(|(v,_)|(v.label.clone(),v.goal)){
+            let executed=action.map_or(false,|a|world.gtp_action(id,a));
+            if let Some(p)=world.pets.get_mut(id){p.hint=format!("AI 의도: {} · {}",label,if executed{"행동 시작"}else if action.is_some(){"현재 다른 생활 중"}else{"인식 완료"});}
+        }
         world.apply_absorbs(brain);
         world.sync_brain_affinity(brain);
         let _ = brain.save_if_dirty();
@@ -513,11 +521,11 @@ mod tests {
 
     #[test]
     fn opaque_session_discard_cannot_reuse_old_handle(){
-        let h=register(Session{brain:PetBrain::in_memory(),world:World::in_memory()});
+        let h=register(Session{brain:PetBrain::in_memory(),world:World::in_memory(),intents:crate::gtp_intents::Book::open(None)});
         assert!(with_locked(h,|s|s.world.pets.len()).is_some());
         assert!(take_session(h).is_some());
         assert!(with_locked(h,|_|()).is_none());
-        let next=register(Session{brain:PetBrain::in_memory(),world:World::in_memory()});
+        let next=register(Session{brain:PetBrain::in_memory(),world:World::in_memory(),intents:crate::gtp_intents::Book::open(None)});
         assert_ne!(h,next);assert!(take_session(next).is_some());
     }
     #[test]
@@ -530,4 +538,14 @@ mod tests {
         // 범위 밖은 15로 감싼다.
         assert_eq!(selected_index(ACTOR_COUNT as i32, 0), 0);
     }
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeIntentTeach(env:JniEnv,_class:JObject,handle:i64,id:i32,label:JString,example:JString,action:i32)->JString{
+    let label=unsafe{get_string(env,label)}.unwrap_or_default();let example=unsafe{get_string(env,example)}.unwrap_or_default();
+    json_guard!(env,with_session(handle,|s|if id>=0&&s.intents.teach(id as usize,&label,&example,action){"새 의도를 저장했어요".into()}else{"등록 실패: 입력·중복·저장 상태를 확인해 주세요".into()}))
+}
+#[no_mangle]
+pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeIntentInfo(env:JniEnv,_class:JObject,handle:i64,id:i32)->JString{
+    json_guard!(env,with_session(handle,|s|s.intents.info(id.max(0) as usize)))
 }

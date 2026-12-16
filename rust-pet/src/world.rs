@@ -1416,6 +1416,21 @@ impl World {
         }
     }
 
+    /// Execute a taught intent in the existing village, without bypassing its economy,
+    /// pathfinder, ride occupancy or ongoing work/races.
+    pub fn gtp_action(&mut self,i:usize,action:usize)->bool{
+        if i>=VILLAGER_COUNT||self.racing(i)||self.talking(i)||self.pets[i].role!="villager"{return false;}
+        let p=&self.pets[i];if p.mode!=Mode::Idle||p.homebound{return false;}
+        if action==0{return self.call_home(i);}
+        if p.at_home||p.energy<0.38{return false;}
+        match action{
+            1=>{self.start_job(i);true}
+            5=>{let Some(food)=econ::plan_snack(&p.wallet,p.energy)else{return false;};let p=&mut self.pets[i];p.mode=Mode::ToShop;p.errand=Some(food);p.hint=format!("{}는 가르친 의도에 따라 간식을 사러 가요",p.name);true}
+            6=>{let p=&mut self.pets[i];p.mode=Mode::ToPark;p.ride=Some(Ride::Carousel);p.plan=None;p.errand=None;p.at_home=false;p.hint=format!("{}는 가르친 의도에 따라 회전목마를 타러 가요",p.name);true}
+            _=>false
+        }
+    }
+
     pub fn in_memory() -> Self {
         Self::new()
     }

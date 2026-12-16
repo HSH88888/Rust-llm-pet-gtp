@@ -90,8 +90,18 @@ pub fn radial(d: usize, a: f32, r: f32) -> (f32,f32) {
 pub fn home(k: usize) -> (f32,f32) { radial(district(k),angle(k),23.0) }
 pub fn door(k: usize) -> (f32,f32) { radial(district(k),angle(k),19.5) }
 
-// Garden path, charging pavilion and fountain promenade.
-pub const PLAZAS: [(f32,f32,&str);3] = [(7.0,5.0,"꽃 정원"),(7.0,-4.0,"충전 정자"),(-4.0,0.0,"분수 광장")];
+// Local destinations share the walkable points, with names specific to each park.
+pub fn plazas(id: usize) -> [(f32, f32, &'static str); 3] {
+    let (garden, landmark) = [
+        ("꽃잎 산책로", "연꽃 광장"),
+        ("산호 산책로", "고래 광장"),
+        ("별자리 길", "천구의 광장"),
+        ("해바라기 길", "풍차 광장"),
+        ("건반 산책로", "음표 광장"),
+        ("눈꽃 산책로", "수정 광장"),
+    ][district(id - FIRST)];
+    [(7.0, 5.0, garden), (7.0, -4.0, "충전 정자"), (-4.0, 0.0, landmark)]
+}
 
 #[cfg(test)]
 mod tests {
@@ -128,7 +138,7 @@ mod tests {
             assert!(layout::walkable_at(door.0,door.1));
             assert!(w.call_home(id));
             let (cx,cz) = center(district(k));
-            for (dx,dz,_) in PLAZAS {
+            for (dx,dz,_) in plazas(id) {
                 let path = layout::route((cx+dx,cz+dz),door);
                 assert_eq!(path.last(),Some(&door));
             }

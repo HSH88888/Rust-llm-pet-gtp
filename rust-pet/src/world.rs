@@ -2430,7 +2430,7 @@ impl World {
         if dist < 0.18 && !wants_home && self.cheer_slot(i).is_none() {
             if i >= 33 {
                 let (cx,cz) = crate::east::center(crate::east::district(i-33));
-                for (dx,dz,name) in crate::east::PLAZAS {
+                for (dx,dz,name) in crate::east::plazas(i) {
                     if (target[0]-cx-dx).hypot(target[2]-cz-dz) < 1.6 {
                         let p = &mut self.pets[i];
                         p.energy = (p.energy + if dz < 0.0 { 0.35 } else { 0.12 }).min(1.0);
@@ -2470,7 +2470,7 @@ impl World {
                 else if self.rng.f32() < 0.55 { [2,2,0,2,0,0,2,1][(i-33)%8] }
                 else { self.rng.below(3) };
             let (cx,cz) = crate::east::center(crate::east::district(i-33));
-            let (x,z,name) = crate::east::PLAZAS[place];
+            let (x,z,name) = crate::east::plazas(i)[place];
             self.pets[i].hint = format!("{}에 놀러 가요", name);
             let a = self.rng.f32() * std::f32::consts::TAU;
             return [cx+x+1.1*a.cos(), 0.0, cz+z+1.1*a.sin()];

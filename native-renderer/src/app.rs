@@ -75,6 +75,8 @@ pub fn run(event_loop:EventLoop<()>){
                         if keys.contains(&KeyCode::KeyR){camera=Camera::default();}
                         if keys.contains(&KeyCode::KeyT){camera.hour=(camera.hour+dt as f32*3.).rem_euclid(24.);}
                         if keys.contains(&KeyCode::KeyY){camera.hour=(camera.hour-dt as f32*3.).rem_euclid(24.);}
+                        #[cfg(target_os="android")]
+                        { camera.hour=(camera.hour+dt as f32/60.).rem_euclid(24.); }
                         camera.pan(x,z);
                         if let Some(r)=&mut renderer{match r.render(&camera){
                             Ok(())=>{

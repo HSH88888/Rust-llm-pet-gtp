@@ -2,7 +2,7 @@ use crate::terrain as t;
 use bytemuck::{Pod,Zeroable};
 use glam::{Mat4,Vec3};
 use crate::lighting::Lighting;
-use crate::{perf,stream::{Worker,MAX_PENDING}};
+use crate::{perf,stream::{Worker,MAX_PENDING},society};
 use std::{collections::{HashMap,HashSet},sync::Arc};
 use wgpu::util::DeviceExt;
 use winit::window::Window;
@@ -31,7 +31,7 @@ pub struct Renderer {
     depth:wgpu::TextureView, uniform:wgpu::Buffer,bind:wgpu::BindGroup,
     shadow:wgpu::TextureView, shadow_pipeline:wgpu::RenderPipeline, shadow_bind:wgpu::BindGroup,
     hdr:wgpu::TextureView, tone_pipeline:wgpu::RenderPipeline, tone_layout:wgpu::BindGroupLayout, tone_bind:wgpu::BindGroup,
-    instances:wgpu::Buffer,indices:[wgpu::Buffer;3],index_counts:[u32;3],trees:[wgpu::Buffer;2],tree_counts:[u32;2],
+    instances:wgpu::Buffer,indices:[wgpu::Buffer;3],index_counts:[u32;3],trees:[wgpu::Buffer;2],tree_counts:[u32;2],robots:[wgpu::Buffer;society::ACTIONS],robot_counts:[u32;society::ACTIONS],
     chunks:HashMap<t::Key,GpuChunk>, desired:Vec<t::Key>, center:Option<t::Key>,
     worker:Worker,pending:HashMap<t::Key,u64>,epoch:u64,blocked:HashSet<t::Key>,geometry_bytes:usize,
     resolution:perf::Resolution,render_size:(u32,u32),pub stats:perf::Stats,
@@ -115,9 +115,12 @@ impl Renderer{
         let tv=[t::tree_mesh(),t::tree_mesh_lod(true)];
         let tree_counts=std::array::from_fn(|i|tv[i].len() as u32);
         let trees=std::array::from_fn(|i|device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("instanced tree LOD"),contents:bytemuck::cast_slice(&tv[i]),usage:wgpu::BufferUsages::VERTEX}));
-        let instances=device.create_buffer(&wgpu::BufferDescriptor{label:Some("chunk and tree instances"),size:((t::MAX_ACTIVE+t::MAX_TREES)*std::mem::size_of::<t::Instance>()) as u64,usage:wgpu::BufferUsages::VERTEX|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
+        let rv:[Vec<t::Vertex>;society::ACTIONS]=std::array::from_fn(robot_mesh);
+        let robot_counts=std::array::from_fn(|i|rv[i].len() as u32);
+        let robots=std::array::from_fn(|i|device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("robot avatar mesh"),contents:bytemuck::cast_slice(&rv[i]),usage:wgpu::BufferUsages::VERTEX}));
+        let instances=device.create_buffer(&wgpu::BufferDescriptor{label:Some("chunk and tree instances"),size:((t::MAX_ACTIVE+t::MAX_TREES+society::COUNT)*std::mem::size_of::<t::Instance>()) as u64,usage:wgpu::BufferUsages::VERTEX|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
         let depth=depth(&device,render_size.0,render_size.1);
-        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),backend})
+        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,robots,robot_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),backend})
     }
     fn resize_targets(&mut self){
         let size=perf::scaled(self.config.width,self.config.height,self.resolution.scale);
@@ -163,7 +166,7 @@ impl Renderer{
             if !self.worker.request(k,self.epoch){break;}self.pending.insert(k,self.epoch);
         }
     }
-    pub fn render(&mut self,cam:&Camera)->Result<(),wgpu::SurfaceError>{
+    pub fn render(&mut self,cam:&Camera,society:&society::Snapshot)->Result<(),wgpu::SurfaceError>{
         let (o,eye,target)=cam.pose();let ex=o[0]+eye.x as f64;let ez=o[1]+eye.z as f64;
         self.stream(ex,ez);
         let view=Mat4::look_at_rh(eye,target,Vec3::Y);
@@ -207,6 +210,19 @@ impl Renderer{
         let tree_start=keys.len();let tree_mid=tree_start+tree_instances[0].len();
         instances.extend_from_slice(&tree_instances[0]);instances.extend_from_slice(&tree_instances[1]);
         let tree_ranges=[tree_start..tree_mid,tree_mid..instances.len()];
+        let tree_end=instances.len();
+        let mut robot_ranges:[std::ops::Range<usize>;society::ACTIONS]=std::array::from_fn(|_|0..0);
+        for (goal,range) in robot_ranges.iter_mut().enumerate(){
+            let start=instances.len();
+            for a in society.avatars.iter().take(society::COUNT){
+                if a.goal.index()!=goal||(a.x-ex).hypot(a.z-ez)>600.{continue;}
+                let r=t::relative(a.x,a.z,o);let y=a.y as f32;
+                let min=Vec3::new(r[0]-1.,y,r[1]-1.);let max=Vec3::new(r[0]+1.,y+3.,r[1]+1.);
+                if !perf::visible(vp,min,max)&&!perf::visible(lvp,min,max){continue;}
+                instances.push(t::Instance{offset_scale:[r[0],y,r[1],1.0+0.08*(a.mood%4) as f32]});
+            }
+            *range=start..instances.len();
+        }
         let mut draws=0usize;let mut triangles=0usize;
         if !instances.is_empty(){self.queue.write_buffer(&self.instances,0,bytemuck::cast_slice(&instances));}
         let output=self.surface.get_current_texture()?;
@@ -229,6 +245,10 @@ impl Renderer{
                     pass.set_vertex_buffer(0,self.trees[level].slice(..));pass.set_vertex_buffer(1,self.instances.slice(range.start as u64*stride..range.end as u64*stride));
                     pass.draw(0..self.tree_counts[level],0..range.len() as u32);draws+=1;triangles+=self.tree_counts[level] as usize/3*range.len();
                 }
+                for (kind,range) in robot_ranges.iter().enumerate(){if range.is_empty(){continue;}
+                    pass.set_vertex_buffer(0,self.robots[kind].slice(..));pass.set_vertex_buffer(1,self.instances.slice(range.start as u64*stride..range.end as u64*stride));
+                    pass.draw(0..self.robot_counts[kind],0..range.len() as u32);draws+=1;triangles+=self.robot_counts[kind] as usize/3*range.len();
+                }
             }
         }
         // Pass 2: physically based direct light and linear HDR color.
@@ -246,6 +266,10 @@ impl Renderer{
                 pass.set_vertex_buffer(0,self.trees[level].slice(..));pass.set_vertex_buffer(1,self.instances.slice(range.start as u64*stride..range.end as u64*stride));
                 pass.draw(0..self.tree_counts[level],0..range.len() as u32);draws+=1;triangles+=self.tree_counts[level] as usize/3*range.len();
             }
+                for (kind,range) in robot_ranges.iter().enumerate(){if range.is_empty(){continue;}
+                    pass.set_vertex_buffer(0,self.robots[kind].slice(..));pass.set_vertex_buffer(1,self.instances.slice(range.start as u64*stride..range.end as u64*stride));
+                    pass.draw(0..self.robot_counts[kind],0..range.len() as u32);draws+=1;triangles+=self.robot_counts[kind] as usize/3*range.len();
+                }
         }
         // Pass 3: tone map the HDR buffer to the display (SDR swapchain).
         {
@@ -253,7 +277,32 @@ impl Renderer{
             pass.set_pipeline(&self.tone_pipeline);pass.set_bind_group(0,&self.tone_bind,&[]);pass.draw(0..3,0..1);
         }
         self.queue.submit(Some(enc.finish()));output.present();
-        self.stats=perf::Stats{fps:self.resolution.fps,frame_ms:self.resolution.frame_ms,scale:self.resolution.scale,resident:self.chunks.len(),pending:self.pending.len(),visible:visible.len(),lod,trees:instances.len()-keys.len(),draws:draws+1,triangles:triangles+1,geometry_bytes:self.geometry_bytes,render_target_bytes:self.render_size.0 as usize*self.render_size.1 as usize*12+SHADOW_SIZE as usize*SHADOW_SIZE as usize*4,budget_dropped:self.blocked.len(),width:self.render_size.0,height:self.render_size.1};
+        self.stats=perf::Stats{fps:self.resolution.fps,frame_ms:self.resolution.frame_ms,scale:self.resolution.scale,resident:self.chunks.len(),pending:self.pending.len(),visible:visible.len(),lod,trees:tree_end-keys.len(),draws:draws+1,triangles:triangles+1,geometry_bytes:self.geometry_bytes,render_target_bytes:self.render_size.0 as usize*self.render_size.1 as usize*12+SHADOW_SIZE as usize*SHADOW_SIZE as usize*4,budget_dropped:self.blocked.len(),width:self.render_size.0,height:self.render_size.1};
         Ok(())
     }
+}
+
+fn robot_mesh(goal:usize)->Vec<t::Vertex>{
+    let mut out=Vec::new();
+    let colors=[[0.45,0.65,0.95],[0.95,0.69,0.22],[0.21,0.78,0.52],[0.62,0.42,0.93],[0.94,0.48,0.62]];
+    let mut cube=|min:Vec3,max:Vec3,color:[f32;3]|{
+        let p=[Vec3::new(min.x,min.y,min.z),Vec3::new(max.x,min.y,min.z),Vec3::new(min.x,max.y,min.z),Vec3::new(max.x,max.y,min.z),
+               Vec3::new(min.x,min.y,max.z),Vec3::new(max.x,min.y,max.z),Vec3::new(min.x,max.y,max.z),Vec3::new(max.x,max.y,max.z)];
+        for face in [[0,2,1,3],[5,7,4,6],[4,6,0,2],[1,3,5,7],[2,6,3,7],[4,0,5,1]]{
+            for ids in [[face[0],face[1],face[2]],[face[2],face[1],face[3]]]{
+                let n=(p[ids[1]]-p[ids[0]]).cross(p[ids[2]]-p[ids[0]]).normalize().to_array();
+                for id in ids{out.push(t::Vertex{pos:p[id].to_array(),normal:n,color});}
+            }
+        }
+    };
+    let c=colors[goal];let dark=[0.19,0.24,0.30];
+    cube(Vec3::new(-0.48,0.48,-0.34),Vec3::new(0.48,1.35,0.34),c);
+    cube(Vec3::new(-0.60,1.42,-0.40),Vec3::new(0.60,2.15,0.40),[0.82,0.85,0.88]);
+    cube(Vec3::new(-0.47,1.62,-0.43),Vec3::new(0.47,1.98,-0.40),dark);
+    for x in [-0.25,0.12]{cube(Vec3::new(x,1.74,-0.46),Vec3::new(x+0.13,1.89,-0.43),c);}
+    for x in [-0.42,0.12]{cube(Vec3::new(x,0.,-0.28),Vec3::new(x+0.30,0.48,0.28),dark);}
+    for x in [-0.75,0.50]{cube(Vec3::new(x,0.64,-0.21),Vec3::new(x+0.25,1.30,0.21),c);}
+    cube(Vec3::new(-0.04,2.15,-0.04),Vec3::new(0.04,2.40,0.04),dark);
+    cube(Vec3::new(-0.10,2.40,-0.10),Vec3::new(0.10,2.54,0.10),c);
+    out
 }

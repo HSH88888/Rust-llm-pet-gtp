@@ -1,9 +1,10 @@
 use crate::renderer::{Camera,Renderer};
 use std::{sync::Arc,time::Instant};
 use winit::{event::{Event,WindowEvent,ElementState,MouseButton,MouseScrollDelta,TouchPhase},event_loop::{ControlFlow,EventLoop},keyboard::{KeyCode,PhysicalKey},window::{Window,WindowBuilder}};
-pub fn run(event_loop:EventLoop<()>){
+pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>){
     let mut window:Option<Arc<Window>>=None;
     let mut renderer:Option<Renderer>=None;
+    let mut society:Option<crate::society::Society>=None;let mut society_time=Instant::now();
     let mut camera=Camera::default();let mut dragging=false;
     let mut last:Option<(f64,f64)>=None;
     let mut touches=std::collections::BTreeMap::<u64,(f64,f64)>::new();
@@ -16,6 +17,7 @@ pub fn run(event_loop:EventLoop<()>){
         target.set_control_flow(ControlFlow::Wait);
         match event{
             Event::Resumed=>{
+                if society.is_none(){society=Some(crate::society::Society::start(save_dir.clone()));society_time=Instant::now();}
                 if renderer.is_none(){
                     if window.is_none(){match WindowBuilder::new().with_title("Rust Pet GTP - Native Terrain Preview").build(target){
                         Ok(w)=>window=Some(Arc::new(w)),Err(e)=>{log::error!("Window: {e}");
@@ -32,7 +34,7 @@ pub fn run(event_loop:EventLoop<()>){
                     }}
                 }
             }
-            Event::Suspended=>{renderer=None;keys.clear();dragging=false;last=None;touches.clear();}
+            Event::Suspended=>{renderer=None;society=None;keys.clear();dragging=false;last=None;touches.clear();}
             Event::WindowEvent{window_id,event} if window.as_ref().is_some_and(|w|w.id()==window_id)=>{
                 match event{
                     WindowEvent::CloseRequested=>target.exit(),
@@ -78,13 +80,18 @@ pub fn run(event_loop:EventLoop<()>){
                         #[cfg(target_os="android")]
                         { camera.hour=(camera.hour+dt as f32/60.).rem_euclid(24.); }
                         camera.pan(x,z);
-                        if let Some(r)=&mut renderer{match r.render(&camera){
+                        let snapshot=if let Some(s)=&society{
+                            if society_time.elapsed().as_millis()>=250{s.tick();society_time=Instant::now();}s.snapshot()
+                        }else{crate::society::Snapshot::default()};
+                        if keys.contains(&KeyCode::KeyF){if let Some(a)=snapshot.avatars.first(){camera.x=a.x;camera.z=a.z;}}
+                        if let Some(r)=&mut renderer{match r.render(&camera,&snapshot){
                             Ok(())=>{
                                 let now=Instant::now();if let Some(prev)=last_present{r.frame_interval(now.duration_since(prev).as_secs_f64());}last_present=Some(now);
                                 if report.elapsed().as_secs_f64()>=1.0{let s=r.stats;
                                     log::info!("GTP PERF {:.1} FPS {:.1} ms scale {:.0}% {}x{} chunks {}/{} pending {} LOD {:?} trees {} draws {} triangles {} mesh {:.2} MiB targets ~{:.2} MiB budget skipped {}",s.fps,s.frame_ms,s.scale*100.,s.width,s.height,s.visible,s.resident,s.pending,s.lod,s.trees,s.draws,s.triangles,s.geometry_bytes as f64/1048576.,s.render_target_bytes as f64/1048576.,s.budget_dropped);
                                     #[cfg(not(target_os="android"))]
                                     if let Some(w)=&window{w.set_title(&format!("Rust Pet GTP | {:.1} FPS | {}x{} | {} chunks | {} draws",s.fps,s.width,s.height,s.resident,s.draws));}
+                                    log::info!("GTP SOCIETY tick {} robots {} credits {} memories {} visits {} shares {} actions {} markets {}",snapshot.tick,snapshot.avatars.len(),snapshot.credits,snapshot.memories,snapshot.visits,snapshot.shares,snapshot.actions,snapshot.markets);
                                     report=now;
                                 }
                                 #[cfg(not(target_os="android"))]

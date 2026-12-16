@@ -6,7 +6,7 @@ Independent GTP edition based on [Rust-llm-pet-gemini](https://github.com/HSH888
 
 - Stage 1: source import and separate Android package (`com.hsh88888.rustpet.gtp`).
 - Stage 2 implemented: Rust procedural terrain JNI + bounded asynchronous streaming + camera-relative rendering (Floating Origin). Device verification pending.
-- Stage 3 pending: native Rust graphics (wgpu), PBR and optimization.
+- Stage 3 implemented as opt-in native terrain preview: Rust/wgpu, GPU meshes, instanced trees, Android NativeActivity entry, desktop window. Full village/robot rendering, PBR, HDR and shadow maps remain pending.
 - Build/runtime verification pending. Original signing key deliberately excluded. Alpha builds use a debug signer; use a separately managed stable key for distribution. The shared update registry needs a GTP entry before in-app updates work.
 - Historical screenshots and documentation remain in the [upstream repository](https://github.com/HSH88888/Rust-llm-pet-gemini/tree/main/docs).
 
@@ -21,3 +21,11 @@ For Android, install JDK/SDK/NDK, run `./android/build-native.sh`, then `cd andr
 ## Stage 2 — streaming terrain
 
 128 m chunks, a 13 × 13 active window (at most 169), Rust seed-based height/normal/color/tree data, protected 1.28 km square central town, capped single-worker requests, GPU geometry disposal, vegetation distance culling, local ground placeholder and camera-relative rendering beyond 2 km. The camera can explore the procedural landscape up to the explicit signed chunk safety bound (±8,000,000 chunks), not mathematical infinity. Original robot AI/economy/navigation remains in the authored town. Procedural settlements and robot travel outside the town are future work. Three.js remains the temporary GPU renderer. `node tools/gtp-terrain-test.js` checks the streaming planner, local coordinates and interpolation; `cargo test --manifest-path terrain-preview/Cargo.toml` checks the Rust generator. No APK/device validation is claimed.
+
+## Stage 3 — Native graphics alpha
+
+The new `native-renderer/` crate links the original `rust-pet::infinite_map` directly. It does not call JavaScript and does not add dependencies to the original AI crate. Terrain uses shared indices, one GPU vertex buffer per resident chunk, at most three chunk uploads per frame, eviction at the edge of a 169-chunk window, and one shared instanced tree mesh. Camera coordinates remain f64 and are translated relative to a chunk origin before converting to f32. WGSL provides diffuse/hemisphere lighting, depth and distance fog. wgpu selects a supported backend; the Vulkan backend is preferred by the platform implementation but not guaranteed. The native preview displays a flat placeholder in the original town's protected region, not its buildings or pets. It deliberately leaves the existing WebView simulation as the default.
+
+Desktop: `cargo run --release --manifest-path native-renderer/Cargo.toml`. Drag, scroll to zoom, WASD/arrows to pan, Q/E to rotate, R to reset, Esc to exit.
+
+Android arm64: run `./android/build-native.sh`, then `./android/build-wgpu.sh`, then `cd android && ./gradlew assembleDebug -PnativePreview=true`. Tap the **3D** button in the original HUD to open the native preview; drag to explore, pinch to zoom, system Back to return. Builds without the property keep the native activity disabled. Android requires a complete NDK and a supported GPU. No device test or successful compilation is claimed until CI reports it. The CI APK is debug signed and is not a production release.

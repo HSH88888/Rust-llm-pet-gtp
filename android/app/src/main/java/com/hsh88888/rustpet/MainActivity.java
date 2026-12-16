@@ -398,6 +398,16 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         });
     }
 
+    @Override
+    public void onNativePreview() {
+        if (!BuildConfig.NATIVE_PREVIEW) return;
+        try {
+            startActivity(new Intent(this, android.app.NativeActivity.class));
+        } catch (RuntimeException e) {
+            hud.toast("네이티브 3D를 열지 못했어요: " + e.getMessage());
+        }
+    }
+
     private void askUpdate(UpdateCheck.Info info) {
         StringBuilder msg = new StringBuilder();
         msg.append("지금 ").append(BuildConfig.VERSION_NAME)

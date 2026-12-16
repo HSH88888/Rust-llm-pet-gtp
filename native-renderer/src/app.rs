@@ -5,7 +5,8 @@ pub fn run(event_loop:EventLoop<()>){
     let mut window:Option<Arc<Window>>=None;
     let mut renderer:Option<Renderer>=None;
     let mut camera=Camera::default();let mut dragging=false;
-    let mut last:Option<(f64,f64)>=None;let mut touch_id=None;
+    let mut last:Option<(f64,f64)>=None;
+    let mut touches=std::collections::BTreeMap::<u64,(f64,f64)>::new();
     let mut keys=std::collections::HashSet::new();let mut time=Instant::now();
     event_loop.run(move |event,target|{
         target.set_control_flow(ControlFlow::Wait);
@@ -21,12 +22,12 @@ pub fn run(event_loop:EventLoop<()>){
                     }}
                 }
             }
-            Event::Suspended=>{renderer=None;keys.clear();dragging=false;last=None;touch_id=None;}
+            Event::Suspended=>{renderer=None;keys.clear();dragging=false;last=None;touches.clear();}
             Event::WindowEvent{window_id,event} if window.as_ref().is_some_and(|w|w.id()==window_id)=>{
                 match event{
                     WindowEvent::CloseRequested=>target.exit(),
                     WindowEvent::Resized(s)=>{if let Some(r)=&mut renderer{r.resize(s.width,s.height);}},
-                    WindowEvent::Focused(false)=>{keys.clear();dragging=false;last=None;touch_id=None;},
+                    WindowEvent::Focused(false)=>{keys.clear();dragging=false;last=None;touches.clear();},
                     WindowEvent::KeyboardInput{event,..}=>{
                         if let PhysicalKey::Code(code)=event.physical_key{
                             if event.state==ElementState::Pressed {if code==KeyCode::Escape{target.exit();}keys.insert(code);}else{keys.remove(&code);}
@@ -38,10 +39,19 @@ pub fn run(event_loop:EventLoop<()>){
                     }
                     WindowEvent::MouseWheel{delta,..}=>{let y=match delta{MouseScrollDelta::LineDelta(_,y)=>y,MouseScrollDelta::PixelDelta(p)=>p.y as f32/40.};camera.zoom((-0.12*y).exp());}
                     WindowEvent::Touch(t)=>match t.phase{
-                        TouchPhase::Started if touch_id.is_none()=>{touch_id=Some(t.id);last=Some((t.location.x,t.location.y));}
-                        TouchPhase::Moved if touch_id==Some(t.id)=>{if let Some((x,z))=last{pan(&mut camera,t.location.x-x,t.location.y-z);}last=Some((t.location.x,t.location.y));}
-                        TouchPhase::Ended|TouchPhase::Cancelled if touch_id==Some(t.id)=>{touch_id=None;last=None;}
-                        _=>{}
+                        TouchPhase::Started=>{touches.insert(t.id,(t.location.x,t.location.y));}
+                        TouchPhase::Moved=>{
+                            if touches.contains_key(&t.id){
+                                let old=gesture(&touches);
+                                touches.insert(t.id,(t.location.x,t.location.y));
+                                let new=gesture(&touches);
+                                if let (Some((x,y,d)),Some((nx,ny,nd)))=(old,new){
+                                    pan(&mut camera,nx-x,ny-y);
+                                    if d>8.&&nd>8.{camera.zoom((d/nd) as f32);}
+                                }
+                            }
+                        }
+                        TouchPhase::Ended|TouchPhase::Cancelled=>{touches.remove(&t.id);}
                     },
                     WindowEvent::RedrawRequested=>{
                         let dt=time.elapsed().as_secs_f64().min(0.05);time=Instant::now();
@@ -72,4 +82,9 @@ fn pan(camera:&mut Camera,dx:f64,dy:f64){
     let k=camera.distance as f64*0.0025;
     let a=camera.yaw as f64;
     camera.pan((-dx*a.cos()-dy*a.sin())*k,(dx*a.sin()-dy*a.cos())*k);
+}
+
+fn gesture(t:&std::collections::BTreeMap<u64,(f64,f64)>)->Option<(f64,f64,f64)>{
+    let mut it=t.values();let &(x,y)=it.next()?;
+    if let Some(&(a,b))=it.next(){Some(((x+a)*0.5,(y+b)*0.5,(x-a).hypot(y-b)))}else{Some((x,y,0.))}
 }

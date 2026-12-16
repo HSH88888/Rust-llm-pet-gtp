@@ -40,7 +40,7 @@ public final class NativeVillageActivity extends NativeActivity {
         summary=label("GTP WORLD · Rust 엔진 시작",15);summary.setTypeface(null,Typeface.BOLD);bar.addView(summary);
         detail=label("로봇 사회 준비 중",13);bar.addView(detail);
         LinearLayout row=new LinearLayout(this);
-        add(row,"로봇",()->choose());add(row,"말하기",()->speak(false));add(row,"가르치기",()->speak(true));add(row,"사회",()->society());bar.addView(row);
+        add(row,"로봇",()->choose());add(row,"말하기",()->speak(false));add(row,"가르치기",()->speak(true));add(row,"사회",()->society());add(row,"시설",()->facility());bar.addView(row);
         FrameLayout.LayoutParams top=new FrameLayout.LayoutParams(-1,-2,Gravity.TOP);addContentView(bar,top);
         LinearLayout bottom=new LinearLayout(this);bottom.setPadding(dp(6),dp(5),dp(6),dp(5));bottom.setBackgroundColor(0xe615202b);
         add(bottom,"마을",()->control(0,0));add(bottom,"추적",()->control(1,selected));add(bottom,"회전",()->control(3,0));add(bottom,"＋",()->control(4,0));add(bottom,"－",()->control(5,0));pause=add(bottom,"정지",()->control(2,paused?0:1));
@@ -66,10 +66,13 @@ public final class NativeVillageActivity extends NativeActivity {
             String text=edit.getText().toString();if(!nativeSpeak(id,text,teach?spinner.getSelectedItemPosition()*4+1:-1))Toast.makeText(this,"입력 또는 AI 상태를 확인하세요",Toast.LENGTH_SHORT).show();
         }).setNegativeButton("취소",null).show();
     }
+    private void facility(){
+        new AlertDialog.Builder(this).setTitle("현재 마을 시설").setItems(new String[]{"카페 내부","공원과 놀이시설"},(d,i)->control(7,i)).show();
+    }
     private void society(){
         JSONObject p=profile();StringBuilder b=new StringBuilder();
         b.append("사회 시간: ").append(world.optLong("tick")).append("\n전체 재산: ").append(world.optLong("credits")).append(" C\n시장: ").append(world.optInt("markets")).append("\n마을 방문: ").append(world.optLong("visits")).append("\n지식 공유: ").append(world.optLong("shares")).append("\n행동 경험: ").append(world.optLong("actions")).append("\n자기개선: ").append(world.optInt("training_accepted")).append("/").append(world.optInt("training_runs")).append("\n").append(world.optString("training_report"));
-        if(p!=null){b.append("\n\n").append(p.optString("name")).append(" · 식사 ").append(p.optInt("meals")).append(" · 놀이 ").append(p.optInt("plays")).append(" · 기술 ").append(p.optJSONArray("skills"));JSONArray a=p.optJSONArray("recent");if(a!=null)for(int i=0;i<a.length();i++){JSONObject c=a.optJSONObject(i);b.append("\n").append(c.optString("text")).append(" → ").append(emotions[Math.max(0,Math.min(29,c.optInt("mood")/4))]);}}
+        if(p!=null){b.append("\n\n").append(p.optString("name")).append(" · 식사 ").append(p.optInt("meals")).append(" · 놀이 ").append(p.optInt("plays")).append(" · 셔틀 ").append(p.optInt("rides")).append(" · 전수받은 지식 ").append(p.optInt("knowledge_received")).append(" · 기술 ").append(p.optJSONArray("skills"));JSONArray a=p.optJSONArray("recent");if(a!=null)for(int i=0;i<a.length();i++){JSONObject c=a.optJSONObject(i);b.append("\n").append(c.optString("text")).append(" → ").append(emotions[Math.max(0,Math.min(29,c.optInt("mood")/4))]);}}
         new AlertDialog.Builder(this).setTitle("GTP 사회와 AI").setMessage(b.toString()).setPositiveButton("닫기",null).setNeutralButton("자기개선", (d,w)->control(6,0)).show();
     }
     @Override protected void onResume(){super.onResume();timer.removeCallbacks(poll);timer.post(poll);}

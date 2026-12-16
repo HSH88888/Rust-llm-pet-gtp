@@ -33,12 +33,13 @@ pub struct Renderer {
     depth:wgpu::TextureView, uniform:wgpu::Buffer,bind:wgpu::BindGroup,
     shadow:wgpu::TextureView, shadow_pipeline:wgpu::RenderPipeline, shadow_bind:wgpu::BindGroup,
     hdr:wgpu::TextureView, tone_pipeline:wgpu::RenderPipeline, tone_layout:wgpu::BindGroupLayout, tone_bind:wgpu::BindGroup,
-    instances:wgpu::Buffer,indices:[wgpu::Buffer;3],index_counts:[u32;3],trees:[wgpu::Buffer;2],tree_counts:[u32;2],robots:[wgpu::Buffer;society::ACTIONS],robot_counts:[u32;society::ACTIONS],
+    instances:wgpu::Buffer,indices:[wgpu::Buffer;3],index_counts:[u32;3],trees:[wgpu::Buffer;2],tree_counts:[u32;2],robots:[wgpu::Buffer;society::COUNT],robot_counts:[u32;society::COUNT],
     chunks:HashMap<t::Key,GpuChunk>, desired:Vec<t::Key>, center:Option<t::Key>,
     worker:Worker,pending:HashMap<t::Key,u64>,epoch:u64,blocked:HashSet<t::Key>,geometry_bytes:usize,
     resolution:perf::Resolution,render_size:(u32,u32),pub stats:perf::Stats,
     legacy:Option<LegacyGpu>,pub legacy_visible:usize,
     clock:std::time::Instant,
+    shuttle:wgpu::Buffer,shuttle_count:u32,
     pub backend:wgpu::Backend,
 }
 const HDR:wgpu::TextureFormat=wgpu::TextureFormat::Rgba16Float;
@@ -119,12 +120,14 @@ impl Renderer{
         let tv=[t::tree_mesh(),t::tree_mesh_lod(true)];
         let tree_counts=std::array::from_fn(|i|tv[i].len() as u32);
         let trees=std::array::from_fn(|i|device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("instanced tree LOD"),contents:bytemuck::cast_slice(&tv[i]),usage:wgpu::BufferUsages::VERTEX}));
-        let rv:[Vec<t::Vertex>;society::ACTIONS]=std::array::from_fn(robot_mesh);
+        let rv:[Vec<t::Vertex>;society::COUNT]=std::array::from_fn(robot_mesh);
         let robot_counts=std::array::from_fn(|i|rv[i].len() as u32);
         let robots=std::array::from_fn(|i|device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("robot avatar mesh"),contents:bytemuck::cast_slice(&rv[i]),usage:wgpu::BufferUsages::VERTEX}));
-        let instances=device.create_buffer(&wgpu::BufferDescriptor{label:Some("chunk and tree instances"),size:((t::MAX_ACTIVE+t::MAX_TREES+society::COUNT+legacy::PETS+1)*std::mem::size_of::<t::Instance>()) as u64,usage:wgpu::BufferUsages::VERTEX|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
+        let sv=shuttle_mesh();let shuttle_count=sv.len() as u32;
+        let shuttle=device.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("electric shuttle"),contents:bytemuck::cast_slice(&sv),usage:wgpu::BufferUsages::VERTEX});
+        let instances=device.create_buffer(&wgpu::BufferDescriptor{label:Some("chunk and tree instances"),size:((t::MAX_ACTIVE+t::MAX_TREES+society::COUNT*2+legacy::PETS+1)*std::mem::size_of::<t::Instance>()) as u64,usage:wgpu::BufferUsages::VERTEX|wgpu::BufferUsages::COPY_DST,mapped_at_creation:false});
         let depth=depth(&device,render_size.0,render_size.1);
-        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,robots,robot_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),legacy:None,legacy_visible:0,clock:std::time::Instant::now(),backend})
+        Ok(Self{surface,device,queue,config,pipeline,depth,uniform,bind,shadow,shadow_pipeline,shadow_bind,hdr,tone_pipeline,tone_layout,tone_bind,instances,indices,index_counts,trees,tree_counts,robots,robot_counts,chunks:HashMap::new(),desired:Vec::new(),center:None,worker:Worker::new(),pending:HashMap::new(),epoch:0,blocked:HashSet::new(),geometry_bytes:0,resolution,render_size,stats:perf::Stats::default(),legacy:None,legacy_visible:0,clock:std::time::Instant::now(),shuttle,shuttle_count,backend})
     }
     pub fn install_legacy(&mut self,path:&std::path::Path)->Result<(),String>{
         let m=legacy::read_mesh(path).map_err(|e|e.to_string())?;
@@ -227,18 +230,23 @@ impl Renderer{
         instances.extend_from_slice(&tree_instances[0]);instances.extend_from_slice(&tree_instances[1]);
         let tree_ranges=[tree_start..tree_mid,tree_mid..instances.len()];
         let tree_end=instances.len();
-        let mut robot_ranges:[std::ops::Range<usize>;society::ACTIONS]=std::array::from_fn(|_|0..0);
-        for (goal,range) in robot_ranges.iter_mut().enumerate(){
+        let mut robot_ranges:[std::ops::Range<usize>;society::COUNT]=std::array::from_fn(|_|0..0);
+        for (id,range) in robot_ranges.iter_mut().enumerate(){
             let start=instances.len();
             for a in society.avatars.iter().take(society::COUNT){
-                if a.goal.index()!=goal||(a.x-ex).hypot(a.z-ez)>600.{continue;}
-                let r=t::relative(a.x,a.z,o);let y=a.y as f32;
+                if a.id!=id||(a.x-ex).hypot(a.z-ez)>600.{continue;}
+                let goal=a.goal.index();let r=t::relative(a.x,a.z,o);let y=a.y as f32+if a.shuttle{0.8}else{0.};
                 let min=Vec3::new(r[0]-1.,y,r[1]-1.);let max=Vec3::new(r[0]+1.,y+3.,r[1]+1.);
                 if !perf::visible(vp,min,max)&&!perf::visible(lvp,min,max){continue;}
-                instances.push(t::Instance{offset_scale:[r[0],y,r[1],1.0+0.08*(a.mood%4) as f32],rotation:[a.yaw.cos(),a.yaw.sin(),(self.clock.elapsed().as_secs_f32()*5.+a.id as f32*1.7).rem_euclid(std::f32::consts::TAU),1.+goal as f32+if a.moving{0.5}else{0.}]});
+                instances.push(t::Instance{offset_scale:[r[0],y,r[1],1.0+0.08*(a.mood%4) as f32],rotation:[a.yaw.cos(),a.yaw.sin(),(self.clock.elapsed().as_secs_f32()*5.+a.id as f32*1.7).rem_euclid(std::f32::consts::TAU),1.+goal as f32+if a.moving&&!a.shuttle{0.5}else{0.}+(a.mood/4) as f32*16.]});
             }
             *range=start..instances.len();
         }
+        let shuttle_start=instances.len();
+        for a in &society.avatars{if !a.shuttle||(a.x-ex).hypot(a.z-ez)>600.{continue;}let q=t::relative(a.x,a.z,o);
+            instances.push(t::Instance{offset_scale:[q[0],a.y as f32,q[1],1.],rotation:[a.yaw.cos(),a.yaw.sin(),0.,0.]});
+        }
+        let shuttle_end=instances.len();
         let mut legacy_draws=Vec::new();let mut legacy_town=None;
         if let Some(m)=&self.legacy{
             let shift=Vec3::new(-o[0] as f32,0.,-o[1] as f32);
@@ -284,6 +292,10 @@ impl Renderer{
                     pass.set_vertex_buffer(0,self.robots[kind].slice(..));pass.set_vertex_buffer(1,self.instances.slice(range.start as u64*stride..range.end as u64*stride));
                     pass.draw(0..self.robot_counts[kind],0..range.len() as u32);draws+=1;triangles+=self.robot_counts[kind] as usize/3*range.len();
                 }
+                if shuttle_end>shuttle_start{
+                    pass.set_vertex_buffer(0,self.shuttle.slice(..));pass.set_vertex_buffer(1,self.instances.slice(shuttle_start as u64*stride..shuttle_end as u64*stride));
+                    pass.draw(0..self.shuttle_count,0..(shuttle_end-shuttle_start) as u32);draws+=1;triangles+=self.shuttle_count as usize/3*(shuttle_end-shuttle_start);
+                }
             if let Some(m)=&self.legacy{
                 if let Some((i,draw,cast))=legacy_town{if cast{let a=i as u64*stride;pass.set_vertex_buffer(0,m.town.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..m.town_count,0..1);draws+=1;triangles+=m.town_count as usize/3;}}
                 for &(id,i,draw,cast) in &legacy_draws{if !cast{continue;}let (buf,count)=&m.pets[id];let a=i as u64*stride;pass.set_vertex_buffer(0,buf.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..*count,0..1);draws+=1;triangles+=*count as usize/3;}
@@ -309,6 +321,10 @@ impl Renderer{
                     pass.set_vertex_buffer(0,self.robots[kind].slice(..));pass.set_vertex_buffer(1,self.instances.slice(range.start as u64*stride..range.end as u64*stride));
                     pass.draw(0..self.robot_counts[kind],0..range.len() as u32);draws+=1;triangles+=self.robot_counts[kind] as usize/3*range.len();
                 }
+                if shuttle_end>shuttle_start{
+                    pass.set_vertex_buffer(0,self.shuttle.slice(..));pass.set_vertex_buffer(1,self.instances.slice(shuttle_start as u64*stride..shuttle_end as u64*stride));
+                    pass.draw(0..self.shuttle_count,0..(shuttle_end-shuttle_start) as u32);draws+=1;triangles+=self.shuttle_count as usize/3*(shuttle_end-shuttle_start);
+                }
             if let Some(m)=&self.legacy{
                 if let Some((i,draw,cast))=legacy_town{if draw{let a=i as u64*stride;pass.set_vertex_buffer(0,m.town.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..m.town_count,0..1);draws+=1;triangles+=m.town_count as usize/3;}}
                 for &(id,i,draw,cast) in &legacy_draws{if !draw{continue;}let (buf,count)=&m.pets[id];let a=i as u64*stride;pass.set_vertex_buffer(0,buf.slice(..));pass.set_vertex_buffer(1,self.instances.slice(a..a+stride));pass.draw(0..*count,0..1);draws+=1;triangles+=*count as usize/3;}
@@ -325,7 +341,7 @@ impl Renderer{
     }
 }
 
-fn robot_mesh(goal:usize)->Vec<t::Vertex>{
+fn robot_mesh(id:usize)->Vec<t::Vertex>{
     let mut out=Vec::new();
     let colors=[[0.45,0.65,0.95],[0.95,0.69,0.22],[0.21,0.78,0.52],[0.62,0.42,0.93],[0.94,0.48,0.62],[0.96,0.51,0.25],[0.28,0.78,0.82]];
     let mut cube=|min:Vec3,max:Vec3,color:[f32;3]|{
@@ -338,16 +354,32 @@ fn robot_mesh(goal:usize)->Vec<t::Vertex>{
             }
         }
     };
-    let c=colors[goal];let dark=[0.19,0.24,0.30];
+    let c=colors[id%colors.len()];let dark=[0.19,0.24,0.30];
     cube(Vec3::new(-0.46,0.56,-0.33),Vec3::new(0.46,1.35,0.33),c);
     cube(Vec3::new(-0.31,0.80,-0.36),Vec3::new(0.31,1.19,-0.33),[0.82,0.87,0.90]);
     cube(Vec3::new(-0.12,0.92,-0.39),Vec3::new(0.12,1.09,-0.36),dark);
-    cube(Vec3::new(-0.60,1.42,-0.40),Vec3::new(0.60,2.15,0.40),[0.82,0.85,0.88]);
+    cube(Vec3::new(-0.60,1.42,-0.40),Vec3::new(0.60,2.15,0.40),[0.82-id as f32*0.025,0.85,0.88-id as f32*0.015]);
     cube(Vec3::new(-0.47,1.62,-0.43),Vec3::new(0.47,1.98,-0.40),dark);
     for x in [-0.25,0.12]{cube(Vec3::new(x,1.74,-0.46),Vec3::new(x+0.13,1.89,-0.43),c);}
+    cube(Vec3::new(-0.13,1.66,-0.47),Vec3::new(0.13,1.70,-0.44),c);
+    for k in 0..(id%4+1){let x=-0.24+k as f32*0.12;cube(Vec3::new(x,1.23,-0.37),Vec3::new(x+0.07,1.29,-0.34),[0.95,0.90,0.62]);}
     for x in [-0.42,0.12]{cube(Vec3::new(x,0.07,-0.23),Vec3::new(x+0.30,0.51,0.23),dark);cube(Vec3::new(x-0.025,0.,-0.34),Vec3::new(x+0.325,0.14,0.25),[0.62,0.68,0.72]);}
     for x in [-0.75,0.50]{cube(Vec3::new(x,0.70,-0.19),Vec3::new(x+0.25,1.30,0.19),c);cube(Vec3::new(x,0.57,-0.20),Vec3::new(x+0.25,0.76,0.20),dark);}
     cube(Vec3::new(-0.04,2.15,-0.04),Vec3::new(0.04,2.40,0.04),dark);
-    cube(Vec3::new(-0.10,2.40,-0.10),Vec3::new(0.10,2.54,0.10),c);
+    let w=0.10+(id%3) as f32*0.045;
+    cube(Vec3::new(-w,2.40,-w),Vec3::new(w,2.54,w),c);
     out
+}
+
+fn shuttle_mesh()->Vec<t::Vertex>{
+    let mut v=Vec::new();
+    let mut box_at=|a:Vec3,b:Vec3,c:[f32;3]|{
+        let p=[Vec3::new(a.x,a.y,a.z),Vec3::new(b.x,a.y,a.z),Vec3::new(a.x,b.y,a.z),Vec3::new(b.x,b.y,a.z),Vec3::new(a.x,a.y,b.z),Vec3::new(b.x,a.y,b.z),Vec3::new(a.x,b.y,b.z),Vec3::new(b.x,b.y,b.z)];
+        for f in [[0,2,1,3],[5,7,4,6],[4,6,0,2],[1,3,5,7],[2,6,3,7],[4,0,5,1]]{for tri in [[f[0],f[1],f[2]],[f[2],f[1],f[3]]]{let n=(p[tri[1]]-p[tri[0]]).cross(p[tri[2]]-p[tri[0]]).normalize().to_array();for i in tri{v.push(t::Vertex{pos:p[i].to_array(),normal:n,color:c});}}}
+    };
+    box_at(Vec3::new(-1.1,0.38,-1.8),Vec3::new(1.1,0.82,1.8),[0.25,0.68,0.72]);
+    box_at(Vec3::new(-0.95,0.82,0.8),Vec3::new(0.95,1.28,1.6),[0.23,0.36,0.44]);
+    for x in [-1.2,0.9]{for z in [-1.4,0.85]{box_at(Vec3::new(x,0.,z),Vec3::new(x+0.3,0.6,z+0.55),[0.12,0.14,0.16]);}}
+    for x in [-0.88,0.48]{box_at(Vec3::new(x,0.50,-1.83),Vec3::new(x+0.4,0.72,-1.8),[0.98,0.86,0.48]);}
+    v
 }

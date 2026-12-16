@@ -10,7 +10,7 @@ fn rotate_y(p:vec3<f32>,r:vec4<f32>)->vec3<f32>{return vec3<f32>(p.x*r.x+p.z*r.y
 fn joint_pitch(p:vec3<f32>,a:f32)->vec3<f32>{return vec3<f32>(p.x,p.y*cos(a)-p.z*sin(a),p.y*sin(a)+p.z*cos(a));}
 fn limb(p:vec3<f32>,r:vec4<f32>)->vec4<f32>{
     if(r.w<1.0){return vec4<f32>(0.0);}
-    let goal=floor(r.w)-1.0;let moving=fract(r.w)>0.1;
+    let goal=(floor(r.w)-16.0*floor(r.w/16.0))-1.0;let moving=fract(r.w)>0.1;
     let side=select(-1.0,1.0,p.x>0.0);let swing=sin(r.z)*side;
     if(p.y<0.54){return vec4<f32>(select(0.0,0.55*swing,moving),0.0,0.52,0.0);}
     if(abs(p.x)>0.49&&p.y<1.40){
@@ -23,9 +23,19 @@ fn limb(p:vec3<f32>,r:vec4<f32>)->vec4<f32>{
 fn animated_position(v:In)->vec3<f32>{
     let l=limb(v.pos,v.rotation);let pivot=l.yzw;
     var p=joint_pitch(v.pos-pivot,l.x)+pivot;
-    if(v.rotation.w>=1.0){let moving=fract(v.rotation.w)>0.1;let goal=floor(v.rotation.w)-1.0;
+    if(v.rotation.w>=1.0){let moving=fract(v.rotation.w)>0.1;let goal=(floor(v.rotation.w)-16.0*floor(v.rotation.w/16.0))-1.0;
         p.y=p.y+select(0.015*sin(v.rotation.z*0.6),0.075*abs(sin(v.rotation.z)),moving);
         if(goal==6.0&&!moving){p.y=p.y+0.18*abs(sin(v.rotation.z));}
+    }
+    if(v.rotation.w>=1.0&&v.pos.z< -0.43&&abs(v.pos.x)<0.30&&v.pos.y>1.63&&v.pos.y<1.90){
+        let mood=floor(v.rotation.w/16.0);
+        if(v.pos.y>1.72){
+            let eye=select(0.45,1.35,mood==17.0||mood==18.0);
+            let blink=select(1.0,0.15,fract(v.rotation.z*0.159)<0.035);
+            let sleepy=select(1.0,0.25,mood==12.0||mood==13.0||mood>=29.0);
+            p.y=1.815+(p.y-1.815)*eye*blink*sleepy;
+        }else{let smile=select(-1.0,1.0,mood<12.0||mood==20.0);
+            p.y=p.y+smile*abs(p.x)*0.20;}
     }
     return rotate_y(p,v.rotation)*v.offset_scale.w+v.offset_scale.xyz;
 }

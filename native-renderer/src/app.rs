@@ -97,6 +97,7 @@ pub fn run(event_loop:EventLoop<()>,save_dir:Option<std::path::PathBuf>,legacy_d
                                 Command::Follow(id)=>{follow=Some(id);camera.distance=32.;}
                                 Command::Pause(v)=>paused=v,
                                 Command::Rotate=>camera.yaw+=0.55,
+                                Command::Facility(kind)=>{let s=rust_pet::geography::nearest_settlement(camera.x,camera.z);let p=rust_pet::geography::amenity_sites(s)[kind];camera.x=p[0];camera.z=p[1];camera.distance=18.;camera.elevation=0.9;follow=None;}
                                 Command::Zoom(f)=>camera.zoom(f),
                                 Command::Work(w)=>{if let Some(s)=&society{if !s.submit(w){crate::mobile::notice("AI 작업 중입니다. 다시 시도하세요.");}}}
                             }

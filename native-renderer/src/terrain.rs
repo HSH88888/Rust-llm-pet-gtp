@@ -168,17 +168,23 @@ pub fn features(c:&Chunk)->Vec<Vertex>{
         };
         cuboid(&mut out,x,z,14.,14.,y-0.20,0.45,[0.62,0.59,0.52]);
         if kind==0{
-            cuboid(&mut out,x,z+1.,10.,8.,y+0.25,4.4,[0.90,0.83,0.66]);
-            cuboid(&mut out,x,z+1.,10.8,8.8,y+4.65,0.5,[0.23,0.45,0.35]);
+            cuboid(&mut out,x,z+1.,10.,8.,y+0.25,0.12,[0.83,0.74,0.59]);
+            cuboid(&mut out,x,z+4.9,10.,0.25,y+0.37,3.3,[0.90,0.83,0.66]);
+            for a in [-4.9,4.9]{cuboid(&mut out,x+a,z+1.,0.25,8.,y+0.37,1.8,[0.90,0.83,0.66]);}
+            cuboid(&mut out,x,z+3.6,7.,1.0,y+0.37,1.15,[0.35,0.48,0.36]);
+            for a in [-2.5,2.5]{cuboid(&mut out,x+a,z,0.25,0.25,y+0.37,1.0,[0.45,0.28,0.16]);cuboid(&mut out,x+a,z,1.8,1.8,y+1.37,0.12,[0.64,0.40,0.22]);for b in [-1.3,1.3]{cuboid(&mut out,x+a,z+b,0.65,0.65,y+0.37,0.65,[0.32,0.50,0.45]);}}
             cuboid(&mut out,x,z-3.4,10.5,1.4,y+3.0,0.40,[0.88,0.34,0.20]);
             for a in [-3.2,3.2]{cuboid(&mut out,x+a,z-3.08,2.4,0.12,y+1.2,1.8,[0.16,0.37,0.48]);}
-            cuboid(&mut out,x,z-3.10,1.9,0.15,y+0.25,2.5,[0.19,0.29,0.32]);
+            // Open doorway provides a view of the furnished interior.
             cuboid(&mut out,x,z-3.2,4.,0.2,y+3.65,0.55,[0.98,0.73,0.30]);
         }else{
             cuboid(&mut out,x,z,12.,12.,y+0.25,0.10,[0.34,0.55,0.23]);
             cuboid(&mut out,x,z,5.,5.,y+0.35,0.35,[0.55,0.58,0.61]);
             cuboid(&mut out,x,z,4.2,4.2,y+0.7,0.05,[0.12,0.49,0.73]);
             cuboid(&mut out,x,z,0.55,0.55,y+0.75,1.3,[0.69,0.74,0.76]);
+            // Small play structure with stairs, raised platform and slide.
+            cuboid(&mut out,x+4.,z+3.,2.2,2.2,y+0.35,1.5,[0.90,0.48,0.22]);
+            for k in 0..4{cuboid(&mut out,x+4.,z+1.5-k as f32*0.42,1.2,0.44,y+0.35,1.2-k as f32*0.28,[0.87,0.69,0.31]);}
             for a in [-4.1,4.1]{
                 cuboid(&mut out,x+a,z-2.,2.4,0.7,y+0.35,0.65,[0.48,0.26,0.13]);
                 cuboid(&mut out,x+a,z-1.7,2.4,0.2,y+1.0,0.55,[0.48,0.26,0.13]);

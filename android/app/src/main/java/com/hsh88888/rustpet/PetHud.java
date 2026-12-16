@@ -52,6 +52,7 @@ public class PetHud {
         String overlay();
 
         void home();
+        void haesol();
     }
 
     public interface Host {
@@ -329,6 +330,11 @@ public class PetHud {
         topWrap.addView(iconRows, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
+        addIconAuto("🌳", "해솔마을", iconSize, iconGap, v -> {
+            villageView();
+            if (glue != null) glue.haesol();
+            toast("해솔마을 · 67명의 이웃");
+        });
         soundBtn = addIconAuto("🔊", "효과음", iconSize, iconGap, v -> host.onSoundToggle());
         updateBtn = addIconAuto("⬇", "업데이트 확인", iconSize, iconGap, v -> host.onUpdateCheck());
 

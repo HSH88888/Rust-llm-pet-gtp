@@ -243,6 +243,17 @@ impl Brain {
             v
         };
         let base_ok = check.iter().filter(|(t, e)| ok(self, t, *e)).count();
+        // One group improving must not mask regression in another during a step.
+        // Count each prediction once, using the same thresholds as the final gate.
+        let passes = |brain: &Brain| {
+            let hits = |set: &[(&str, usize)]| set.iter().filter(|(t,e)| ok(brain,t,*e)).count();
+            let (basic,rest) = check.split_at(easy.len());
+            let (hard,taught) = rest.split_at(holdout.len());
+            let (e,h) = (hits(basic),hits(hard));
+            e+h+hits(taught) >= base_ok
+                && e as f32 >= (easy_before-0.02)*basic.len() as f32
+                && h as f32 >= (hard_before-0.02)*hard.len() as f32
+        };
         let mut probe_ref = probes_ok_before;
         let mut fixed = 0usize;
         let mut weights = 0usize;
@@ -260,8 +271,7 @@ impl Brain {
                 let model_before = self.model.clone();
                 self.light_step(text, state, 0.12);
                 self.model.ewc_pull(&anchor, &fisher, lambda);
-                let now_ok = check.iter().filter(|(t, e)| ok(self, t, *e)).count();
-                if now_ok < base_ok {
+                if !passes(self) {
                     self.model = model_before;
                 } else {
                     weights += 1;
@@ -278,8 +288,7 @@ impl Brain {
             // 라운드 끝 한 번 더 당기되, 이것도 게이트를 지난다.
             let model_before = self.model.clone();
             self.model.ewc_pull(&anchor, &fisher, lambda);
-            let now_ok = check.iter().filter(|(t, e)| ok(self, t, *e)).count();
-            if now_ok < base_ok {
+            if !passes(self) {
                 self.model = model_before;
             }
         }

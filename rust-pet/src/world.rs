@@ -34,16 +34,16 @@ pub use crate::layout::{
     HOUSE_RX, HOUSE_RZ, HOUSE_STAND_K, PARK_K,
 };
 
-/// 마을 주민의 수 — **집 15채 × 한 집 두 명 = 30마리**(v4.1.0).
+/// 기존 마을 주민의 수 — **집 15채 × 한 집 두 명 = 30마리**(v4.1.0).
 ///
 /// 집마다 두 명이 룸메이트로 살고, 둘은 서로 먼저 인사하고 마음이 통한다.
 /// (v4.0.1 까지는 고리 집 10채에 한 명씩 열 마리였다.)
 pub const PET_COUNT: usize = 30;
-/// 3D 에 사는 로봇 전부 — 주민 30 + 심판 + 상인 + 은행장 3 = 33마리.
-pub const ACTOR_COUNT: usize = 33;
-/// 마을에서 생활하는 로봇(주민 30) — 경제 판단은 이들이 한다.
+/// 기존 마을 33명과 해솔마을 67명.
+pub const ACTOR_COUNT: usize = crate::east::FIRST + crate::east::PEOPLE.len();
+/// 마을에서 생활하는 로봇(주민 97) — 경제 판단은 이들이 한다.
 /// (심판·상인·은행장은 역할 로봇이라 지갑만 따로 움직인다.)
-pub const VILLAGER_COUNT: usize = PET_COUNT;
+pub const VILLAGER_COUNT: usize = ACTOR_COUNT - 3;
 /// 트랙 심판 로봇.
 pub const REFEREE: usize = PET_COUNT;
 /// 상가 상인 로봇.
@@ -70,8 +70,8 @@ pub const WORLD_MAGIC: &[u8; 8] = b"RUSTWLD1";
 /// v6: 집 10단계·예금/대출·협동조합 공장·은행장·신규 주거 단지(로봇 15마리)
 /// v7: 로봇 부품·자동차·차량 튜닝·LLM 숙련도·놀이공원·자동차 S자 서킷
 /// v8: 태양광 협동조합 · v9: v4.0 대형 마을
-/// v10: **한 집 두 명 30마리**(ACTOR_COUNT 33) + 그랑프리
-pub const WORLD_VERSION: u32 = 10;
+/// v11: 기존 33명 + 해솔마을 67명
+pub const WORLD_VERSION: u32 = 11;
 /// 서로 인식하는 거리
 pub const MEET_DISTANCE: f32 = 1.0;
 /// 한 번의 신호 대화가 이어지는 시간(초) — 이 동안 둘은 마주 서서 움직이지 않는다.
@@ -145,6 +145,7 @@ impl Ceremony {
 }
 
 /// 성향 설명 + 30감정 가중치(1.0 = 보통, 높을수록 그 감정으로 잘 반응)
+#[derive(Clone, Copy)]
 struct Design {
     name: &'static str,
     /// villager | referee | merchant
@@ -159,7 +160,7 @@ struct Design {
     tweaks: &'static [(usize, f32)],
 }
 
-const DESIGNS: [Design; ACTOR_COUNT] = [
+const ORIGINAL: [Design; 33] = [
     // ---- 주민 0~9: v1.0 부터 마을 고리 집에 살던 열 마리(이름·성향 그대로)
     Design {
         role: "villager", name: "모모", personality: "다정형", key: "caring",
@@ -332,6 +333,26 @@ const DESIGNS: [Design; ACTOR_COUNT] = [
         tweaks: &[(10, 2.2), (28, 2.0), (4, 1.8), (11, 1.6), (8, 0.4)],
     },
 ];
+
+const DESIGNS: [Design; ACTOR_COUNT] = {
+    let mut all = [ORIGINAL[0]; ACTOR_COUNT];
+    let mut i = 0;
+    while i < ACTOR_COUNT {
+        if i < 33 { all[i] = ORIGINAL[i]; }
+        else {
+            let k = i - 33;
+            let (name, personality, _) = crate::east::PEOPLE[k];
+            let base = ORIGINAL[[1, 1, 2, 5, 0, 3, 0, 4][k % 8]];
+            all[i] = Design {
+                name, personality,
+                color: [100 + (k*47%151) as u8, 108 + (k*73%143) as u8, 124 + (k*37%130) as u8],
+                speed: 0.55 + (k%9) as f32 * 0.045, ..base
+            };
+        }
+        i += 1;
+    }
+    all
+};
 
 fn bias_for(tweaks: &[(usize, f32)]) -> [f32; EMOTION_COUNT] {
     let mut b = [1.0f32; EMOTION_COUNT];
@@ -818,6 +839,7 @@ fn seed_mood(e: usize) -> [f32; OUT] {
 /// 집 i 의 앞마당 좌표와, 마을 가운데를 바라보는 yaw.
 /// 심판·상인·은행장·새 이웃은 남쪽 **신규 주거 단지**에 살고, 일할 때는 자기 자리로 간다.
 pub fn home_point(i: usize) -> ([f32; 2], f32) {
+    if i >= 33 { let (x,z) = layout::pet_stand(i); return ([x,z], crate::east::angle(i-33)+std::f32::consts::PI); }
     let (x, z) = if i < PET_COUNT {
         // 주민 — 집 15채에 둘씩(현관 앞에 나란히).
         layout::pet_stand(i)
@@ -1165,7 +1187,7 @@ pub fn new_pet(id: usize, rng: &mut Rng) -> Pet {
     // 첫 장면부터 마을이 살아 보이도록 — 분수 옆·산책로·놀이터·집 앞에 나눠 세운다.
     // 심판은 트랙 결승선 옆, 상인은 상점 앞, 은행장은 은행 창구에 선다.
     // 30마리(v4.1.0)는 집 앞 순환 오솔길과 공원에 골고루 나와 있다.
-    let (pos, at_home) = if let Some((post, _)) = post_point(id) {
+    let (pos, at_home) = if id >= 33 { ([home_x, 0.0, home_z], false) } else if let Some((post, _)) = post_point(id) {
         ([post[0], 0.0, post[1]], false)
     } else {
         match id {
@@ -1372,7 +1394,7 @@ impl World {
 
     /// 집 안 보기 — 주인 로봇을 집으로 불러 무엇을 하는지 보여 준다. 경기 중이면 부르지 않는다.
     pub fn call_home(&mut self, i: usize) -> bool {
-        if i >= VILLAGER_COUNT || self.racing(i) || self.pets[i].role != "villager" {
+        if i >= ACTOR_COUNT || self.racing(i) || self.pets[i].role != "villager" {
             return false;
         }
         let clock = self.clock;
@@ -1798,6 +1820,16 @@ impl World {
         self.roommate_time();
         self.interact();
         self.economy(dt);
+        // Long trips to the bank should not leave a solvent resident without food money.
+        for i in (0..PET_COUNT).chain(33..ACTOR_COUNT) {
+            let w = &mut self.pets[i].wallet;
+            if w.money < econ::POOR_LINE && w.deposit > 0 {
+                let draw = w.deposit.min(econ::BASIC_INCOME - w.money);
+                w.deposit -= draw;
+                w.money += draw;
+                self.record(DealKind::Deposit, i, BANKER, None, "생활비 자동 인출".into(), draw);
+            }
+        }
         self.face_partners();
         self.drift(dt);
         // 말풍선 한마디는 조금 지나면 지운다 — 지난 대사가 계속 떠 있지 않게.
@@ -2396,6 +2428,18 @@ impl World {
         let dz = target[2] - pos[2];
         let dist = (dx * dx + dz * dz).sqrt();
         if dist < 0.18 && !wants_home && self.cheer_slot(i).is_none() {
+            if i >= 33 {
+                let (cx,cz) = crate::east::center(crate::east::district(i-33));
+                for (dx,dz,name) in crate::east::PLAZAS {
+                    if (target[0]-cx-dx).hypot(target[2]-cz-dz) < 1.6 {
+                        let p = &mut self.pets[i];
+                        p.energy = (p.energy + if dz < 0.0 { 0.35 } else { 0.12 }).min(1.0);
+                        energy = p.energy;
+                        set_state(p, 1, 0.35);
+                        p.hint = format!("{}에서 즐겁게 쉬었어요", name);
+                    }
+                }
+            }
             let next = self.pick_target(i);
             self.pets[i].target = next;
         }
@@ -2421,13 +2465,23 @@ impl World {
 
     /// 공원·분수·벤치·놀이터·산책로·상가 구경·다른 로봇 곁 중 한 곳을 새 목표로 고른다.
     fn pick_target(&mut self, i: usize) -> [f32; 3] {
+        if i >= 33 && self.rng.f32() < 0.82 {
+            let place = if self.pets[i].energy < 0.5 { 1 }
+                else if self.rng.f32() < 0.55 { [2,2,0,2,0,0,2,1][(i-33)%8] }
+                else { self.rng.below(3) };
+            let (cx,cz) = crate::east::center(crate::east::district(i-33));
+            let (x,z,name) = crate::east::PLAZAS[place];
+            self.pets[i].hint = format!("{}에 놀러 가요", name);
+            let a = self.rng.f32() * std::f32::consts::TAU;
+            return [cx+x+1.1*a.cos(), 0.0, cz+z+1.1*a.sin()];
+        }
         let roll = self.rng.f32();
         if roll < 0.18 {
             // Seek available neighbors: remembered affinity, distance, and a
             // small exploration bonus decide whom to visit, not pure chance.
             let origin = self.pets[i].pos;
             let mut best: Option<(usize, f32)> = None;
-            for other in 0..PET_COUNT {
+            for other in (0..PET_COUNT).chain(33..ACTOR_COUNT) {
                 if other == i || self.pets[other].at_home || self.pets[other].homebound
                     || self.pets[other].mode.busy() || self.racing(other) || self.talking(other) {
                     continue;
@@ -4034,7 +4088,7 @@ impl World {
         let winner = order.first().copied().unwrap_or(REFEREE);
         let duration = if kind == "grand" { 20.0 } else { 16.0 };
         for (place, id) in order.iter().take(3).enumerate() {
-            if *id >= PET_COUNT {
+            if *id >= ACTOR_COUNT {
                 continue;
             }
             let (x, y, z, yaw) = layout::podium_step(place);
@@ -4060,7 +4114,7 @@ impl World {
         }
         // 3위 밖 참가자는 시상대 앞줄에서 박수.
         for (slot, id) in order.iter().enumerate().skip(3) {
-            if *id >= PET_COUNT {
+            if *id >= ACTOR_COUNT {
                 continue;
             }
             let (x, z, yaw) = layout::podium_row(slot - 3);
@@ -4113,7 +4167,7 @@ impl World {
         watchers.sort_unstable();
         watchers.dedup();
         for w in watchers {
-            if w >= PET_COUNT || podium.contains(&w) {
+            if w >= ACTOR_COUNT || podium.contains(&w) {
                 continue;
             }
             set_state(&mut self.pets[w], 6 * VARIANT_COUNT + 2, 0.8);
@@ -4239,7 +4293,7 @@ impl World {
         if self.grand_prix.is_some() || self.race.is_some() || self.night() {
             return false;
         }
-        let mut pool: Vec<usize> = (0..PET_COUNT)
+        let mut pool: Vec<usize> = (0..ACTOR_COUNT)
             .filter(|&i| {
                 let p = &self.pets[i];
                 p.role == "villager"
@@ -4358,7 +4412,7 @@ impl World {
     /// 그랑프리 관전 응원 — 이길 것 같은 주자에게 소액을 건다.
     fn decide_grand_cheers(&mut self, gp: &econ::GrandPrix) -> Vec<Cheer> {
         let mut bets = Vec::new();
-        for i in 0..PET_COUNT {
+        for i in (0..PET_COUNT).chain(33..ACTOR_COUNT) {
             if gp.entrants.contains(&i) {
                 continue;
             }
@@ -4527,24 +4581,30 @@ impl World {
         let win_slot = finish.first().copied().unwrap_or(0) as u8;
         let mut bet_pot = 0i64;
         for bet in &gp.bets {
-            if bet.who < PET_COUNT {
+            if bet.who < ACTOR_COUNT {
                 self.pets[bet.who].wallet.money -= bet.amount;
                 bet_pot += bet.amount;
             }
         }
         if bet_pot > 0 {
-            let winners: Vec<&Cheer> = gp.bets.iter().filter(|b| b.on == win_slot).collect();
+            let winners: Vec<&Cheer> = gp.bets.iter().filter(|b| b.on == win_slot && b.who < ACTOR_COUNT).collect();
             let win_sum: i64 = winners.iter().map(|b| b.amount).sum();
             if win_sum > 0 {
+                // Split cumulative totals so fractional won never disappear.
+                let mut cumulative = 0;
+                let mut distributed = 0;
                 for b in winners {
-                    let share = bet_pot * b.amount / win_sum;
-                    if b.who < PET_COUNT {
+                    cumulative += b.amount;
+                    let due = bet_pot * cumulative / win_sum;
+                    let share = due - distributed;
+                    distributed = due;
+                    if b.who < ACTOR_COUNT {
                         self.pets[b.who].wallet.money += share;
                     }
                 }
             } else {
                 for b in &gp.bets {
-                    if b.who < PET_COUNT {
+                    if b.who < ACTOR_COUNT {
                         self.pets[b.who].wallet.money += b.amount;
                     }
                 }
@@ -4584,7 +4644,7 @@ impl World {
         self.record(DealKind::Race, REFEREE, REFEREE, None, "그랑프리 진행 수수료".to_string(), fee);
         self.grands_run += 1;
         self.races_run += 1;
-        let winner_id = finish.first().map(|k| entrants[*k]).and_then(|id| if id < PET_COUNT { Some(id) } else { None });
+        let winner_id = finish.first().map(|k| entrants[*k]).and_then(|id| if id < ACTOR_COUNT { Some(id) } else { None });
         if let Some(w) = winner_id {
             let name = self.pets[w].name;
             set_state(&mut self.pets[w], 7 * VARIANT_COUNT + 2, 0.8);
@@ -5515,7 +5575,7 @@ mod tests {
         assert_eq!(w.pets.iter().filter(|p| p.role == "villager").count(), VILLAGER_COUNT);
         // 집 15채에 두 명씩 — 집마다 정확히 두 주민.
         let mut per_house = [0usize; layout::HOUSE_COUNT];
-        for p in w.pets.iter().filter(|p| p.role == "villager") {
+        for p in w.pets.iter().take(PET_COUNT) {
             per_house[layout::pet_house(p.id)] += 1;
         }
         assert!(per_house.iter().all(|n| *n == 2), "{per_house:?}");
@@ -6311,7 +6371,7 @@ mod tests {
         assert!(w.deals.iter().any(|d| d.kind == DealKind::Tune));
         assert!(w.factory_vault > 0);
         // 범위 밖은 조용히 거절.
-        assert!(w.tune_car(99, 0).contains("없"));
+        assert!(w.tune_car(ACTOR_COUNT, 0).contains("없"));
         assert!(w.tune_car(0, 9).contains("없"));
     }
 
@@ -6339,7 +6399,7 @@ mod tests {
     }
 
     #[test]
-    fn seventy_two_hours_with_thirty_villagers_has_no_bankruptcy() {
+    fn seventy_two_hours_with_all_villagers_has_no_bankruptcy() {
         let mut w = World::new();
         w.solar_enabled = true;
         w.time_override = Some(6.0);
@@ -6353,13 +6413,13 @@ mod tests {
                 let poor = w
                     .pets
                     .iter()
-                    .take(PET_COUNT)
+                    .filter(|p| p.role == "villager")
                     .filter(|p| p.wallet.money < 0 || p.wallet.worth() < 0)
                     .count();
                 assert_eq!(poor, 0, "{}시간에 파산한 로봇이 생겼다", w.clock / 3600.0);
             }
         }
-        let villagers: Vec<&Pet> = w.pets.iter().take(PET_COUNT).collect();
+        let villagers: Vec<&Pet> = w.pets.iter().filter(|p| p.role == "villager").collect();
         let bankrupt = villagers.iter().filter(|p| p.wallet.money < 0 || p.wallet.worth() < 0).count();
         // 현금이 적어도 집·차·예금이 있으면 가난이 아니다 — **현금과 자산이 모두 바닥**인 경우만 센다.
         let poor = villagers

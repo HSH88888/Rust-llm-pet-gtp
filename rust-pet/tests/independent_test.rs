@@ -107,8 +107,8 @@ fn version_and_shape_are_reported() {
     // 버전은 Cargo.toml 한 곳에서만 올린다 — 테스트가 숫자를 붙들고 있으면 판올림마다 깨진다.
     assert_eq!(rust_pet::VERSION, env!("CARGO_PKG_VERSION"));
     assert_eq!(rust_pet::VERSION, "4.2.2");
-    // v4.1.0 — 한 집 두 명 30마리 주민 + 심판·상인·은행장 = 33마리.
-    assert_eq!(rust_pet::world::ACTOR_COUNT, 33);
+    // v4.1.0 — 기존 33명과 해솔마을 67명.
+    assert_eq!(rust_pet::world::ACTOR_COUNT, 100);
     assert_eq!(rust_pet::world::PET_COUNT, 30);
     assert_eq!(rust_pet::econ::HOUSE_NAMES.len(), 10);
     assert_eq!(rust_pet::states::states().len(), 120);

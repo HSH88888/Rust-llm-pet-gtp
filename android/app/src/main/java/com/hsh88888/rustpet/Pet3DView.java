@@ -214,6 +214,9 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
     }
 
     @Override
+    public void haesol() { js("window.PetApp && PetApp.look('east')"); }
+
+    @Override
     public void home() {
         js("window.PetApp && PetApp.home()");
     }

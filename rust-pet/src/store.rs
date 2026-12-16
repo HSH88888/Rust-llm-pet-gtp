@@ -224,8 +224,10 @@ fn migrate_12(k: usize) -> usize {
 
 /// 저장 버전이 담는 로봇 수 — v10 부터 33마리, v6~v9 는 15, v3~v5 는 12, v1~v2 는 10.
 pub fn stored_pet_count(version: u32) -> usize {
-    if version >= 10 {
+    if version >= 11 {
         ACTOR_COUNT
+    } else if version >= 10 {
+        33
     } else if version >= 6 {
         15
     } else if version >= 3 {
@@ -420,7 +422,7 @@ fn encode_v4_tail(w: &World, out: &mut Vec<u8>, version: u32) {
         for v in [w.power_gen, w.power_sold, w.power_bought] {
             out.extend_from_slice(&v.to_le_bytes());
         }
-        for h in w.solar_hours.iter() {
+        for h in w.solar_hours.iter().take(if version < 11 { 33 } else { ACTOR_COUNT }) {
             out.extend_from_slice(&h.to_le_bytes());
         }
     }
@@ -497,7 +499,7 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
         for m in mood.iter_mut() {
             *m = read_f32(bytes, &mut at)?.max(0.0);
         }
-        let mut affinity = [0.0f32; ACTOR_COUNT];
+        let mut affinity = world.pets[tgt].affinity;
         for k in 0..stored {
             let v = read_f32(bytes, &mut at)?.clamp(0.0, 1.0);
             affinity[read_index(version, k)] = v;
@@ -720,7 +722,7 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
         at += 8;
         world.power_bought = f64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?);
         at += 8;
-        for h in world.solar_hours.iter_mut() {
+        for h in world.solar_hours.iter_mut().take(if version < 11 { 33 } else { ACTOR_COUNT }) {
             *h = read_f32(bytes, &mut at)?.max(0.0);
         }
     }
@@ -849,7 +851,7 @@ mod tests {
         assert_eq!(back.merchant_fees, 1_234_000);
         assert_eq!(back.pets.len(), ACTOR_COUNT);
         // 새 33마리에서 마지막은 은행장 금술 — 옛 15마리 파일의 순서가 그대로 옮겨진다.
-        assert_eq!(back.pets[ACTOR_COUNT - 1].name, "금술");
+        assert_eq!(back.pets[32].name, "금술");
         assert_eq!(back.pets[crate::world::RESIDENT_A].name, "보람");
         assert_eq!(back.pets[crate::world::REFEREE].name, "휘슬");
     }
@@ -966,7 +968,7 @@ mod tests {
         let back = decode_world(&old).expect("v9 저장이 열린다");
         // 30마리 주민 + 심판·상인·은행장 = 33마리, 크래시 없음.
         assert_eq!(back.pets.len(), ACTOR_COUNT);
-        assert_eq!(back.pets.iter().filter(|p| p.role == "villager").count(), crate::world::PET_COUNT);
+        assert_eq!(back.pets.iter().filter(|p| p.role == "villager").count(), crate::world::VILLAGER_COUNT);
         // 이름이 자리를 지킨다 — 옛 13·14번은 10·11번 주민으로.
         assert_eq!(back.pets[3].name, "보리");
         assert_eq!(back.pets[3].wallet.money, 7_700_000);

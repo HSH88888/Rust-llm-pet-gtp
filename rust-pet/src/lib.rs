@@ -20,6 +20,7 @@ pub mod corpus;
 pub mod corpus_extra;
 pub mod corpus_twist;
 pub mod corpus_wide;
+mod east;
 pub mod econ;
 pub mod encoder;
 pub mod engram;

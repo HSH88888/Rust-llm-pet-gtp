@@ -46,6 +46,7 @@ pub const ARCH_KEYS: [&str; 8] = [
 pub const ARCH_COUNT: usize = 8;
 
 /// 로봇 한 마리의 성향 — 원형 하나 + 8축 가중치 + 한 줄 소개.
+#[derive(Clone, Copy)]
 pub struct Profile {
     /// 말투 묶음 인덱스(0..8)
     pub arch: usize,
@@ -58,7 +59,7 @@ pub struct Profile {
 }
 
 /// 15마리의 성향표 — `world::DESIGNS` 와 같은 순서(0..14).
-pub const PROFILES: [Profile; 33] = [
+const ORIGINAL: [Profile; 33] = [
     // 0 모모 · 다정형
     Profile {
         arch: 5,
@@ -291,6 +292,25 @@ pub const PROFILES: [Profile; 33] = [
         axes: [0.20, 0.45, 0.40, 0.15, 1.00, 0.35, 0.35, 0.55],
     },
 ];
+
+pub const PROFILES: [Profile; crate::world::ACTOR_COUNT] = {
+    let mut all = [ORIGINAL[0]; crate::world::ACTOR_COUNT];
+    let mut i = 0;
+    while i < all.len() {
+        if i < 33 { all[i] = ORIGINAL[i]; }
+        else {
+            let k = i-33;
+            let (_,name,tagline) = crate::east::PEOPLE[k];
+            let arch = k%8;
+            let mut axes = [0.35;8];
+            axes[arch] = 0.95;
+            axes[(arch+1+k/8%7)%8] = if k < 56 { 0.65 } else { 0.75 };
+            all[i] = Profile { arch,name,tagline,axes };
+        }
+        i+=1;
+    }
+    all
+};
 
 pub fn profile(id: usize) -> &'static Profile {
     &PROFILES[id.min(PROFILES.len() - 1)]

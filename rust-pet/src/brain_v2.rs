@@ -145,8 +145,11 @@ impl Brain {
                 b.taught = s.taught;
                 // 판 1 파일이거나 크기가 안 맞으면 0(서로 모르는 사이)에서 다시 시작한다.
                 let n = b.personas.len();
-                if s.affinity.len() == n && s.affinity.iter().all(|r| r.len() == n) {
-                    b.affinity = s.affinity;
+                let old = s.affinity.len();
+                if old <= n && s.affinity.iter().all(|r| r.len() == old) {
+                    for (dst,src) in b.affinity.iter_mut().zip(s.affinity) {
+                        dst[..old].copy_from_slice(&src);
+                    }
                 }
                 return b;
             }

@@ -215,9 +215,9 @@
   }
 
   // ---------------------------------------------------------------- 분수
-  MV.fountain = function () {
+  MV.fountain = function (x, z) {
     // 공원 한가운데 — v3.3 에서 공원이 커지며 분수도 1.28배로 키웠다.
-    var g = MV.group(MV.root, CX, 0, CZ);
+    var g = MV.group(MV.root, x === undefined ? CX : x, 0, z === undefined ? CZ : z);
     g.scale.setScalar(1.28);
     var stone = MV.mat(0xf6ecd8, { rough: 0.8 });
     var stoneDark = MV.mat(0xdcc7a6, { rough: 0.86 });
@@ -692,8 +692,8 @@
     })();
 
     // ------------------------------------------------------------ 공원 연못 (남서쪽)
-    (function pond() {
-      var c = [8.9, 9.1], ang = 0.55, rx = 4.05, rz = 2.85;
+    MV.gardenPond = function (c) {
+      var ang = 0.55, rx = 4.05, rz = 2.85;
       MV.logProp('pond', c[0], c[1], 3.2);
       var g = MV.group(MV.root, c[0], 0, c[1], ang);
       // 물
@@ -749,11 +749,11 @@
         });
       });
       MV.flatten(g);
-    })();
+    };
+    MV.gardenPond([8.9, 9.1]);
 
     // ------------------------------------------------------------ 공원 정자 (북동쪽)
-    (function pavilion() {
-      var c = [33.84, -4.92];
+    MV.gardenPavilion = function (c) {
       MV.logProp('pavilion', c[0], c[1], 1.6);
       var g = MV.group(MV.root, c[0], 0, c[1], -0.85);
       MV.cyl(g, 1.25, 1.35, 0.22, null, 0, 0.11, 0, { material: MV.mat(0xe4d3b0, { rough: 0.9 }), seg: 20 });
@@ -769,7 +769,8 @@
         MV.box(g, 0.6, 0.07, 0.24, null, Math.cos(ba) * 0.72, 0.42, Math.sin(ba) * 0.72, { material: MV.mat(0xc08a55, { rough: 0.88 }), ry: -ba });
       }
       MV.flatten(g);
-    })();
+    };
+    MV.gardenPavilion([33.84, -4.92]);
 
     // ------------------------------------------------------------ 덩굴 아치 (꽃밭 입구)
     (function arbor() {

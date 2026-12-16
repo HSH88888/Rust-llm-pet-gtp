@@ -54,7 +54,7 @@ pub const LAYOUT_SCALE: f32 = 1.0;
 
 /// 대지(둥근 사각형) — 왼쪽 자동차 서킷부터 오른쪽 놀이공원, 아래 신규 주거 단지까지.
 pub const GROUND_X0: f32 = -118.0;
-pub const GROUND_X1: f32 = 92.0;
+pub const GROUND_X1: f32 = 216.0;
 /// v4.2.0 — 놀이공원을 4배(가로 2배 · 세로 2배)로 키우며 대지를 북쪽으로 늘렸다(공원 북끝 −124).
 pub const GROUND_Z: f32 = 128.0;
 pub const GROUND_CORNER: f32 = 16.0;
@@ -393,19 +393,23 @@ pub fn pair_stand(slot: usize, k: usize) -> (f32, f32) {
 
 /// 한 집에 사는 둘의 짝 — 2h 와 2h+1 이 h번 집.
 pub fn pet_house(i: usize) -> usize {
+    if i >= 33 { return HOUSE_COUNT + i - 33; }
     (i / 2).min(HOUSE_COUNT - 1)
 }
 
 /// 주민 i 가 사는 집의 방위·중심·현관 앞 자리.
 pub fn pet_home_angle(i: usize) -> f32 {
+    if i >= 33 { return crate::east::angle(i-33); }
     slot_angle(HOUSE_SLOTS[pet_house(i)])
 }
 
 pub fn pet_home_center(i: usize) -> (f32, f32) {
+    if i >= 33 { return crate::east::home(i-33); }
     slot_center(HOUSE_SLOTS[pet_house(i)])
 }
 
 pub fn pet_stand(i: usize) -> (f32, f32) {
+    if i >= 33 { return crate::east::door(i-33); }
     pair_stand(HOUSE_SLOTS[pet_house(i)], i % 2)
 }
 
@@ -1824,6 +1828,16 @@ pub fn scenery() -> &'static Scenery {
 
         // 상자 충돌체 — 집 15(마을 10 + 단지 5, 한 고리) + 상점 6 + 공장 외벽 + 은행 외벽 + 차고 + 수리소
         let mut rects = Vec::new();
+        for k in 0..crate::east::PEOPLE.len() {
+            let (cx,cz) = crate::east::home(k);
+            rects.push(Rect { cx,cz,angle:crate::east::angle(k),half_w:2.25,half_d:1.85 });
+        }
+        for d in 0..6 {
+            let (x,z) = crate::east::center(d);
+            for (dx,dz,w,h) in [(0.0,0.0,2.4,2.4),(-8.5,8.0,4.0,3.0),(8.5,-8.0,1.6,1.6)] {
+                rects.push(Rect { cx:x+dx,cz:z+dz,angle:0.0,half_w:w,half_d:h });
+            }
+        }
         for slot in 0..HOUSE_COUNT {
             let (cx, cz) = slot_center(slot);
             rects.push(Rect { cx, cz, angle: slot_angle(slot), half_w: HOUSE_HALF_W, half_d: HOUSE_HALF_D });
@@ -2223,6 +2237,21 @@ pub fn road_lines() -> Vec<Vec<(f32, f32)>> {
     ]);
     lines.push(vec![harbor_stand(), (HARBOR_QUAY.1 + 0.6, -69.0)]);
     lines.push(vec![harbor_stand(), (HARBOR.0, HARBOR.1 + HARBOR_HALF_D + 0.6)]);
+    // Cardinal entrances pass between cottages. The inner loop skirts the fountain.
+    let point = |d,slot:usize,r| crate::east::radial(d,(slot%12) as f32*TAU/12.0,r);
+    lines.push(vec![(66.3,15.2),(65.0,22.0),(75.0,23.0),(89.0,0.0),point(2,9,18.0)]);
+    for d in 0..6 {
+        for r in [18.0,4.0] {
+            lines.push((0..=12).map(|s| point(d,s,r)).collect());
+        }
+        for s in [0,3,6,9] { lines.push(vec![point(d,s,4.0),point(d,s,18.0)]); }
+        if d%2==0 {
+            lines.push(vec![point(d,3,18.0),point(d,3,27.0),point(d+1,9,27.0),point(d+1,9,18.0)]);
+        }
+        if d<4 {
+            lines.push(vec![point(d,0,18.0),point(d,0,27.0),point(d+2,6,27.0),point(d+2,6,18.0)]);
+        }
+    }
     lines
 }
 

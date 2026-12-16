@@ -146,7 +146,7 @@ const fn mix(a: [f32; EXPERTS]) -> [f32; EXPERTS] {
 /// 학생 로봇 33명 — 펫 마을과 같은 이름·성격(주민 30 + 심판·상인·은행장)
 pub fn roster() -> Vec<Persona> {
     let p = |name, trait_name, m: [f32; EXPERTS]| Persona { name, trait_name, mix: m, learned: [0.0; EXPERTS] };
-    vec![
+    let mut people = vec![
         p("모모", "다정형", mix([1.0, 0.0, 0.0, 0.0, 0.0, 0.0])),
         p("루루", "활발형", mix([0.0, 1.0, 0.0, 0.0, 0.0, 0.0])),
         p("코코", "호기심형", mix([0.0, 0.0, 1.0, 0.0, 0.0, 0.0])),
@@ -183,7 +183,16 @@ pub fn roster() -> Vec<Persona> {
         p("휘슬", "심판형", mix([0.0, 0.3, 0.0, 0.0, 0.0, 0.7])),
         p("장돌", "상인형", mix([0.0, 0.5, 0.5, 0.0, 0.0, 0.0])),
         p("금술", "은행장형", mix([0.0, 0.0, 0.0, 0.0, 0.4, 0.6])),
-    ]
+    ];
+    for (k,&(name,kind,_)) in crate::east::PEOPLE.iter().enumerate() {
+        let mut m = [0.0; EXPERTS];
+        let lead = [1,5,2,1,0,3,0,4][k%8];
+        let strength = 0.56 + (k/8) as f32 * 0.04;
+        m[lead] = strength;
+        m[(lead+1+k%5)%EXPERTS] = 1.0-strength;
+        people.push(p(name,kind,m));
+    }
+    people
 }
 
 #[cfg(test)]
@@ -193,7 +202,7 @@ mod tests {
     #[test]
     fn roster_mixes_sum_to_one() {
         let r = roster();
-        assert_eq!(r.len(), 33);
+        assert_eq!(r.len(), crate::world::ACTOR_COUNT);
         for p in &r {
             let s: f32 = p.mix.iter().sum();
             assert!((s - 1.0).abs() < 1e-5, "{}", p.name);

@@ -210,7 +210,7 @@
   window.addEventListener('resize', resize);
 
   var RIDES = MV.rides || {};
-  var GROUND = MV.GROUND || { X0: -118, X1: 92, Z: 128, R: 16 };
+  var GROUND = MV.GROUND || { X0: -118, X1: 216, Z: 128, R: 16 };
 
   // ------------------------------------------------------------ 효과음 (v4.2.1)
   //  외부 음원 0개 — WebAudio 오실레이터·노이즈·MIDI 음계만(audio.js).
@@ -257,6 +257,107 @@
     BUILDINGS.push({ id: BUILDINGS.length, kind: 'ticket', name: '놀이공원 매표소', x: 8.6, z: -37.6, w: 3.2, d: 2.6, yaw: 0, color: 0xffd7b0 });
     BUILDINGS.push({ id: BUILDINGS.length, kind: 'music', name: '마을 광장 · 음악당', x: 54.0, z: -26.0, w: 8.0, d: 6.0, yaw: 0, color: 0xf2e4c8 });
   })();
+  // Match east.rs: six circular neighborhoods with clear cardinal entrances.
+  function buildHaesol() {
+    var root = MV.root, path = 0xead29f;
+    var flowers = [[0xff99ac,0xfff3ea,0xf06483],[0xc3a2f6,0xffeaaa,0xfff9f0],[0xffc344,0xff9477,0xffffe6]];
+    var styles = [14,9,0,12,2,8,11,5,19,1,15,4,21,13,17,18,3,10,16,6,7,20,22,23,24,25,26,27,28,29];
+    function road(points,width) { MV.ribbon(root,points,width,0.048,path,{rough:1}); }
+    road([[66.3,15.2],[65,22],[75,23],[89,0],[104,0]],1.5);
+    var greens=[[113,-69],[178,-81],[122,0],[187,-10],[114,75],[184,66]];
+    function connect(points) {
+      var curve=new T.CatmullRomCurve3(points.map(function(p){return new T.Vector3(p[0],0,p[1]);}));
+      road(curve.getPoints(30).map(function(v){return [v.x,v.z];}),1.45);
+    }
+    for (var d=0; d<greens.length; d++) {
+      var x=greens[d][0], z=greens[d][1];
+      var pos=function(a,r){return [x+r*Math.sin(a),z+r*Math.cos(a)];};
+      var grass=new T.Mesh(new T.CircleGeometry(17.5,80),MV.mat([0x77ba58,0x82bf58,0x79c551,0x75bf69,0x87bf62,0x73c252][d],{rough:1}));
+      grass.rotation.x=-Math.PI/2;
+      grass.position.set(x,0.014,z);
+      root.add(grass);
+      [18,4].forEach(function(r) {
+        var pts=[];
+        for(var n=0;n<96;n++) pts.push(pos(n*Math.PI/48,r));
+        MV.ribbon(root,pts,r===18?1.35:0.85,0.045,path,{closed:true,rough:1});
+      });
+      for(var side=0;side<4;side++) {
+        var a=side*Math.PI/2;
+        road([pos(a,4),pos(a+0.07,7),pos(a+0.08,10),pos(a+0.03,14),pos(a,18)],0.74);
+      }
+      if(d%2===0) {
+        var e=greens[d+1];
+        connect([[x+18,z],[x+27,z],[e[0]-27,e[1]],[e[0]-18,e[1]]]);
+      }
+      if(d<4) {
+        var south=greens[d+2];
+        connect([[x,z+18],[x,z+27],[south[0],south[1]-27],[south[0],south[1]-18]]);
+      }
+      // Low borders keep the sight lines between the four entrances open.
+      for (var border=0;border<8;border++) {
+        var theta=(border+0.5)*Math.PI/4+0.03*Math.sin(d+border);
+        for (var shrub=0;shrub<5;shrub++) {
+          var edge=pos(theta+(shrub-2)*0.062,15.55+0.28*Math.cos(shrub*2));
+          MV.bush(root,edge[0],edge[1],1.1+(shrub%2)*0.35,shrub%2?0x508944:0x72ac4c);
+        }
+        var verge=pos(theta,28.8);
+        MV.tree(verge[0],verge[1],0.84,{kind:['pine','round','blossom','autumn'][(border+d)%4]});
+        MV.bush(root,verge[0]+1.45,verge[1]-0.8,1.7);
+        MV.bush(root,verge[0]+2.3,verge[1]-1.1,1.1);
+      }
+      MV.fountain(x,z);
+      MV.gardenPond([x-8.5,z+8]);
+      MV.gardenPavilion([x+8.5,z-8]);
+      road([[x+4,z],[x+6,z-2],[x+7,z-4],[x+8.5,z-6.7]],0.6);
+      road([[x+4,z],[x+5,z+3],[x+7,z+5],[x+11,z+6],[x+16,z+8]],0.62);
+      road([[x-4,z],[x-6,z+2],[x-8,z+4.7]],0.62);
+      var palette=flowers[d%3];
+      // Crescent border of blossoms beside the garden path.
+      var blooms=[[],[],[]], leaves=[];
+      for (var f=0;f<108;f++) {
+        var phi=0.35+(f%36)*0.048, radius=3.1+Math.floor(f/36)*0.45;
+        var bx=x+7+Math.cos(phi)*radius, bz=z+6+Math.sin(phi)*radius;
+        leaves.push({x:bx,y:0.13,z:bz});
+        blooms[(f+d)%3].push({x:bx,y:0.33+(f%4)*0.024,z:bz});
+      }
+      MV.inst(root,MV.sphGeo(0.22,5,4),MV.mat(0x528846),leaves,{shadow:false});
+      blooms.forEach(function(items,i){
+        MV.inst(root,MV.sphGeo(0.155,6,4),MV.mat(palette[i]),items,{shadow:false});
+      });
+      [[-4,8],[-9,-5],[5,10],[10,-10],[-6,-12]].forEach(function(v,i){
+        for (var q=0;q<3;q++) MV.bush(root,x+v[0]+q*0.66,z+v[1]+Math.sin(q+i)*0.55,1.25-0.15*q);
+      });
+      [[8,8,1.6],[11,9,1.4],[12,3,1.2],[-7,-10,1.8],[-10,-8,1.1]].forEach(function(p,i){
+        MV.flowers(root,x+p[0],z+p[1],p[2],32,palette,311+d*11+i);
+      });
+      [[-5,-6,0.78,'blossom'],[-12,-5,0.82,'round'],[-10,-11,0.7,'pine'],
+       [5,-12,0.72,'round'],[12.5,7.8,0.6,'blossom'],[-5,12,0.75,'round']].forEach(function(t){
+        MV.tree(x+t[0],z+t[1],t[2],{kind:t[3]});
+      });
+      [[-5,-3,1.1],[3,5,-2.5],[11,-5,-1],[4,11,-1.8],[-12,3,1.8]].forEach(function(p){
+        MV.bench(x+p[0],z+p[1],p[2]);
+      });
+      for(var j=0;j<12;j++) {
+        var t=j*Math.PI/6, lamp=pos(t+0.1,16.3);
+        if(j%2===0) MV.lamp(lamp[0],lamp[1],2.3);
+        if(j===11 && d!==5) continue;
+        var k=d*11+j, angle=t+Math.PI/12, c=pos(angle,23);
+        var tint=HOUSE_COLORS[(k*3)%10];
+        var house=MV.makeHouse(root,{x:c[0],z:c[1],house:k,color:tint,style:styles[k%styles.length]});
+        house.rotation.y=angle+Math.PI;
+        BUILDINGS.push({id:BUILDINGS.length,kind:'house',house:33+k,name:'해솔마을 '+(k+1)+'호',
+          x:c[0],z:c[1],w:4.5,d:3.7,yaw:angle+Math.PI,color:tint});
+        road([pos(angle,18),pos(angle,21.5)],0.62);
+        for(var h=0;h<4;h++) {
+          var u=pos(angle+0.125+h*0.028,22.1);
+          MV.bush(root,u[0],u[1],1.04,h%2?0x5a9952:0x83b95e);
+        }
+        var bed=pos(angle-0.083,20.7);
+        MV.flowers(root,bed[0],bed[1],0.62,9,palette,55+k);
+      }
+    }
+  }
+  buildHaesol();
   var HOUSES = BUILDINGS.filter(function (b) { return b.kind === 'house'; });
 
   // 문 앞을 건물 id 로 고르는 픽 박스 — 보이지 않지만 레이캐스트는 된다.
@@ -1395,8 +1496,8 @@
         r.track.push(nowSec, sx, sy, sz, p.yaw || 0, pg, hasPg(pg) ? (ln === null ? circuitOffset(sx, sz, pg) : ln) : 0);
       }
       // 집 모양 — 로봇이 집을 올려 새 템플릿을 고르면 그 집만 다시 짓는다.
-      if (p.houseStyle !== undefined && MV.setHouseStyle) {
-        var slot = MV.HOUSE_SLOTS[i % 15];
+      if (i < 30 && p.houseStyle !== undefined && MV.setHouseStyle) {
+        var slot = MV.HOUSE_SLOTS[Math.floor(i / 2)];
         if (app.houseStyles[slot] !== p.houseStyle) {
           app.houseStyles[slot] = p.houseStyle;
           MV.setHouseStyle(slot, p.houseStyle);
@@ -2199,7 +2300,9 @@
     look: function (name) { // front · side · top · park · circuit · coop
       app.eye = -1;
       exitInterior();
-      if (name === 'top') { app.cam.el = 1.38; app.cam.dist = 280; app.cam.tx = -8; app.cam.tz = 0; }
+      app.camGoal = null;
+      if (name === 'east') { app.cam.az = -0.21; app.cam.el = 0.69; app.cam.dist = 64; app.cam.tx = 122*MV.S; app.cam.tz = 0; }
+      else if (name === 'top') { app.cam.el = 1.38; app.cam.dist = 280; app.cam.tx = -8; app.cam.tz = 0; }
       else if (name === 'park') { app.cam.el = 0.55; app.cam.dist = 110; app.cam.tx = 33; app.cam.tz = -81; }
       else if (name === 'coop') { app.cam.el = 0.5; app.cam.dist = 72; app.cam.tx = -129; app.cam.tz = -57; }
       else if (name === 'circuit') { app.cam.el = 0.6; app.cam.dist = 180; app.cam.tx = 0; app.cam.tz = 90; }

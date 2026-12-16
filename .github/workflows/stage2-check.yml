@@ -1,0 +1,26 @@
+name: GTP stage 2 verification
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust standalone terrain tests
+        run: cargo test --manifest-path terrain-preview/Cargo.toml
+      - name: Original Rust engine and integrated terrain tests
+        run: cargo test --release --manifest-path rust-pet/Cargo.toml
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: JavaScript syntax and streaming tests
+        run: |
+          node --check android/app/src/main/assets/gtp-terrain.js
+          node --check android/app/src/main/assets/pet3d.js
+          node --check android/app/src/main/assets/core.js
+          node tools/gtp-terrain-test.js
+          node tools/gtp-terrain-stream-test.js

@@ -39,8 +39,6 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
     private static final long TICK_MS = 500L;
 
     private long handle;
-    private boolean nativeHandoff;
-    private boolean exportingVillage;
     private Pet3DView petView;
     private PetHud hud;
     private FrameLayout root;
@@ -98,7 +96,6 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
             hud.toast("엔진을 불러오지 못했어요: " + NativePet.loadError());
             return;
         }
-        PetWorldService.claimForeground();
         handle = NativePet.nativeOpen(getFilesDir().getAbsolutePath());
         if (handle == 0) {
             hud.toast("펫을 열지 못했어요.");
@@ -399,40 +396,6 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
             }
             askUpdate(info);
         });
-    }
-
-    @Override
-    public void onNativePreview() {
-        if(handle==0||world==null)return;
-        final int id=hud.selected();
-        final String info=NativePet.nativeIntentInfo(handle,id);
-        new AlertDialog.Builder(this).setTitle("GTP · AI 학습")
-            .setMessage(info).setPositiveButton("새 의도 가르치기",(d,w)->showIntentTeaching(id))
-            .setNeutralButton("자기개선",(d,w)->{
-                final long current=handle;
-                hud.toast("AI 학습 검증 중");
-                new Thread(()->{
-                    String result=NativePet.nativeWorldSelfImprove(current);
-                    runOnUiThread(()->{if(isFinishing()||isDestroyed()||handle!=current)return;
-                        WorldSnapshot fresh=parseWorld(result);if(fresh!=null&&fresh.ok){world=fresh;petView.push(result);hud.update(world);hud.toast("AI 자기개선 결과가 장부에 반영됐어요");}
-                    });
-                },"gtp-training").start();
-            }).setNegativeButton("닫기",null).show();
-    }
-    private void showIntentTeaching(int id){
-        if(handle==0)return;
-        LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(20),dp(8),dp(20),dp(8));
-        android.widget.EditText label=new android.widget.EditText(this);label.setHint("의도 이름 (예: 회전목마)");panel.addView(label);
-        android.widget.EditText example=new android.widget.EditText(this);example.setHint("예문 (예: 회전목마 타러 가자)");panel.addView(example);
-        android.widget.Spinner action=new android.widget.Spinner(this);
-        action.setAdapter(new android.widget.ArrayAdapter<String>(this,android.R.layout.simple_spinner_dropdown_item,new String[]{"인식만","집에서 쉬기","일하러 가기","간식 먹기","회전목마 타기"}));panel.addView(action);
-        int[] codes={-1,0,1,5,6};
-        new AlertDialog.Builder(this).setTitle("선택한 로봇에게 새 의도 가르치기").setView(panel)
-            .setPositiveButton("저장",(d,w)->{
-                if(handle==0)return;
-                String msg=NativePet.nativeIntentTeach(handle,id,label.getText().toString(),example.getText().toString(),codes[action.getSelectedItemPosition()]);
-                hud.toast(msg);
-            }).setNegativeButton("취소",null).show();
     }
 
     private void askUpdate(UpdateCheck.Info info) {
@@ -866,8 +829,6 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
     @Override
     protected void onResume() {
         super.onResume();
-        PetWorldService.claimForeground();
-        if(nativeHandoff){nativeHandoff=false;if(handle==0){handle=NativePet.nativeOpen(getFilesDir().getAbsolutePath());petView.setHandle(handle);}rememberTick(System.currentTimeMillis());}
         petView.onResume();
         hud.setServiceOn(PetWorldService.isEnabled(this));
         // 설치 권한을 켜고 돌아왔으면 받아 둔 APK 로 이어서 설치한다(v4.2.1).
@@ -904,7 +865,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         ticker.removeCallbacks(tickTask);
         if (listening) stopListening();
         if (handle != 0) NativePet.nativeWorldSave(handle);
-        if (!nativeHandoff){PetWorldService.releaseForeground();if(PetWorldService.isEnabled(this))startWorldService(PetWorldService.ACTION_RESUME);}
+        if (PetWorldService.isEnabled(this)) startWorldService(PetWorldService.ACTION_RESUME);
         petView.onPause();
         super.onPause();
     }

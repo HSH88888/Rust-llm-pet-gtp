@@ -293,7 +293,7 @@ impl PetBrain {
     /// 바뀐 뇌는 저장 대기로 표시한다.
     pub fn self_improve(&mut self, rounds: usize, limit: usize, lambda: f32) -> crate::selfplay::HybridReport {
         let r = self.inner.self_improve(rounds, limit, lambda);
-        if r.learned > 0 || r.weights > 0 {
+        if r.learned > 0 {
             self.mark_dirty();
         }
         r

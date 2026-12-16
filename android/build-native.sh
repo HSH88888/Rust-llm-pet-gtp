@@ -40,7 +40,7 @@ cd "$ROOT/rust-pet"
 if [ -x "$CLANG" ]; then
   echo "링커: $CLANG"
   CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CLANG" \
-  RUSTFLAGS="-C strip=symbols -C link-arg=-Wl,-z,max-page-size=16384" \
+  RUSTFLAGS="-C strip=symbols" \
     cargo build --release --lib --target "$TARGET"
 else
   echo "NDK C 컴파일러 없음 → rust-lld 로 링크 (tools/lld-linker.py, panic=abort)"

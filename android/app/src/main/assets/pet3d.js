@@ -53,7 +53,12 @@
   // 이동 구간을 그리지 않고 그 자리에서 옮긴다.
   var LAG = 0.5;        // 초 — 그리는 시각 = 지금 - LAG
   var EXTRAP = 0.30;    // 패킷이 늦을 때 앞으로 이어 그리는 한계
-  var SNAP_DIST = 4.0;  // 한 틱(0.5초)에 이만큼 뛰면 순간이동으로 본다
+  // 경주차(자동차 경기)는 아래처럼 스냅숏의 진행도(pg)로 서킷 곡선을 따라 이어 그리므로 이 문턱을 쓰지 않는다.
+  // v4.2.2 에서 차 최고 속도가 2배(21 m/s, 튜닝·스퍼트 포함 최대 ~40 m/s)가 되어 한 틱에 10~20m 를 달려도
+  // 진행도 보간이라 순간이동 판정이 나지 않는다. 이 4m 는 걷기·탑승 같은 일반 이동의 텔레포트 판정용.
+  var SNAP_DIST = 4.0;  // 경주차 경로(path)가 아닌 일반 이동이 한 틱(0.5초)에 이만큼 뛰면 순간이동으로 본다
+  // 서킷 진행도 표본의 '없음' 표식은 -1. 그랑프리 뒷줄처럼 출발선 뒤 진행도(-0.01 안팎)는 유효한 값이다.
+  function hasPg(pg) { return pg !== undefined && pg !== null && pg > -0.5; }
 
   function Track() {
     var cap = 8;
@@ -76,20 +81,30 @@
   Track.prototype.push = function (t, x, y, z, yaw, pg, off) {
     var cap = this.cap, i = this.w, q = (this.w - 1 + cap) % cap;
     var jump = false;
-    // 서킷 위를 달리는 주자(자동차 경기)는 한 틱에 8~60m 를 가는 것이 정상이다 —
-    // 좌표가 멀다고 순간이동으로 보면 매 틱 끊긴다(v4.1.2). 진행도로 이어 그리고,
+    // 서킷 위를 달리는 주자(자동차 경기)는 한 틱에 10~20m 를 가는 것이 정상이다 —
+    // 좌표가 멀다고 순간이동으로 보면 매 틱 끊긴다(v4.2.2). 진행도로 이어 그리고,
     // 점프 판정은 화면 복귀·높이 변화만 본다.
-    var path = pg !== undefined && pg !== null && pg >= 0 && this.pg[q] >= 0;
+    var curPg = hasPg(pg);
+    var path = curPg && this.pg[q] > -0.5;
+    // 출발(Call→Run) 첫 스냅숏은 앞 표본에 진행도가 없다 — 그리드에서 첫 틱 달린 자리까지
+    // 최고 속도 차는 10m 안팎이라 SNAP_DIST 로 끊기지 않게 경로 진입으로 본다.
+    // 이 스냅숏의 좌표는 아직 걷기(Call) 때 좌표일 수 있으므로(엔진이 그 틱에 경로 위를 그리기 전)
+    // 진행도가 가리키는 서킷 위 좌표로 맞춰, 다음 틱의 곡선 보간과 1m 안팎 어긋나지 않게 한다.
+    var entering = curPg && this.n > 0 && this.pg[q] <= -0.5;
+    if (entering) {
+      var cq = circuitAt(pg, off || 0, tmpPath);
+      x = cq.x; z = cq.z; yaw = cq.yaw;
+    }
     if (this.n > 0) {
       var gap = t - this.t[q];
       var dx = x - this.x[q], dz = z - this.z[q];
       if (gap > 1.6) jump = true;                                       // 화면 복귀·일시정지
-      else if (!path && Math.sqrt(dx * dx + dz * dz) > SNAP_DIST) jump = true;  // 텔레포트
+      else if (!path && !entering && Math.sqrt(dx * dx + dz * dz) > SNAP_DIST) jump = true;  // 텔레포트
       else if (Math.abs(y - this.y[q]) > 1.2) jump = true;              // 기구 탑승·하차
     }
     this.yaw[i] = this.n > 0 ? this.yaw[q] + wrapPi(yaw - this.yaw[q]) : yaw;
     this.t[i] = t; this.x[i] = x; this.y[i] = y; this.z[i] = z;
-    this.pg[i] = (pg === undefined || pg === null) ? -1 : pg;
+    this.pg[i] = curPg ? pg : -1;
     this.off[i] = off || 0;
     this.snap[i] = jump ? 1 : 0;
     this.w = (i + 1) % cap;
@@ -122,7 +137,7 @@
       var ahead = rt - this.t[newest];
       o.x = this.x[newest]; o.y = this.y[newest]; o.z = this.z[newest]; o.yaw = this.yaw[newest];
       if (this.n > 1 && dtv > 0.02 && ahead <= EXTRAP && !this.snap[newest]) {
-        if (this.pg[newest] >= 0 && this.pg[p2] >= 0) {
+        if (this.pg[newest] > -0.5 && this.pg[p2] > -0.5) {
           // 서킷 위 — 좌표 대신 진행도를 앞으로 이어 그린다.
           var dp = this.pg[newest] - this.pg[p2];
           var q = circuitAt(this.pg[newest] + dp / dtv * ahead, this.off[newest], tmpPath);
@@ -154,7 +169,7 @@
     o.yaw = this.yaw[older] + (this.yaw[newer] - this.yaw[older]) * u;
     // 서킷 위를 달리는 주자(자동차 경기)는 **곡선을 따라** 잇는다 — 0.5초에 100m 를
     // 달려도 직선 코드로 코너를 가로지르지 않는다(v4.1.2).
-    if (this.pg[newer] >= 0 && this.pg[older] >= 0 && !this.snap[newer]) {
+    if (this.pg[newer] > -0.5 && this.pg[older] > -0.5 && !this.snap[newer]) {
       var pg = this.pg[older] + (this.pg[newer] - this.pg[older]) * u;
       var off = this.off[older] + (this.off[newer] - this.off[older]) * u;
       var cq = circuitAt(pg, off, tmpPath);
@@ -180,7 +195,6 @@
   var renderer = MV.renderer;
   var scene = MV.scene;
   var camera = MV.camera;
-  var terrain = window.GtpTerrain ? GtpTerrain.create(MV, Android) : null;
   // 화소 상한은 MV.init 이 정한다(v1.4.2 와 같은 Math.min(dpr, 1.5)) — 예전엔 여기서 1 로 덮어썼다.
   try { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); renderer.shadowMap.type = T.PCFSoftShadowMap; } catch (e) {}
   camera.fov = 42;
@@ -360,22 +374,11 @@
     c2.dist   = clamp(c2.dist, 2.0, 620);
     c2.el = clamp(c2.el, 0.12, 1.45);
     var target = new T.Vector3(c2.tx, c2.ty === undefined ? 0.6 : c2.ty, c2.tz);
-    if (terrain && terrain.active) {
-      var wantedY = terrain.heightAt(c2.tx, c2.tz);
-      if (wantedY !== null) app.terrainY = wantedY;
-      if (Math.max(Math.abs(c2.tx), Math.abs(c2.tz)) <= GtpTerrain.CORE) app.terrainY = 0;
-      target.y += app.terrainY || 0;
-    }
     camera.position.set(
       target.x + Math.sin(c2.az) * Math.cos(c2.el) * c2.dist,
       target.y + Math.sin(c2.el) * c2.dist,
       target.z + Math.cos(c2.az) * Math.cos(c2.el) * c2.dist
     );
-    if (terrain && terrain.active) {
-      var cameraGround = terrain.heightAt(camera.position.x, camera.position.z);
-      if (cameraGround !== null && Math.max(Math.abs(camera.position.x), Math.abs(camera.position.z)) > GtpTerrain.CORE)
-        camera.position.y = Math.max(camera.position.y, cameraGround + 2.0);
-    }
     camera.lookAt(target);
   }
 
@@ -392,15 +395,10 @@
     } else if (app.interior >= 0 && app.interiorBuilding) {
       cx = app.interiorBuilding.x; cz = app.interiorBuilding.z;
     }
-    var ground = 0;
-    if (terrain && terrain.active) {
-      var h = terrain.heightAt(cx, cz);
-      if (h !== null && Math.max(Math.abs(cx), Math.abs(cz)) > GtpTerrain.CORE) ground = h;
-    } else {
-      cx = clamp(cx, -520, 520); cz = clamp(cz, -520, 520);
-    }
-    S.position.set(cx + SUN_DIR.x, SUN_DIR.y + ground, cz + SUN_DIR.z);
-    S.target.position.set(cx, ground, cz);
+    cx = clamp(cx, -520, 520);
+    cz = clamp(cz, -520, 520);
+    S.position.set(cx + SUN_DIR.x, SUN_DIR.y, cz + SUN_DIR.z);
+    S.target.position.set(cx, 0, cz);
     S.target.updateMatrixWorld();
   }
 
@@ -427,9 +425,8 @@
     // v4.2.1 — 호수 건너편까지 넓게(사용자 요청: "저쪽으로 이동 못하게 했는데 가능하게, 거기에
     //  또 이 정도 크기의 마을을 만들려고"). 예전에는 ±210/±180 에서 막혀 호수·북쪽 들판을
     //  볼 수 없었다. ±520 이면 호수 건너와 북서 들판 전체를 자유롭게 돌아볼 수 있다.
-    var limit = terrain && terrain.active ? GtpTerrain.PAN_LIMIT : 520;
-    c.tx = clamp(c.tx, -limit, limit);
-    c.tz = clamp(c.tz, -limit, limit);
+    c.tx = clamp(c.tx, -520, 520);
+    c.tz = clamp(c.tz, -520, 520);
   }
 
   // ------------------------------------------------------------ 로봇
@@ -1394,8 +1391,8 @@
       if (r.track) {
         var sx = (p.x || 0) * MV.S, sy = Math.max(0, p.y || 0) * MV.S, sz = (p.z || 0) * MV.S;
         var pg = racerProgress(w, p);
-        var ln = pg >= 0 ? racerLane(w, p) : null;
-        r.track.push(nowSec, sx, sy, sz, p.yaw || 0, pg, pg >= 0 ? (ln === null ? circuitOffset(sx, sz, pg) : ln) : 0);
+        var ln = hasPg(pg) ? racerLane(w, p) : null;
+        r.track.push(nowSec, sx, sy, sz, p.yaw || 0, pg, hasPg(pg) ? (ln === null ? circuitOffset(sx, sz, pg) : ln) : 0);
       }
       // 집 모양 — 로봇이 집을 올려 새 템플릿을 고르면 그 집만 다시 짓는다.
       if (p.houseStyle !== undefined && MV.setHouseStyle) {
@@ -1923,7 +1920,7 @@
         }
       } else {
         if (touch.dist > 4 && d > 4) {
-          app.cam.dist = clamp(app.cam.dist / (d / touch.dist), 2.0, terrain && terrain.active ? 620 : 420);
+          app.cam.dist = clamp(app.cam.dist / (d / touch.dist), 2.0, 420);
         }
         // 두 손가락을 비틀면 마을이 그 방향으로 돌아간다.
         var da = wrapPi(a - touch.ang);
@@ -1978,7 +1975,7 @@
   });
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
-    if (app.eye < 0) app.cam.dist = clamp(app.cam.dist * (1 + Math.sign(e.deltaY) * 0.1), 2.0, terrain && terrain.active ? 620 : 420);
+    if (app.eye < 0) app.cam.dist = clamp(app.cam.dist * (1 + Math.sign(e.deltaY) * 0.1), 2.0, 420);
   }, { passive: false });
 
   var raycaster = new T.Raycaster();
@@ -2147,9 +2144,7 @@
       MV.lakeTex.offset.y = (app.clock * 0.0035) % 1;
     }
     updateCamera(dt);
-    if (terrain && terrain.active) terrain.update(camera, app.interior < 0);
     updateSunShadow();
-    camera.updateMatrixWorld(true);
     audioFrame(dt);
     if (now - app.lastOverlay > 90) { app.lastOverlay = now; postOverlay(); }
   }
@@ -2159,8 +2154,7 @@
     if (app.paused) { requestAnimationFrame(frame); return; }
     try {
       stepFrame(dt, now);
-      if (terrain && terrain.active) terrain.render(renderer, scene, camera);
-      else renderer.render(scene, camera);
+      renderer.render(scene, camera);
     } catch (e) {
       if (!app.errOnce) { app.errOnce = true; fail('그리기 오류: ' + e.message); }
     }
@@ -2169,16 +2163,6 @@
 
   // ------------------------------------------------------------ Java → JS
   window.PetApp = {
-    exportVillage: function () {
-      try {
-        if(app.interior>=0) throw Error('Exit the building before opening native village');
-        if(!app.world||!app.robots.length) throw Error('Village is still loading');
-        // Force full detail and neutral local geometry; do not export low-detail proxies.
-        var rigs=app.robots.map(function(r){return r;});
-        if(rigs.length!==33||rigs.some(function(r){return !r||!r.group;}))throw Error('All 33 original robot rigs are required');
-        return GtpVillageExport.transfer([MV.root,MV.far],rigs,Android);
-      }catch(e){if(Android.villageAbort)Android.villageAbort(String(e.message||e));}
-    },
     /** Java 가 처음 한 번 넘기는 장면 정보 — 가슴 LED 프레임 표를 받아 둔다. */
     chest: function (json) {
       try {
@@ -2519,11 +2503,10 @@
     },
     pan: function (dx, dy) { panCamera(dx, dy); updateCamera(0.016); },
     twist: function (da) { app.cam.az += da; updateCamera(0.016); },
-    pinch: function (scale) { app.cam.dist = clamp(app.cam.dist / scale, 2.0, terrain && terrain.active ? 620 : 420); updateCamera(0.016); },
+    pinch: function (scale) { app.cam.dist = clamp(app.cam.dist / scale, 2.0, 420); updateCamera(0.016); },
     stats: function () {
       // 한 프레임을 그린 직후의 그리기 호출·삼각형 수(헤드리스 검사용)
-      if (terrain && terrain.active) terrain.render(renderer, scene, camera);
-      else renderer.render(scene, camera);
+      renderer.render(scene, camera);
       var i = renderer.info.render;
       return { calls: i.calls, tris: i.triangles, geos: renderer.info.memory.geometries, texs: renderer.info.memory.textures };
     }
@@ -2539,8 +2522,7 @@
         parentVis: app.robots[0].group.parent ? app.robots[0].group.parent.visible : null,
         hidden: app.hidden ? app.hidden.length : -1
       } : null,
-      cam: camera.position.toArray(),
-      terrain: terrain ? terrain.stats() : null
+      cam: camera.position.toArray()
     };
   };
 

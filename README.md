@@ -1,79 +1,1207 @@
-# Rust-llm-pet-gtp
+# 🐾 Rust-llm-pet-gemini
 
-Independent GTP edition based on [Rust-llm-pet-gemini](https://github.com/HSH88888/Rust-llm-pet-gemini/tree/main) (v4.2.1). Upstream MIT license retained. Original Rust engine, weights, Android source, Three.js assets and build tools imported. Existing GTP procedural terrain prototype retained at `rust-pet/src/infinite_map.rs`.
+> **Gemini 버전** — Claude 판(원본 [Rust-llm-pat-100](https://github.com/HSH88888/Rust-llm-pat-100) 계열)의
+> 3D 마을을 **Three.js(WebView)** 로 되돌리고, 뇌를 **Rust-llm-brain v0.3.0** 으로 갈아 끼운 저장소입니다.
+> 두 앱은 나란히 설치됩니다(`com.hsh88888.rustpet.gemini` / `com.hsh88888.rustpet.claude`).
 
-## Status
+## ✨ v4.2.2 — 🏎 자동차 경주 속도 2배 · 바퀴 18~36바퀴로 경기 시간 10~15분 유지
 
-- Stage 1: source import and separate Android package (`com.hsh88888.rustpet.gtp`).
-- Stage 2 implemented: Rust procedural terrain JNI + bounded asynchronous streaming + camera-relative rendering (Floating Origin). Device verification pending.
-- Stage 3 implemented as opt-in native terrain preview: Rust/wgpu, GPU meshes, instanced trees, Android NativeActivity entry, desktop window. Full village/robot rendering, PBR, HDR and shadow maps remain pending.
-- Build/runtime verification pending. Original signing key deliberately excluded. Alpha builds use a debug signer; use a separately managed stable key for distribution. The shared update registry needs a GTP entry before in-app updates work.
-- Historical screenshots and documentation remain in the [upstream repository](https://github.com/HSH88888/Rust-llm-pet-gemini/tree/main/docs).
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.2.2` / versionCode `422`).
 
-## Local verification
+- **🏎 자동차 최고 속도 2배** — `CAR_TOP` 을 v4.2.1 의 2배로 올렸다. 스쿠터 12.0 · 경차 13.6 · 세단 15.2 ·
+  스포츠카 17.0 · 랠리카 18.8 · 슈퍼카 21.0 m/s (모터·타이어·숙련도 튜닝은 그대로).
+- **⏱ 경기 시간은 그대로 10~15분** — 필드 평균 속도로 바퀴 수를 고르는 범위를 **18~36바퀴**로 늘리고,
+  속도 2배로 커진 가속·코너 감속 손실을 보정해 목표를 780초 → **720초(12분)** 로 잡았다.
+  실측: 1:1 경기(차 등급 2·3·5, 모터2·타이어2) **13.5 · 13.4 · 13.8분**, 4대 자동차 그랑프리 21바퀴 **898초(15.0분)**, 8대 그랑프리 25바퀴.
+- **🎞 출발·곡선 보간 끊김 0** — 경주차는 스냅숏의 진행도로 서킷 곡선을 따라 이으므로(`pet3d.js`) `SNAP_DIST` 문턱을 쓰지 않는다.
+  출발(Call→Run) 첫 스냅숏도 경로 진입으로 처리하고 진행도가 가리키는 서킷 좌표로 맞췄으며, 그랑프리 뒷줄의 음수 진행도(출발선 뒤)도
+  경로로 이어 그린다. 헤드리스 크롬 실측(8대 그랑프리, 846스냅숏 · 25,380프레임 · 420초): 프레임당 최대 이동 **0.594m**,
+  0.8m 넘는 스냅 **0** · 정지 프레임 **0**, 차선 최대 **1.90m**(한계 2.35m), JS 오류 0.
+- **🧪 검증** — `cargo test --release` **266 + 7 통과**, 자바 단위 테스트 **67 통과**.
 
-`cd rust-pet && cargo test --release`
+## ✨ v4.2.1 — 🔊 거리 연동 효과음 · ⬇ 앱 안에서 업데이트 · 상단 두 줄 동그라미 · 넓힌 숲과 트랙 바닥
 
-`cd terrain-preview && cargo test`
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.2.1` / versionCode `421`).
 
-For Android, install JDK/SDK/NDK, run `./android/build-native.sh`, then `cd android && ./gradlew testDebugUnitTest assembleDebug`.
+사용자가 **“소리를 넣어 줘(외부 음원 없이, 확대하면 그쪽 소리가 크게)”** · **“앱 안에서 업데이트 확인·설치”** ·
+**“동그라미가 작아 누르기 어렵고 위 가장자리에 붙었다, 2줄째에 🔊·⬇ 를”** · **“나무를 표시한 곳까지 넓게”** ·
+**“호수 건너로도 이동하게”** · **“클로드 판처럼 트랙 바닥 라인”** · **“서킷 바닥 Z-fighting·연석 깨짐”** 을 요청했다.
 
-## Stage 2 — streaming terrain
+- **🔊 외부 음원 0개 효과음 + 거리 감쇠** — `assets/audio.js` (약 16KB, MP3/WAV 없음). WebAudio 오실레이터·노이즈·MIDI 음계로만 만든다.
+  엔진(레이싱 카트·범퍼카) · 레일·바람(롤러코스터) · 뱃고동 화음(유람선) · 진자 바람(바이킹) · 로봇 감정 ‘띠링’ · 시상식 ‘팡파르’.
+  매 프레임 **카메라에서 각 소리 발생원까지의 거리**로 게인·좌우(스테레오 팬)를 잡는다 — 실측 감쇠 0m 1.00 · 10m 0.41 · 20m 0.22 · 40m 0.096 · 80m 0.034 · 170m 0.
+  첫 **사용자 터치**에서 `AudioContext` 를 열고(자동재생 정책), `onPause` 면 `suspend()` · `onResume` 이면 이어서 낸다. HUD 의 🔊 로 끄고 켜며 그 상태는 앱을 다시 열어도 남는다.
+  검증: `OfflineAudioContext` 2초 렌더 **RMS 0.174 · 피크 0.552**(소리가 실제로 나온다) · 초기화 오류 0.
+- **⬇ 앱 안에서 업데이트** — `UpdateCheck`(순수 Java 파싱·버전 비교) + `Updater`(확인·내려받기·sha256 검증·설치) + `ApkFileProvider`(androidx 없이 30줄).
+  `https://raw.githubusercontent.com/HSH88888/update-list/main/versions.json` 에서 `package`(없으면 `id`)로 찾아 `version_code` 를 견주고, 새 버전이면 **지금 → 새 버전·바뀐 점·크기** 를 보여 준 뒤 내려받아 설치 화면을 띄운다.
+  `INTERNET` · `REQUEST_INSTALL_PACKAGES` 권한과 ‘알 수 없는 앱 설치’ 왕복(권한을 켜고 돌아오면 이어서 설치)을 넣었다. 테스트 8개(파싱·id 대체·비교·`4.2.10 > 4.2.9`).
+- **⭕ 상단 두 줄 동그라미** — 첫 줄 6개(💰 📒 👁 🏠 🚗 ⛶) 크기를 32dp → **42dp(화면 폭에 따라 37~42dp)**, 위 안전 여백 6dp → **12dp**.
+  그 **바로 아래 줄**에 같은 크기로 **🔊 소리 · ⬇ 업데이트** 를 놓았다(한 줄 6개까지 자동으로 늘어난다). 세로 `LinearLayout` 의 줄로 넣어 **요약 줄과 겹칠 수가 없고**,
+  말풍선 최저 높이도 두 줄 + 요약 줄 아래로 계산한다(`HudTopBarTest` 5개: 6개+칩이 화면 안에 들어오는가 · 34dp 이상인가 · 말풍선이 두 줄을 침범하지 않는가).
+- **🌳 숲을 넓혔다** — 산림욕장 안 176그루 → **470그루**, 자리도 x 89~174 · z −54~126(가로 85m × 세로 180m, **15,224m²** — 예전 5,040m²의 3배).
+  길·테두리·물에서 비켜 심고(검사: 물 위 0 · 길 위 0), 꽃 91곳. 둘레 숲 띠도 호수 건너 북쪽까지 이었다.
+- **🚙 호수 건너까지 이동** — 카메라 팬 한계 ±210/±180 → **±520**, 줌아웃 420 → **620m**, 하늘 돔 1400 → 2600m(끝이 보이지 않게), 그림자 상자도 같은 범위.
+  호수 북쪽(제2의 마을 자리)은 비워 두고 가장자리에만 숲 띠를 둘렀다. **물·다리 위에 서 있던 나무는 0그루**(`MV.inWater` 로 강·호수·다리·개울을 피한다).
+- **🛣 트랙 바닥 라인(클로드 판 방식)** — 조깅 트랙은 클로드 판과 같은 배치로 가운데 ±0.45m 두 줄 + 가장자리 ±(hw−0.075) 두 줄(폭 6cm).
+  서킷은 흰 경계선(폭 12cm) + 가운데 ±1.7m **점선 두 줄**.
+- **🧹 서킷 바닥 Z-fighting·연석 깨짐 0** — 어깨 0.030 · 아스팔트 0.075 · 선 0.090 · 연석 0.096m 로 층을 4~5cm 씩 벌리고,
+  아스팔트·선·연석에 **polygonOffset(−1/−2/−3)** 을 주었다(전역 굽기 `MV.bakeStatic` 이 offset 을 잃지 않게 묶음 키에도 넣었다).
+  연석은 회전한 상자 대신 **곡선 법선을 따라 뽑은 연속 리본**(빨강·흰색 4점마다)으로 바꿔 커브에서 겹치거나 삐져나오지 않는다.
+  카메라가 멀어질 때 바닥이 줄무늬로 비치던 그림자 acne 도 `normalBias 0.03 → 0.08` 로 없앴다.
+- **🧪 검증** — `cargo test --release` **266 + 7 통과**, 자바 단위 테스트 **67 통과**(새 테스트 13).
+  헤드리스 크롬(SwiftShader): 페이지 오류 **0**, 기본 시점 그리기 호출 246 · 삼각형 366k, 전체 조감 903 호출.
 
-128 m chunks, a 13 × 13 active window (at most 169), Rust seed-based height/normal/color/tree data, protected 1.28 km square central town, capped single-worker requests, GPU geometry disposal, vegetation distance culling, local ground placeholder and camera-relative rendering beyond 2 km. The camera can explore the procedural landscape up to the explicit signed chunk safety bound (±8,000,000 chunks), not mathematical infinity. Original robot AI/economy/navigation remains in the authored town. Procedural settlements and robot travel outside the town are future work. Three.js remains the temporary GPU renderer. `node tools/gtp-terrain-test.js` checks the streaming planner, local coordinates and interpolation; `cargo test --manifest-path terrain-preview/Cargo.toml` checks the Rust generator. No APK/device validation is claimed.
+## ✨ v4.1.6 — 카트 핸들·앞바퀴·로봇 팔 연동 · 트랙 위 방해물 0건 · 롤러코스터 정차 · 바이킹 진자 · 집 20종 · 동쪽 산림욕장
 
-## Stage 3 — Native graphics alpha
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.1.6` / versionCode `416`).
 
-The new `native-renderer/` crate links the original `rust-pet::infinite_map` directly. It does not call JavaScript and does not add dependencies to the original AI crate. Terrain uses shared indices, one GPU vertex buffer per resident chunk, at most three chunk uploads per frame, eviction at the edge of a 169-chunk window, and one shared instanced tree mesh. Camera coordinates remain f64 and are translated relative to a chunk origin before converting to f32. WGSL provides diffuse/hemisphere lighting, depth and distance fog. wgpu selects a supported backend; the Vulkan backend is preferred by the platform implementation but not guaranteed. The native preview displays a flat placeholder in the original town's protected region, not its buildings or pets. It deliberately leaves the existing WebView simulation as the default.
+사용자가 **사진 두 장으로 서킷 아스팔트 위의 더미 차·부스·수풀·타이어를 지적**하고,
+**“핸들과 앞바퀴, 로봇 팔이 같이 움직이게”** · **“롤러코스터가 한 바퀴 돌고 승강장에서 5~6초 서 있게”** ·
+**“바이킹을 실제처럼 진자 운동으로”** · **“집 종류 10가지 더”** · **“서킷 오른쪽 빈터에 큰 산림욕장 + 나무 20종·꽃 5종”** 을 요청했다.
 
-Desktop: `cargo run --release --manifest-path native-renderer/Cargo.toml`. Drag, scroll to zoom, WASD/arrows to pan, Q/E to rotate, R to reset, Esc to exit.
+![동쪽 산림욕장 — 나무 20종·꽃 5종·산책로·데크](docs/gemini-v4.1.6-park.png)
 
-Android arm64: run `./android/build-native.sh`, then `./android/build-wgpu.sh`, then `cd android && ./gradlew assembleDebug -PnativePreview=true`. Tap the **3D** button in the original HUD to open the native preview; drag to explore, pinch to zoom, system Back to return. Builds without the property keep the native activity disabled. Android requires a complete NDK and a supported GPU. No device test or successful compilation is claimed until CI reports it. The CI APK is debug signed and is not a production release.
+![서킷 — 아스팔트 위 더미 차·부스·수풀 0건](docs/gemini-v4.1.6-circuit.png)
 
-## Stage 4 — linear HDR and PBR lighting
+- **🎡 카트 조향이 생겼다** — `MV.makeKart` 가 핸들 원판(`steer`·`rim`)과 앞바퀴 2개(`axle`)를 차체 굽기(`MV.flatten`)에서 떼어 내
+  따로 달고, `pet3d.js` 가 **화면에서 60fps 로 보간되는 `r.face` 의 각속도**로 조향각을 만든다(스냅숏 0.5초가 아니라 프레임 기준).
+  앞바퀴는 최대 ±20°, 핸들은 최대 ±88.8° 돌고, `robot.js` 는 운전 중(`p.driving`)이면 양팔을 앞으로 뻗어 핸들을 잡은 자세로 바꾸고
+  **조향 방향쪽 팔이 앞·아래로, 반대쪽 팔이 뒤·위로** 움직인다(실측: 좌팔 −1.48 ~ −0.96 rad, 우팔 −0.96 ~ −1.48 rad).
+  서킷 한 바퀴(1,290프레임) 실측 — 조향 −1.0~+1.0, 바퀴 −20.1~+20.1°, 핸들 −88.8~+88.8°, **회전 방향과 조향 부호 불일치 0건**(0.2°/프레임 넘게 도는 790프레임).
+- **🧹 서킷 위 방해물 0건** — 트랙 위에 세워 둔 **더미 차 5대**(`works.js` `carAt` 3대 + `pet3d.js` 서킷 주행 2대)를 없애고,
+  아스팔트를 밟고 있던 **마샬 초소**(66,66)→(70,56), **팀 텐트 2동**(18,58·30,66)→(34,65·55,63), **서킷 안쪽 나무 5그루**(→산림욕장),
+  **타이어 스택 4곳**(북쪽 직선 위 → 직선 바깥 z 52.2), 서쪽 헤어핀 타이어(−110~−96), **건초 더미 3개**를 트랙 밖으로 옮겼다.
+  출발·결승 게이트 다리는 반폭+1.35m(4.75m)로 넓혀 주행선 밖에 세웠다.
+  검증(굽기 전 장면 4,693메시 · 서킷 중심선 460표본): **아스팔트(반폭 3.4m) 위 0건 · 안전 여유 1.2m 안 0건**.
+  남은 24조각은 `trackTrim` 으로 표시한 **트랙 시설**(출발 게이트·피트 월·PIT LANE 표지)뿐이다.
+- **🎢 롤러코스터가 승강장에 선다** — `t = c * 0.055` 로 쉬지 않고 돌던 열차를 **한 주기 = 정차 5.5초 + 주행 18.2초**로 바꿨다.
+  주행은 양 끝에서 속도가 0 인 곡선(`s - sin(2πs)/2π`)이라 출발·도착이 부드럽다. 실측: 정차 **5.5초**(속도 정확히 0),
+  정차 중 4칸이 모두 승강장 반경 1.5m 안(t = 0 · 0.988 · 0.976 · 0.964), 주행 최고 속도 0.11/초.
+- **🏴 바이킹이 진짜 진자가 됐다** — `0.36 + sin(c*0.62)*0.5`(중심이 0.36 치우쳐 한쪽으로만 크게 흔들림)를 버리고 **0 기준 좌우 대칭**
+  `57.3° · sin(2πt/7.5)` 로 바꿨다(진자 길이 12m·중력과 같은 주기). 실측: 각도 **−57.3°~+57.3°, 평균 0.000**, 각속도 최대 **0.838 rad/s**(= 아래 0° 지점),
+  최고점에서 0 — 아래에서 가장 빠르고 양 끝에서 느려진다.
+- **🏠 집 모양 20종** — 기존 10종에 **초가집 · 벽돌 2층집 · 북유럽 빨간집 · 검은 박공집 · 파란 지붕집 · 층층 다락집 · 아치 창집 · 돌담 집 ·
+  발코니 탑집 · 베란다 별장** 을 더했다. `houses.js` 빌더 20개 = `MV.HOUSE_STYLE_NAMES` 20개 = `econ::HOUSE_STYLES` 20개가 **같은 순서**(검사로 이름 대조),
+  `pick_house_style` 은 성향마다 네 가지를 돌려 준다(20종 모두 한 번씩은 나오는지 테스트가 확인). 로봇이 집을 올리면 엔진이 새 모양을 골라 보낸다.
+- **🌲 동쪽 산림욕장** — 서킷 오른쪽 대지 밖 빈터(x 96~166 · z 14~86)에 **순환 산책로 2.1m + 오솔길 3개**, **나무 데크 전망대**(난간·계단·그늘막),
+  **원두막 쉼터**(6각·초가 지붕·걸상), **벤치 9 · 램프 8 · 이정표 2 · ‘산림욕장’ 안내판**, 마을에서 이어지는 길을 지었다.
+  **나무 20종**(소나무·잣나무·전나무·참나무·느티나무·은행나무·단풍나무·자작나무·벚나무·버드나무·포플러·플라타너스·밤나무·대나무·야자수·매화나무·이팝나무·향나무·동백나무·오동나무)을
+  수형·색감·수피를 다르게 지어 **176그루**, **꽃 5종**(해바라기·튤립·라벤더·코스모스·수국)을 화단 9곳에 심었다(마을 동쪽 가로수 4그루도 새 나무).
+- **🧪 검증·성능** — `cargo test --release` **259 + 7 통과**(집 20종 테스트 추가), 자바 단위 테스트는 CI 에서 통과.
+  헤드리스 크롬(SwiftShader)으로 마을 전체를 같은 시점에서 v4.1.5 와 비교: 그리기 호출 **1,048 → 1,050**(집 근처) · 1,240 → 1,236(서킷),
+  삼각형 380k → 432k. 새로 심은 나무·집·산책로는 전역 굽기(`MV.bakeStatic`)가 합쳐 **호출은 그대로**다. 페이지 오류 0.
 
-Native preview uses a 2048² directional depth shadow map with 3×3 PCF, a linear RGBA16Float HDR color target, Cook–Torrance GGX/Smith/Schlick direct illumination, analytic hemisphere ambient, distance fog and an ACES-fitted tone-map pass. Time of day changes the sun direction/color/intensity, sky color and exposure (desktop T/Y; Android advances one simulated hour per real minute while the preview is active). Resize recreates HDR and depth attachments; the shadow projection is texel-stabilized. HDR means internal floating-point rendering to an SDR swapchain, not HDR10 display output. Natural materials currently use dielectric roughness derived from vertex colors; full texture-based PBR, metallic robot materials, image-based lighting, cascaded shadows, physical atmospheric scattering and original village models are future work. Device performance and Android runtime require verification.
+## ✨ v4.1.5 — 1인칭 60fps 시선 · 실행하면 기본 화면(전체 화면은 ⛶ 로만)
 
-## Stage 5 — procedural regions (world generator v2)
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.1.5` / versionCode `415`).
 
-The shared Rust geography module defines 2,048 m regions, stable settlement IDs, three settlement sizes, a connected orthogonal trunk road grid, local streets, deterministic lots and four building archetypes. Regional ridges, seeded meandering rivers, lake basins and forest exclusion zones share global coordinates; adjacent chunks calculate the same heights/normals. The native renderer bakes simple roads, raised river crossings, water surfaces and roof/window building meshes into chunk-local GPU buffers, released with the chunk. 169 active chunks and three uploads/frame remain the cap. The original 1.28 km protected core is retained; generated geography starts outside its transition. Terrain generation version 2 changes the unedited outer landscape of previous previews. Legacy WebView receives shared terrain height/forest changes but the new road/building/water mesh rendering is native-only. Water is opaque, schematic and flat (no flow/refraction); road routing is grid-based, not realistic terrain-aware pathfinding. Settlements are visual only, not yet inhabited by AI; no persistent edits or building interiors. CI verifies Rust tests, WGSL and software Vulkan before Android packaging.
+사용자가 **“1인칭으로 하면 화면이 2프레임마다 끊기는데 60프레임으로”** · **“처음 실행할 때 전체 화면이 안 되어야 하고, ⛶ 누르면 전체 화면”** 이라고 했다. 둘 다 고쳤다.
 
-## Stage 6 — bounded native rendering performance
+- **👁 1인칭 시선이 60fps 로 이어진다** — `updateCamera` 가 0.5초마다 오는 엔진 스냅숏의 `p.yaw` 를 그대로 읽어서,
+  시선이 **0.5초에 한 번(2fps)** 튀고 그 사이 29프레임은 얼어 있었다. 이제 화면 쪽에서 60fps 로 보간되는
+  **로봇 몸통 방향**(`r.face` — `robot.js` 가 `group.rotation.y` 로 쓰는 값)을 쓴다. 규약은 `yaw = π - face`
+  (로봇 정면 `(sin(π-face), -cos(π-face))` = 카메라 시선 `(sin yaw, -cos yaw)`). 걸음 방향(가감속)·경주차 곡선·
+  놀이기구 좌석·대화 상대를 모두 따라가므로 **걷기·주행·탑승에서 시선이 몸과 같은 방향**을 본다.
+- **⛶ 전체 화면은 버튼으로만** — `MainActivity` 의 `immersive` 기본값이 `true` 이고 `onCreate` 가 `applyImmersive(true)`,
+  `onObserver` 는 인자를 무시하고 늘 `applyImmersive(true)` 를 불러서 **켜자마자 시스템 바가 사라지고 ⛶ 로 풀리지도 않았다**.
+  시작은 `immersive = false` · `applyImmersive(false)`, `onObserver(on)` 는 `applyImmersive(on)` — 앱을 다시 열면 언제나 기본 화면.
+  (HUD 쪽 `setFullscreen` 은 원래대로 두 바를 숨기고 `⛶` 를 띄운다.)
+- **🧪 검증** — `cargo test --release` **258 + 7 통과**, 자바 단위 테스트 **54 통과**. 1인칭 시선은 렌더 없이 같은 계산
+  (`stepFrame`)을 16.67ms 간격으로 30프레임/스냅숏 돌려 실측했다(같은 입력 · 같은 하네스로 v4.1.4 와 비교):
 
-Three terrain index levels (16×16, 8×8, 4×4 block meshes) preserve every original boundary vertex; chunks with road/water/building meshes keep full resolution to avoid overlay mismatch. Two tree LOD meshes are GPU-instanced in separate batches. Conservative AABB camera and light frustum culling skips offscreen geometry and shadow casters. A single CPU worker creates meshes asynchronously, with six in-flight jobs total and at most three render-thread uploads per frame. Stale unwanted results are discarded; resident geometry is capped at 169 chunks and 64 MiB of mesh vertex data, prioritized by distance. This budget excludes driver allocation overhead, shared buffers, textures and CPU allocations. Dynamic HDR/depth resolution uses 50–100% scale (Android initial 75%) and bilinear upscale, adjusting based on one-second presentation-cadence windows, not GPU timestamps. Target 60 FPS is a control objective, not a device benchmark. Desktop title and Android logcat (`GTP PERF`) report actual frame cadence, draw counts, triangles across passes, LOD counts, pending chunks and estimated memory. Tests cover LOD boundary topology, frustum rejection, resolution hysteresis and worker output. Physical-device performance remains unverified.
+  | 장면 | v4.1.4 시선 | v4.1.5 시선 |
+  |---|---|---|
+  | 걷기 (2.8 m/s 원호) | 97% 프레임 정지 · 0.5초당 1회 · 최대 **10.03°**/프레임 | 2% 정지 · 0.5초당 **29회** · 최대 **0.78°** |
+  | 제자리 회전 (1.2 rad/s) | 97% 정지 · 최대 **25.78°** | 0% · 0.5초당 **30회** · 최대 **0.86°** |
+  | 경주차 (10 m/s · 서킷) | 98% 정지 · 최대 **14.06°** · 진행방향 오차 최대 12.4° | 최대 **0.54°** · 진행방향 오차 중앙값 0.03° · 최대 4.4° |
+  | 롤러코스터 | 97% 정지 · 최대 **17.40°** · 오차 최대 17.7° | 0% · 최대 **0.59°** · 오차 최대 4.8° |
 
-## Stage 7 — native society alpha
+  네 장면 모두 `camera` 시선과 몸통 방향의 차이는 **0.000°** — 시선이 곧 몸이 보는 쪽이다.
 
-12 independent native avatars reuse the original shared PetBrain (374,768 parameters, per-robot personas and emotional inference). The model maps experienced event phrases to its existing 120 mood states; a separate utility policy combines energy, money, inventory, mood, nearby partners and learned action values. Reward EMA and bounded exploration adapt the five actions (rest, work, trade, explore, share); skill exchange and PetBrain::absorb adapt individual personas, not autonomous LLM weight expansion. Robots traverse adjacent procedural settlement centers on trunk roads, produce goods, sell inventory to finite local markets, rest and share skills. New market credit creation, wages, consumption and dividends are explicitly accounted. Each robot retains 128 event memories and persistent skills/values/credits/positions; 128 markets max. Single worker owns the model and simulation, with one pending tick at a time and latest snapshot only; 4 tick/s requested while preview is open. State checksum, validated bounds and atomic replacement; existing brain persistence is reused in a separate directory. The native save is intentionally independent of the legacy WebView town, not a live migration; do not claim continuous offline simulation or existing trained-state transfer. Android uses app-private native-society-v1, desktop uses GTP_SOC_SAVE_DIR or home/.rust-pet-gtp/native-society-v1. Saves every 80 ticks and on normal close/suspend. Corrupt society saves are preserved and run read-only. Simple color-coded 3D avatars are rendered in both PBR and shadow passes, mood intensity changes scale. Desktop F follows robot 0; logs GTP SOCIETY expose metrics. No physical collision/navigation mesh, dialogue generation, new emotion classes, robot-to-robot neural model retraining, or full legacy avatar migration yet.
+## ✨ v4.1.4 — 레이싱 6~10 m/s · 12~18바퀴 · 트랙 안·겹침 없음 · 차량 튜닝 · 한 손가락 지도 이동
 
-## Stage 8 — integration alpha APK
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.1.4` / versionCode `414`).
 
-The CI build runs Rust core/native and JS regression tests, a 240-frame Vulkan smoke test requiring live robot actions and visible chunks, Android unit tests and an arm64 APK build. Packaging checks include signature verification, package/version, native activity declaration, both native libraries, 16 KiB ZIP/ELF alignment and SHA-256. Download the `rust-pet-gtp-native-debug` artifact from [Actions](https://github.com/HSH88888/Rust-llm-pet-gtp/actions); extract the ZIP and install the APK on ARM64 Android 8+ with compatible Vulkan/graphics support. Tap 3D to enter the new world. The APK is a debug-signed integration alpha, not a production release. CI debug keys may differ between builds; Android may reject an update to an APK signed by a different key. Do not uninstall an existing copy without preserving its data. No physical Android device execution or full native replacement of the original village is claimed. Existing legacy town remains separate. The original Gemini repository is not modified.
+사용자가 **“이건 경쟁하는 속도가 아니다, 걸어가는 속력보다 한 서너 배 빨라야지”** · **“트랙 폭 안에서만, 로봇끼리 겹쳐서는 안 되고”** ·
+**“각 차의 튜닝으로 성능을 올리는 기능”** · **“한 손가락은 이동, 두 손가락만 각도”** 라고 했다. 네 가지를 한 번에 고쳤다.
 
-## v4.3.7 — original village migration alpha
+![레이싱 — 트랙 폭 안·겹침 없음](docs/gemini-v4.1.4-racing.png)
 
-The 3D entry now exports actual original authored meshes from the current WebView village, including existing house choices, props, factory, harbor, solar farm and amusement geometry, as well as all 33 original robot rigs. The bounded binary converter preserves positions, normals and vertex/material colors, with averaged texture colors. The new wgpu PBR/HDR/shadow renderer imports the meshes, restores the original camera center, and streams generated terrain beyond the central protected area. MainActivity saves/closes the original Rust session before NativeVillageActivity opens the SAME files directory and continues its existing World/Brain/economy using JNI. Native rendering reads the live original snapshot and original robot IDs/positions/yaw. A separate 12-robot demo is not started on Android in this mode. Back restores the original menus; native overlay offers text conversation and robot selection. No original saves are overwritten by the separate society. Current migration is partial: textures, transparency, animated rides/robot limbs/vehicles, building interiors, sound and full HUD are not yet native; original controls remain accessible via Back. Mesh export is performed at each entry, not every frame. Imported mesh memory is separately bounded to 128 MiB; mobile rendering performance and activity lifecycle require device validation. This is not a complete replacement of the legacy renderer.
+실제 러스트 엔진 8대 그랑프리 스냅숏(헤드리스 크롬 · SwiftShader): ① 옆에서 본 세 차선 주행 ② 8대가 서로 겹치지 않고 ③ 남쪽 직선에서도 흰 선 안쪽.
 
-## v4.4.0 — GTP Living World (new default game)
+- **🏎 속도를 진짜 레이스로** — v4.1.2~4.1.3 은 45바퀴를 5분에 보여 주려고 `CAR_RACE_SCALE = 5`(5배속)를 곱해
+  차가 화면에서 **초속 40~125m** 로 지나갔다(402m 한 바퀴 3~6초). 이제 배속을 끄고(1.0), 차 속도표
+  `CAR_TOP` 도 보행(1.8~2.4 m/s)의 **3~4배인 초속 6.0~10.5m** 로 다시 그렸다
+  (스쿠터 6.0 · 경차 6.8 · 세단 7.6 · 스포츠카 8.5 · 랠리카 9.4 · 슈퍼카 10.5, 모터·타이어 튜닝하면 최대 13.9).
+  바퀴 수는 고정값 대신 **필드의 실제 평균 속도**로 12~18바퀴를 고른다(`laps_for_runners` — 코너·가속 손실을 60점으로 재어
+  한 바퀴 평균을 낸다). 실측: 3등급·모터2·타이어2 **15바퀴 12.5분**, 무튜닝 3등급 8대 그랑프리 **14바퀴 14.6분**,
+  빠른 판 18바퀴 11.5분 — 요청한 **10~15분** 안에 들어온다.
+- **🛣 트랙 폭 안에서만, 차끼리 절대 안 겹친다** — 서킷 반폭 3.4m(화면 `works.js` 의 `CIRCUIT_HW` 와 같은 값) 안에서
+  **차선 중심 −1.9 · 0 · +1.9m 세 차선**을 쓴다. 차체(길이 2.2m · 폭 1.4m)가 흰 선을 밟지 않도록 차선 한계는 **±2.35m**.
+  매 틱 `econ::keep_apart()` 가 ① 앞차가 16m 안에 들어오면 **빈 옆 차선으로 1.2 m/s 로 부드럽게 비켜 추월**하고
+  ② 옆도 막혔으면 앞차 속도에 맞춰 따라가며 ③ 그래도 한 틱(0.5초)에 3~5m 를 가므로 마지막에 **위치로 밀어내는
+  안전장치**가 차체 상자가 겹치지 않게 한다. 출발 그리드도 세 차선 × 줄로 나눠 세운다(예전엔 네 바퀴를 같은 자리에).
+  검증: 8대 그랑프리 전 주행에서 **차선 이탈 0건 · 차체 겹침 0건**(같은 차선 최소 간격 4.7m). 3D 화면 실측(실제 스냅숏을
+  넣은 헤드리스 크롬, 60fps 보간 96표본): **도로 밖 0 · 겹침 0 · 중심선 최대 2.01m · 카트 최소 간격 1.90m**.
+  덤으로 결승선을 지난 차가 시작선으로 순간이동해 보이던 것, 화면이 좌표로 차선을 재다 코너에서 3m 까지 어긋나던 것을
+  고쳤다(이제 **엔진이 준 차선값**을 그대로 쓴다). 맨몸 그랑프리에서 로봇이 집 안에 박히던 배치 버그도 테스트가 잡아 같이 고쳤다.
+- **🔧 차량 튜닝** — 차고 패널(🚗) 아래 **[🔧 선택한 로봇 차량 튜닝]** → 차종·모터·타이어·로봇 부품 등급과
+  **최고 속도·코너링·가속 수치**, 다음 단계 값, 로봇 잔고를 보여 주고 **[모터][타이어][로봇 부품][차 사기]** 네 단추로
+  바로 올린다. 값과 성능은 화면이 계산하지 않고 **엔진이 계산해 내려준 숫자**(`carTop`·`carGrip`·`carAccel`·`motorCost`…)를 쓴다.
+  새 JNI `nativeWorldTune(handle, petIndex, part)` → `World::tune_car` — 차고·수리소가 쓰는 것과 같은 값표로 돈을 치르고,
+  공장 금고로 넘기고, 장부에 남긴다. 돈이 모자라면 아무것도 바꾸지 않고 그 이유를 한 줄로 알려 준다.
+- **🗺 지도 조작을 지도 앱처럼** — 예전엔 **한 손가락이 각도**를 돌리고 **두 손가락이 지도를 밀었다**. 이제 반대로,
+  한 손가락은 **지도 평행 이동**(`panCamera`), 두 손가락만 **비틀어 회전(az) · 위아래로 고도(el) · 핀치 확대(dist)** 를 맡는다.
+  1인칭 시점은 예전처럼 한 손가락으로 둘러본다. 탭(12px·340ms) 판정은 그대로.
+- **🧪 검증** — `cargo test --release` **258 통과**, 자바 단위 테스트 **54 통과**.
+  새 테스트: 8대 전 주행 트랙 폭·겹침, 12~18바퀴가 10~15분인가, 튜닝이 속도·그립·가속을 올리는가, 사용자가 튜닝하면 돈이 나가고 장부에 남는가,
+  화면 JSON 의 `carTop`/`motorCost`/`toast` 가 그대로 읽히는가.
 
-GTP now launches the Rust/wgpu procedural world directly, without requiring a WebView village export or second 3D screen. It keeps the original game's emotional learning, individualized personalities and autonomous economic life as the conceptual foundation, not the exact legacy village or save. The original Gemini repository remains independent. The GTP-native society has 12 residents, context-conditioned action values, persistent recent player conversations, direct emotion teaching, and a user-triggered gated neural consolidation loop. The native Android HUD offers resident selection, follow camera, home, rotate, zoom, pause, conversation, teaching and society statistics. Existing native society saves in app-private native-society-v1 are read with serde defaults for added fields; original legacy saves are not imported or deleted. This is an alpha: native versions of richer legacy rides, vehicle play, interiors and voice/audio have not been implemented; no claim of feature parity or physical-device testing. The 120-state brain is not a generative language model and does not dynamically expand its output classes yet. Training runs asynchronously on the society worker; simulation ticks can pause while it trains.
+## ✨ v4.1.3 — 가슴 LED 복구 · 카트는 서킷에서만 · 걷기 가감속
 
-## v4.4.1 — living town: needs, facilities and animated residents
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.1.3` / versionCode `413`).
 
-The native default game gains two new autonomous goals (Eat and Play), personal satiety and recreation needs, a procedural cafe and small public park in each settlement, and local movement to activity sites. Residents pay explicit costs; cash accounting is unchanged. Older 5-action saves are padded to 7 action values without discarding their existing learned values. Context learning now records the context at the time of decision, not after the reward changed the robot's needs. Display motion is interpolated across simulation snapshots; goal-specific arm and leg joint motion is computed in the shader with matching shadow motion. The HUD displays needs and activity counts. Neural self-play now derives candidate labels from the labelled corpus or global lessons instead of the student's own guessed label, while retaining the prior holdout gate. Robot-specific lessons are not treated as base labels. Model-weight updates are marked dirty even when no new phrase was memorized. These are procedural, low-poly facilities and animation, not photorealistic character rigs or interactive building interiors. Native device validation and the new build remain necessary. The original Gemini repo is untouched.
+사용자가 **“가슴 LED 안 나온다, 코드 분석”** · **“claude 판과 왜 다른지 분석 — 로봇 움직임이 더 바보스러워”** 라고 했다.
+분석으로 찾은 세 가지를 한 번에 고쳤다.
 
-## v4.4.2 — individual residents and village mobility
+![가슴 LED 전/후](docs/gemini-v4.1.3-chest.png)
 
-The native renderer uses stable individual robot palettes and small mesh differences rather than changing body color with a goal. Facial eye and mouth deformation reacts to broad mood classes and blink timing. Residents may pay 12 credits for a faster inter-village electric shuttle, rendered with a bounded vehicle instance buffer. A furnished open-roof cafe and a simple park play structure are visible from the new facility camera menu; this is not free first-person interior navigation or a fully animated amusement ride. Explicit human-taught phrases are retained as bounded personal knowledge and can be transferred by nearby peer sharing, without overwriting the recipient's existing lesson or training the shared neural model on guessed labels. If the model does not recall a lesson, exact-match episodic knowledge can guide the response. Save fields default on migration. All additions are in the GTP repository; build and real Android execution remain to be verified.
+같은 로봇·같은 러스트 엔진 스냅숏(헤드리스 크롬): 왼쪽은 v4.1.2 의 꺼진 가슴 창, 오른쪽은 v4.1.3 의 9×7 도트 LED.
 
-## v4.4.3 — expanding memory and animated recreation
+- **💡 가슴 도트 LED 가 다시 켜진다** — 원인은 인자 개수 한 개였다. `pet3d.js` 의 `bridge(name, arg)` 는
+  `arg` 가 없어도 `Android['ready'](undefined)` 처럼 **인자 1개**를 넘겼고, `Pet3DView.java` 의
+  `@JavascriptInterface void ready()` 는 매개변수가 **0개**라서 안드로이드 WebView 가 호출을 거부했다.
+  그 예외를 `try/catch` 가 삼켜 `ready()` 는 한 번도 불리지 않았고, 가슴 LED 프레임 표
+  (러스트 `chest_table_json()`, 120상태×8프레임)가 화면에 영영 오지 않았다. `screenTap()` 도 같은 이유로 죽어 있었다.
+  이제 `bridge` 는 인자가 없을 때 `Android[name]()`(0개)로 부르고, 안전장치로 Java 도
+  `onPageFinished`·`ready()`·첫 `push` 세 곳에서 `PetApp.chest()` 를 한 번만 보낸다(`sceneSent` 플래그).
+  덤으로 가슴 LED 창이 앞으로 나오면서(9mm) 웃는 입을 가리던 것도 고쳤다 — 입을 LED 앞(0.252)으로.
+- **🏎 카트는 자동차 서킷에서만** — `travel_speed` 가 목표가 14m 멀면 `(차 속도, true)` 를 돌려줘서
+  차 있는 로봇이 공원 잔디·인도·상가 길 한복판을 카트로 달렸다. 이제 **차를 타는 것은 오직 S자 서킷 위 주행**
+  (자동차 1:1 레이스 · 그랑프리 `Phase::Run`/`Done`)이고, 트랙 밖 이동(출발선 이동 `Phase::Call` 포함)은 전부 걷는다
+  (멀면 1.12~1.25배 빨리 걸을 뿐). 테스트 2개 추가: 트랙 밖 120틱 동안 `driving == false`,
+  그랑프리 내내 탄 로봇은 서킷 중심선 12m 안.
+- **🚶 걷는 로봇이 자연스럽게** — 0.5초 스냅숏 사이를 직선으로 이으니 틱마다 속도가 툭 바뀌고
+  서 있을 때도 가속 없이 튀어나가 기계적으로 보였다(claude 판은 `approach` 관성이 있었다).
+  걷는 로봇은 화면 쪽에서 **임계 감쇠 용수철 + 목표 속도 앞먹임**(ω=8.5rad/s)으로 한 번 더 다듬는다 —
+  실측 최대 속도 변화 0.0200 → 0.0061 m/프레임(3.3배 부드러움), 정상 보행에서의 느리지 않음은 그대로.
+  서킷 경주차의 60fps 진행도 보간(v4.1.2)은 한 프레임도 늦지 않게 그대로 통과(중간 1.74m · 최대 2.29m · 3m 초과 0).
+- **🌲 먼 로봇 통나무화 완화** — 30m 밖을 3조각 나무토막으로 그리던 `LOD_FAR` 를 **68m** 로 넓혔다.
+  기본 시점(70m)에서 화면에 보이는 로봇은 팔·고개·눈·바퀴가 다 움직인다(33마리 중 나무토막 32 → 8,
+  같은 조건 프레임 22.7ms → 5.4ms — 굽기 호출 변화로 더 싸졌다).
+- **🧪 검증** — `cargo test --release` **254 + 7 통과**, 자바 단위 테스트 통과.
+  시상식(실제 엔진 스냅숏)·롤러코스터 경사(오차 0.00°, 경사 ±56°)·레이싱 보간 모두 회귀 없음.
 
-Corrects the walking/shuttle arrival regression to test actual distance and speed. Adds a bounded per-resident expandable intent registry (128 labels, 8 examples each) using character-bigram similarity and an abstention threshold; labels can be added by player teaching, or consolidated from three or more successful observed actions, and propagated to peers. Long-term reward/count aggregates retain action history after the 128-event detailed ring evicts old events. New intent labels are recognitions, not executable novel actions: the 120-state emotion neural model retains its fixed output layer. Intent recognition and lifetime counts appear in the society panel. The park gains a real rotating carousel with shared GPU geometry and a fixed base; shuttle body details and procedural shading are improved. No ride boarding, free-driving controls, full interior navigation or actual Android device validation yet. Existing saves default missing fields. Gemini is unchanged.
+## ✨ v4.1.2 — 롤러코스터 경사·레이싱 45바퀴·60fps 보간·시상식
 
-## v4.4.4 — expanding intent network and executable learned routines
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.1.2` / versionCode `412`).
 
-A bounded 128-input, incrementally growing linear intent classifier adds an output neuron (128 learned prototype weights) for each distinct registered intent. Existing 120-state emotional network remains independent and unchanged; no claim of general LLM self-modification. Existing examples initialize missing legacy weights on classification. Human-labeled action routines can trigger up to two chosen game actions; repeated successful action transitions autonomously register two-action concepts. A bounded request queue respects critical energy/satiety. Travel commands choose a neighboring town, and the same economy governs paid shuttle vs walking; this is destination-directed travel, not steering controls or traffic collision physics. Park play can board one of four reserved carousel seats, consume fare, ride for 24 simulation ticks, then disembark and record reward. The GPU rotates the seated avatar with the carousel and adds rounded rotating car wheels. Save fields are backward-compatible, and tests cover growth, action execution and ride/accounting. Device execution and CI are pending at this commit. Gemini repo is not modified.
+사용자가 **“레이싱은 실제처럼 한 40, 50바퀴 도는 걸로 하고, 1등이 정해지면 레이싱 시상식도 하는 거 추가해 줘”** 라고 했다.
+함께 말한 두 가지(경사에서 수평으로 떠 있는 롤러코스터 열차, 0.5초마다 순간이동하는 레이싱 차)까지 네 가지를 한 번에 고쳤다.
 
-## v4.5.0 — integrated village recovery
+![롤러코스터 경사 비교](docs/gemini-v4.1.2-coaster.png)
 
-The main launcher is once again MainActivity: the authored 33-robot village, all original Three.js geometry, gameplay, economics, UI, interiors, audio, vehicles and rides are reused in GTP. The Rust chunk streamer still extends the map beyond the protected original core. The standalone 12-robot wgpu world is no longer the default or a player-facing mode. The AI icon opens the new per-robot intent teaching UI and existing gated self-improvement. The pure-std expandable intent network is transferred into the main Rust world; learned examples are persisted separately and recognized text can request existing home, job, snack or carousel actions when the selected resident is available. This does not transfer every experimental society feature (e.g. automatic action-sequence discovery or its separate save) or reproduce concept art. Existing GTP save files are not deleted. The original Gemini repository is unchanged. CI verifies the launcher and the full 33-model scene; physical Android execution still requires testing.
+같은 시점·같은 순간(헤드리스 크롬 · 760×560): 왼쪽은 v4.1.1 의 수평으로 뜬 열차, 오른쪽은 v4.1.2 의 레일 각도대로 기운 열차.
+
+- **🎢 롤러코스터 열차가 경사를 따른다** — 열차는 레일 접선(`getTangent`)을 구해 놓고도 `rotation.y`(요)만 맞춰서,
+  오르막·내리막에서도 차체가 **수평으로 떠 있었다**. `rotation.order='YXZ'` 로 두고 `pitch = -asin(tan.y)` 를 넣어
+  차체 정면이 레일과 **정확히 같은 방향**(실측 최대 오차 **0.00°**, 경사 ±56°)을 보게 했다.
+  탑승 로봇도 열차의 **행렬**로 좌석(0·0.62·0)을 잡아 함께 기울고, 차 밖으로 뜨지 않는다.
+  덤으로 로봇이 코스터에서 **반대쪽을 보던 요 규약 오류**(차체 규약 ↔ 로봇 규약)도 바로잡았다.
+- **🏎 레이싱 차가 60fps 로 부드럽게 달린다** — `SNAP_DIST = 4m`(0.5초 틱에 4m 넘게 뛰면 순간이동 처리) 때문에
+  25m/s 로 달리는 차는 **매 틱 순간이동**했다(사실상 2fps). 이제 경주 중인 자동차는 스냅숏의 **진행도(바퀴)** 로
+  서킷 위를 이어 그린다 — 곡선을 가로지르지 않고 차선도 그대로다. 60fps 환산 실측: 프레임당 **중간 1.74m · 최대 2.29m**,
+  3m 넘는 프레임 **0개**(기대값 1.84m/프레임).
+- **🏁 자동차 레이싱이 45바퀴** — 1:1 은 `CAR_LAPS = 45`(18km), 그랑프리는 **40~50바퀴**(차가 넷 이상일 때).
+  실제 속도 그대로면 15~40분이라 폰에서 기다릴 수 없다. 시뮬레이션을 **5배속**(`CAR_RACE_SCALE`)으로 돌려
+  1:1 은 **3.7~5.8분**(차 등급에 따라), 8마리 그랑프리는 **6.6분**에 끝난다. 속도·바퀴 수·시간은 테스트가 함께 검산한다.
+- **🏆 1등이 정해지면 시상식** — 결승선 안쪽 잔디(`-56, 62`)에 **1·2·3단 포디움**이 땅에서 솟아오르고,
+  우승 로봇은 1단(1.05m)에 올라 **왕관을 쓰고 깡충깡충**, 2·3위는 아래 단에서 팔을 들고, 3위 밖 참가자는 뒤줄에서 박수 친다.
+  꽃가루가 계속 내리고 2~4초마다 불꽃처럼 터지며, 1등 자리에는 조명이 내리쬔다. 트로피·배너·깃발도 함께 서고,
+  카메라가 시상식으로 부드럽게 옮겨 갔다가 끝나면 보던 자리로 돌아온다. HUD 장부에는 `🏆 시상식 — 우승 ○○ · 45바퀴 완주 · 상금 …` 한 줄이 붙는다.
+  시상식은 1:1 **16초**, 그랑프리 **20초**.
+
+![v4.1.2 시상식](docs/gemini-v4.1.2-ceremony.png)
+
+- **🧪 검증** — `cargo test --release` **252 + 7 통과**(자동차 45바퀴 소요 시간·시상식·포디움 좌표·JS 상수 일치 검사 포함),
+  자바 단위 테스트 18개 통과. 헤드리스 크롬(SwiftShader)으로 412×915 세로를 그려 JS 예외 0·`#err` 없음,
+  포디움·왕관·꽃가루·조명이 켜지고 시상식이 끝나면 모두 사라지는 것까지 확인했다.
+
+## ✨ v4.1.1 — 산·호수·지평선 · 상단 바 두 줄
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.1.1` / versionCode `411`).
+
+사용자가 v4.1.0 실기기 화면을 스크린샷으로 보내며 **“산과 호수와 강이 없고 지평선이 없네. 그리고 저 UI가 좀 겹치는 부분이 있는데”** 라고 했다.
+세 가지 모두 원인을 찾아 고쳤다 — **민둥들판이 산으로 둘러싸인 호수 마을이 되고, 상단 바는 구조적으로 겹칠 수 없게 되었다.**
+
+| v4.1.0 (수정 전) | v4.1.1 (수정 후) |
+|---|---|
+| ![v4.1.0](docs/gemini-v4.1.0-wide.png) | ![v4.1.1](docs/gemini-v4.1.1-mountains.png) |
+
+같은 시점·같은 스냅숏(412×915 세로, 헤드리스 크롬): 왼쪽은 산도 호수도 없이 대지 끝과 하늘이 뿌옇게 갈라지고,
+오른쪽은 능선 세 겹·호수·강이 들어왔다.
+
+- **🏔 산이 없던 진짜 이유** — `core.js` 에는 산을 세우는 `mountainRange()` 가 있었지만 **부르는 곳이 한 군데도 없었다**
+  (`buildNature()` 의 `// 먼 산맥` 주석 다음 줄이 바로 `distantForest()` 였다). 즉 지형이 아니라 **호출 누락**이었다.
+  봉우리를 콘으로 하나씩 세우면 멀리서 '콘 여러 개'가 흩어진 것처럼 보여서, **이어진 능선 띠**로 다시 만들었다 —
+  원 둘레를 봉우리 수만큼 접어 올린 띠에 정점 색으로 공기 원근(아래는 옅고 위는 진한)을 넣고, 거리별로 세 겹
+  (760m 초록 · 990m 청록 · 1215m 푸른 회색)을 겹쳤다. 한 겹이 그리기 호출 1번이다.
+- **🌊 호수** — 코드에 아예 없었다. 마을 북쪽 들판(`x 10 · z -250 · 반지름 118×62`)에 만들었다: 흔든 물가선 →
+  모래 둑 → 얕은 물 → 넓은 수면. 수면은 물결 캔버스 텍스처를 `frame()` 이 아주 천천히 흘려 반짝이고, 섬 하나·나룻배·부두를 두었다.
+  서쪽 강이 이 호수로 흘러들고, 동쪽 강은 마을 동쪽을 돌아 나간다.
+- **🌅 지평선이 뿌옇게 뭉개지던 것** — 대지(`PlaneGeometry 5200`)가 하늘돔(r 1400)과 만나는 자리에서 안개색(`#bfe4ff`)과
+  하늘 그라디언트 바닥(`#e6f5ff`)이 어긋나 **더 밝은 띠**로 갈라져 보였다. 하늘 그라디언트의 지평선 지점을 **안개색과 같은 색**으로
+  맞추고(안개 460~1400m), 대지 끝이 100% 안개에 잠기게 해 경계를 없앴다. 이제 지평선은 능선이 만든다.
+- **📱 상단 바가 겹치던 것 (사용자 제보 스크린샷의 겹침)** — 칩은 topBar 안에 있는데 **요약 줄(`chromeText`)만 root 에
+  `topMargin = iconSize + 20dp` 고정 여백**으로 얹혀 있었다. 펀치홀·상태바 안전 여백(`insetTop`)이 큰 폰에서는 칩 줄만 그만큼 내려가
+  요약 줄이 칩·아이콘과 **같은 높이에서 겹쳤다**(스크린샷의 `펫: 루루 · 1,00…` 가 아이콘 뒤로 들어간 모양).
+  topBar 를 **세로 두 줄 묶음**(칩·아이콘 줄 + 요약 줄)으로 바꿔 여백과 무관하게 겹칠 수 없게 했고,
+  아이콘 폭 계산에서 왼쪽 간격을 6개분으로 바로잡고(예전엔 5개로 세어 3dp 넘쳤다), 말풍선이 요약 줄을 덮지 않게 최소 높이를 조정했다.
+- **🧪 검증** — 로컬 헤드리스 크롬(SwiftShader)으로 412×915 세로 화면을 그려 확인: JS 예외 0 · `#err` 없음.
+  같은 시점(`az -0.35 · el 0.32 · dist 390`)에서 그리기 호출 **753 → 704**, 삼각형 319,871 → 313,685.
+  기본 시점(70 · 0.60) 395 호출, 낮은 시점(0.18) 498 호출. 렌더 결과는 `docs/gemini-v4.1.1-*.png`.
+
+## ✨ v4.1.0 — 한 집 두 명 30마리 · 그랑프리 · 카트 정면 · 두뇌 자기개선
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.1.0` / versionCode `410`).
+
+대기 중이던 다섯 가지를 한 번에 넣었다 — **마을이 두 배로 붐비고, 경주가 그랑프리가 되고, 차가 앞을 보고 달린다.**
+
+- **🏘 한 집 두 명 · 주민 30마리** — 집 15채에 **룸메이트 둘씩**(2h·2h+1번이 h번 집, 현관 앞에 0.55m 옆으로).
+  새 주민 18마리(콩이·두리·반디·모찌·구름·라미·하루·봄이·단추·요요·치치·나래·뽀글이·초코·밤이·포롱·미미·솜이)에
+  **각자 이름·성격·색·귀/꼬리·목소리 톤**(`voice::PROFILES` 33개)·성격 믹스(`persona` 33명)를 주었다.
+  룸메이트는 처음부터 친밀도 0.56으로 시작하고, 둘 다 집에 있으면 20~55초마다 **살림 대화**를 나눠 친밀도·기분이 오른다.
+  심판 휘슬·상인 장돌·은행장 금술은 일하는 자리 옆 숙소에서 산다(총 33마리).
+- **🏁 그랑프리** — 4·6·8마리가 **20~30바퀴**를 돈다. 심판(휘슬)이 개최 → 출발 → 5바퀴마다 중계 → 판정 → 시상.
+  상금은 참가비(25만×인원) + 협동조합 후원금이고 **1·2·3위 45%·22%·11% + 참가상 22% 균등**(나머지 원은 우승자에게).
+  차가 넷 이상이면 자동차 그랑프리(중계 2.2배속). **대회가 열리면 카메라가 출발선으로 부드럽게 이동**하고,
+  화면을 만지면 곧바로 수동 시점으로 풀린다.
+- **🏎 카트가 옆으로 가던 것 (사용자 제보 `개선 1번`)** — `MV.makeKart` 정면은 **+X**, 로봇 정면은 **+Z** 인데
+  `r.kart.rotation.y = r.face` 로 그대로 써서 **정확히 90° 틀어져** 있었다. `r.face - π/2` 로 고치고,
+  차체·바퀴를 키워(길이 1.9m · 바퀴 r0.26) **운전석을 원점에 두어 로봇이 좌석 안에 올라타게** 했다.
+  헤드리스 실측: 세 방향 모두 **차체 정면 ↔ 진행 방향 오차 0.17°**(수정 전 90°), 로봇 발높이 카트+0.30m.
+- **📱 S25 펀치홀 상단 여백** — `applyInsets()` 가 `systemBars()` 만 읽어 컷아웃(전면 카메라)을 몰랐다.
+  `displayCutout` 안전 여백을 **전체 화면에서도** 확보하고, 3D 화면은 끝까지 채우되 **HUD 상·하단 바만** 안전 여백 안으로 넣었다.
+- **🧠 자기개선 두뇌(antigravity 하이브리드)** — `selfplay.rs`: ① **자기대결 경계 탐색**(가장 헷갈리는 감정 쌍을 찾아
+  학습 문장·씨앗 문장에 말투를 흔든 경계 문장을 스스로 만들어 봄) ② **Holdout 게이트**(쉬운 문장·어려운 문장·가르친 문장을
+  한 문장 가르칠 때마다 다시 재서 하나라도 잃으면 그 가르침만 되돌림) ③ **EWC**(기준점에서 멀어진 중요한 가중치를 탄성처럼 잡아당김).
+  실측(가르친 문장 12개 상태): 경계 48문장 중 **13 보강 · 경계 통과 37→48 · 확신 0.57→0.89 · 어려운 59%→58%(-1문장) · 쉬운 80%→87%(+2문장)**.
+  24시간 백그라운드 서비스가 4시간에 한 번 조용히 돌린다(`nativeWorldSelfImprove`).
+- **⚡ 30마리 60fps** — 로봇 한 마리는 구운 뒤에도 20여 메시다. 33마리를 다 그리면 호출이 40% 늘어나므로,
+  **카메라 30m 밖 로봇은 같은 생김새의 3조각 대체 메시 하나로**(`farProxyFor` → `MV.flatten` 으로 1메시) 그린다.
+  실측(768×1664 SwiftShader · 같은 시점): v4.0.1 15마리 **521 호출 · 115.3ms** · v4.0.1 코드에 33마리면 **614 호출 · 163.5ms** → v4.1.0 33마리 **331 호출 · 65.1ms**(v4.0.1 15마리보다도 1.8배 빠름).
+- **💾 `world_state.bin` v10 마이그레이션** — 옛 15마리 저장을 30마리로: 0~9번 그대로, 옛 심판·상인·은행장(10·11·12)은 30·31·32,
+  옛 보람·솔이(13·14)는 주민 10·11. **친밀도 행렬·거래 장부·로그의 로봇 번호까지** 새 번호로 옮긴다.
+- **📊 72시간·168시간 시뮬레이션** — 30명 기준 **파산 0 · 자산 기준 빈곤 0**, 3일 뒤 평균 잔고 296만·행복 0.98·그랑프리 85판(출전 510). 7일째에도 파산 0(평균 240만, 행복 0.96, 그랑프리 199판).
+  돈이 새지 않는지도 검사한다(공장 생산 + 지원금 + 전력 판매 − 구입 = 마을 총액 증가).
+- **🧪 검증** — `cargo test --release` **254 통과**(그랑프리 4~8인 20~30랩·72시간 30명 경제·룸메이트·v9 저장 이전·자기개선/망각 방지 테스트 포함).
+  `village-check` JS 예외 0 · 소품 337 중 건물 안 0 · 길 한복판 0 · 집 15채. `motion-check` 한 손가락 네 방향 v1.4.2 일치 · 두 손가락 1:1 유지.
+  `grandprix-check`(새 검사 스크립트) 카트 정면 오차 0.17° · LOD(먼 27/가까운 4) · 출발선 카메라 이동·터치 해제 확인.
+
+## ✨ v4.0.1 — 한 손가락 방향 · 가슴 LED 상태창 · 머리 위 감정 표현을 v1.4.2 그대로
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.0.1` / versionCode `401`).
+
+사용자가 v4.0.0 실기기에서 **“한 손가락으로 했을 때 위아래가 반대로 됐고, 애들 가슴의 상태 표시 창이 없어졌고,
+감정 표현하는 게 사라졌다”** 고 제보했다. 세 가지 모두 v1.4.2 커밋 `3e6b605` 원본과 대조해 원인을 찾고 그대로 이식했다.
+
+- **🖐 한 손가락 위아래가 반대였다 (원인 확인)** — v1.4.2 `onMove` 는 `pitch += dy * 0.006`(아래로 끌면 카메라가 올라간다),
+  v4.0.0 은 `el -= dy * 0.004` 로 부호가 반대였다(좌우 `yaw -= dx` 는 같았다 — 사용자 제보와 일치).
+  v1.4.2 식 그대로 **좌우 0.008rad/px · 세로 0.006rad/px · 12px 누적 데드존 · 고도 0.12~1.45rad** 로 맞췄다.
+  `motion-check` 에 한 손가락 상하·좌우 합성 터치 검증을 넣어 **네 방향 모두 v1.4.2 식과 오차 0**임을 수치로 남긴다.
+- **💡 가슴 LED 상태창** — 그리는 코드와 `chest.rs` 프레임 표는 그대로 있었지만, LED 평면이 검은 유리 패널 앞면에서
+  **1mm** 앞에 있어 마을 거리(30~200m)에서는 깊이 정밀도가 0.5~13mm 라 **검은 유리가 LED 를 덮었다**. 9mm 앞으로 옮기고
+  깊이 쓰기를 꺼서 어떤 거리에서도 점이 가리지 않게 했다. 헤드리스 실측: 캔버스 점등 864~1,332px · 평면 z 0.246.
+- **😊 감정 표현** — v3.x 로 다시 쓰면서 v1.4.2 의 **글리프 텍스처(`glyphTexture`)·`GLYPH_BY_EFFECT`·`spawnEffect`·`updateEffects`** 와
+  상태별 스폰 규칙(`state.face.effect`·`effectCount`, 충전 중 `bolt`)이 통째로 빠져 있었다. 원본 코드를 손대지 않고 되살려,
+  로봇이 1.4~3.0초마다 머리 위로 하트·음표·번개를 띄운다. 헤드리스: 200프레임 중 136프레임에 기호가 떠 있음(최대 22개).
+- **🎥 첫 화면 시점** — v4.0.0 만 시작 시점이 200m(다른 곳은 70m)여서 로봇이 4~5px 로 보였다. `PetApp.home()` 과 같은
+  **70m·고도 0.60** 으로 맞춰, 시작하자마자 가슴 상태창과 표정이 읽히게 했다.
+- **🧪 검증** — `cargo test --release` **245 통과**. `village-check`: JS 예외 **0** · 그리기 호출 **1,060**(서킷 1,092) 유지 ·
+  소품 337개 중 건물 안 0 · 길 한복판 0 · 상점 진열장 12품목. `motion-check`: 걷기·자동차 보간 회귀 없음,
+  두 손가락 1:1 유지, **한 손가락 네 방향 v1.4.2 일치**.
+  로봇 클로즈업: `downloads/rust-pet-v4.0.1-로봇확인.png` — 가슴 도트 LED(루루, 노랑-초록)와 머리 위 😍 아이콘·감정 기호가 보인다.
+
+
+## ✨ v4.0.0 — v1.4.2 의 따뜻한 렌더 위에 v3.4.0 의 큰 마을 · 60fps 굽기 · 차 보간
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `4.0.0` / versionCode `400`).
+
+사용자가 S25에서 **v1.4.2(클로드판 build-2)는 60프레임 + 따뜻하고 진한 색감으로 잘 도는데, v3.4.0은 60프레임이 안 나온다**고
+골라 주었다. 그래서 앱의 **보는 감각(렌더러·조명·그림자·색감·로봇 리그·상하단 HUD·두 손가락)** 은 v1.4.2 그대로 두고,
+**v3.4.0에서 완성한 큰 마을(놀이공원·서킷·태양광·상가·집 15채 타원)** 을 그 위에 다시 얹었다.
+
+- **🎨 창백함의 원인을 찾아 없앴다** — v3.x 는 `ACESFilmicToneMapping(0.82)` + `outputEncoding = sRGB` 로 중간톤을
+  통째로 밝게 눌렀고, 해 0.82 · 하늘빛 0.32 · 반사 0.09 로 조도를 낮춰 그늘이 회색으로 빠져 있었다.
+  v1.4.2 와 같이 **톤매핑 없음 · 선형 출력 · 해 1.0 · 하늘빛 0.5 · 찬 반사 0.26 · 따뜻한 반사 0.2** 로 되돌렸다.
+- **⚡ 그리기 호출 4,996 → 1,060 (약 79% 감소)** — `core.js` 의 `MV.bakeStatic` 이 마을을 다 지은 뒤
+  **움직이지 않는 조각 전부를 재질(거칠기·금속)별 정점 색 메시 몇 개로 굽는다**(3,292조각 → 31메시).
+  가로수 700그루가 따로 서 있던 먼 들판도 726 → 4메시. `InstancedMesh`(풀·들꽃·자갈·숲)는 인스턴스 행렬을
+  구워 넣어 호출 하나를 통째로 없앴다. 움직이는 것(로봇·자동차·집 15채·관람차 바퀴·코스터 차)은 `keep` 으로 남긴다.
+  로봇은 `MV.bakeRig` 로 52조각 → 28조각(팔·머리·집게 그룹은 애니메이션 단위라 그대로).
+- **🚗 차가 툭툭 끊기던 것 (사용자 제보 "특히 차")** — 서킷 자동차가 `floor()` 로 표본을 골라 0.15초마다 0.9m 씩
+  순간이동하듯 움직였다. **호 길이 표(CIRCUIT_LEN)로 표본 사이를 거리 보간**하고 요(yaw)도 ±0.25m 두 점으로 잡아
+  매 프레임 부드럽게 달린다. 실측: 프레임 이동 **peak/mean 1.00 · 점프 0건 · 최대 0.080m/프레임**, 요 변화 최대 0.021rad.
+- **🌗 그림자가 보이게** — 마을이 300m 로 커져 ±230 그림자 한 장은 22cm/텍셀이었다. 해 그림자 상자를
+  **±42(84m)로 좁히고 카메라가 보는 곳을 따라가게** 했다(4cm/텍셀).
+- **🧱 집 템플릿은 굽지 않는다** — 집 10종 템플릿은 보이지 않는 보관함(`MV.tplRoot`)에 있어, 굽기가 여기까지
+  손대면 나중에 집을 다시 지을 때 빈 껍데기가 나온다. 감춘 그룹은 건너뛰게 했다.
+- **📐 화소 상한 1.5** — S25 의 DPR 3 을 그대로 쓰면 화소가 9배로 뛴다. v1.4.2 는 2 였고, 더 큰 마을이라 1.5 로 낮췄다.
+- **🧪 검증** — `cargo test --release` **245 통과**. 헤드리스(1440×900): JS 예외 **0** · 그리기 호출 **1,060**(서킷 시점 1,092)
+  · 삼각형 36.4만 · 소품 337개 중 **건물 안 0 · 길 한복판 0** · 상점 진열장 12품목 · 집 템플릿 10종.
+  소프트웨어 렌더(SwiftShader) 한 프레임 그리기: **v3.4.0 81.9ms → v4.0.0 14.6ms(5.6배)**.
+  `motion-check`: 걷기 peak/mean **1.01** · 50mm 초과 점프 **0** · 자동차 peak/mean **1.00** · 자동차 점프 **0** ·
+  두 손가락 1:1(40px→40.3px, 비틀기 0.45rad, 핀치 1.857배) · 차 요 평균 0.28°(최대 2.54°).
+  시작할 때 굽기는 한 번, 헤드리스 기준 **209ms**.
+- **⚠ 실기기 미검증** — S25 실제 프레임(60fps), 그림자 세기·터치 손맛, 밤 조명.
+
+
+## ✨ v3.4.0 — 상가를 대지 맨 오른쪽으로 · 집 15채 큰 타원 · 거미줄 길 제거 · 연못·정자 있는 중앙 공원
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `3.4.0` / versionCode `340`).
+
+사용자가 두 번째 사진에 빨간 큰 타원·파란 상가로 표시한 대로 **마을 중심부를 다시 키웠다**. 상가 6칸과 은행은
+**대지 맨 오른쪽(동쪽 외곽 도로 안쪽, x 71)** 까지 밀고, 집 15채는 반지름 고리가 아니라 **가로로 긴 타원**
+(반축 39.2 × 22m) 둘레에 앉혔다. 타원 안쪽은 전부 공원이고 한가운데 분수 광장이 있다.
+
+- **🏘 배치 — 타원 좌표** — 마을 좌표를 `polar(방위, 반지름)` 에서 **`ring(방위, 배율)`** 로 바꿨다
+  (`ring(a, 1.0)` 이 집 고리, `0.56` 산책로, `0.78` 공원 잔디, `0.90` 집 앞마당). 한계는 서쪽 달리기 트랙 동쪽
+  도로(x −19.5), 동쪽 상가 앞 보도(x 64.6), 북쪽 놀이공원 아래 둘레길(z −22.5), 남쪽 서킷 위 둘레길(z 27)이다.
+- **🛒 상가를 맨 오른쪽으로** — 상가 6칸·은행(`71.0, 21.2`)·보도(64.6~75.6)·가로등·벤치·화분을 동쪽 외곽으로 옮기고,
+  마을 광장·음악당은 `(54, −26)`, 과수원은 그 동쪽(62~78, −30~−17.5)에 12그루로 다시 심었다.
+  주차장 진입로도 과수원 밭을 피해 x 76 으로 냈다.
+- **🕸 거미줄 길 제거** — 공원을 바퀴살처럼 찢던 **15갈래 직선 방사형 길**을 없앴다. 대신 집 15채 현관을 한 줄로 잇는
+  **집 앞 순환 오솔길**(`lane_point` — 집 앞 0.895, 집 사이 0.845 로 물러나는 스캘럽)과, 분수 광장에서
+  남·동·북·서로 **완만히 휘어 나가는 4방향 오솔길**(`trail_point`)만 남겼다.
+- **🌳 예쁜 중앙 공원** — 길이 비운 자리에 **연못(나무다리·수련, 남서 316°)** · **정자(북서 134°)** ·
+  **꽃밭(동북 46°)** · **아치(31.3, 6.5)** · **조형물(24, −7)** · 숲(cluster) · 벤치 · 가로등을 채웠다.
+  집과 집 사이 빈 틈도 나무·생울타리·화단으로 이어 붙여, 위에서 보면 한 고리가 아니라 **한 동네**로 읽힌다.
+  놀이공원 쪽은 코스터 앞길을 가로지르던 소품·가로등을 비켜 놓았다.
+- **🎨 화면** — 공원 잔디·산책로·집 앞마당·마을 판을 모두 **타원 스케일**로 다시 그렸다(잔디 반축 39.2×0.78 · 22×0.78).
+  소품은 새 `MV.distToSeg` 로 길 위를 피해 놓는다.
+- **🧪 검증** — `cargo test --release` **245 통과**. 헤드리스: JS 예외 **0** · 그리기 호출 **4,996**(7,000 이하) ·
+  삼각형 43.3만 · 소품 337개 중 **건물 안 0 · 길 한복판 0** · 상점 패널 12품목 · 집 템플릿 10종.
+  `motion-check`: 걷는 구간 peak/mean **1.01** · 50mm 초과 점프 **0** · 최대 프레임 이동 23mm ·
+  두 손가락 1:1(40px→40.3px, 비틀기 0.45rad, 핀치 1.857배) · 차 요 평균 0.22°(최대 1.34°).
+  단위 테스트에 30분 굴리기(건물 통과 0 · 5초 정체 0)와 관중석까지 걷기 검사가 들어 있다.
+
+
+## ✨ v3.3.0 — 상가를 동쪽으로 · 집 15채 한 고리 + 원형 광장 · 집 모양 10종 · 진열장 · 길찾기
+
+사용자가 사진에 표시한 대로 **상가 6칸과 은행을 동쪽(과수원 앞)으로 물리고**, 그 자리까지 주거 단지를 키워
+**집 15채를 24° 고리 하나**에 고르게 앉혔다. 가운데에는 **원형 광장(분수·타일)** 을 그대로 두고 집마다
+광장으로 모이는 방사형 길을 냈다. 집은 **기본 3.9 × 3.4m(몸체 3.6 × 3.0m)** 로 다시 아담하게.
+
+- **🏘 배치** — `LAYOUT_SCALE = 1.0`(설계 단위 = 화면 미터). 마을 반지름 **20.2m**, 집 고리 **17.6m**(24° × 15),
+  가운데 공원 **8.2m** · 산책로 10.4m · 집 앞마당 14.6m. 길목은 집 사이 빈 칸의 가운데(동 84° · 서 276° · 북 180°).
+  상가는 **x 29.8**(보도 23.2~34.2), 은행 **(38.0, 21.2)**, 광장·음악당은 상가 북쪽(27~44, −30.6~−17), 과수원은 그 동쪽(46~82).
+- **⭕ 원형 광장 + 수레바퀴 길** — 분수·조약돌 타일 광장을 가운데 두고, 15채 집 현관 앞 길 → 산책로 →
+  광장으로 **한 갈래씩** 이어진다(화면 리본 + 엔진 경유점 그래프 둘 다).
+- **🏠 집 모양 템플릿 10종** (`assets/houses.js`, `econ::HOUSE_STYLES`)
+  - ① 아담 오두막 ② 박공 기와집 ③ 다락방 2층집 ④ 테라스 하우스 ⑤ 유리 온실집
+    ⑥ 통나무 산장 ⑦ 돔 하우스 ⑧ 모던 큐브(옥상 정원) ⑨ 한옥 처마집 ⑩ 시계탑 저택
+  - 템플릿은 시작할 때 한 번만 짓고 구워(flatten) 두었다가 집마다 복제 — 그리기 호출을 아낀다.
+  - 로봇은 **성향에 맞는 모양**을 고르고(`econ::pick_house_style`), **집을 올릴 때마다 새 모양을 다시 고른다**.
+    저장 판 **v9** 에 `style` 한 바이트가 늘었고, 옛 저장은 성향으로 새로 골라 준다(세이브가 깨지지 않는다).
+- **🛒 상점 진열장** — 상점을 누르면 실내로 들어가는 대신 **무엇을 파는지** 패널이 뜬다.
+  품목 이름·가격·효과가 `econ` 의 실제 표(장비·집 단계·가구·먹거리·취미·음료·충전)에서 그대로 내려온다.
+- **🧭 길찾기 — 순간이동 제거** — 벽에 막히면 옆으로 2.5m 튀던 우회를 걷어내고, 도로를 따라 놓은
+  **경유점 그래프**(공원 고리·집 갈래·길목·상가 보도·은행·놀이공원·차고·공장·태양광·서킷)에서 A* 로 길을 잡아
+  **걸어서** 돈다. 0.5m 격자로 시야(트인 길)를 확인하고, 막히면 길을 다시 잡는다(튀지 않는다).
+- **🎨 색감** — `sRGB` 출력 + **ACES 필름 톤매핑**(노출 0.82) + 따뜻한 햇빛/하늘 균형, 진한 잔디·모래·나무.
+  밤 씬의 가로등 빛 웅덩이와 어두움은 그대로.
+- **🧪 검증** — `cargo test --release` **243 통과**(+방사형 길 연결·15채 고리·집 모양·저장 v9).
+  헤드리스: JS 예외 **0** · 그리기 호출 **4,956**(7,000 이하) · 삼각형 39.6만 · 소품 271개 중 **건물 안 0 · 길 한복판 0**.
+  `motion-check`: 걷는 구간 peak/mean **1.01** · 50mm 초과 점프 **0** · 최대 프레임 이동 26mm ·
+  두 손가락 1:1(40px→40.3px, 비틀기 0.45rad, 핀치 1.857배) · 차 요 평균 0.22°.
+  30분 시뮬: 건물 통과 0 · 5초 정체 0. 상점 패널 12품목 정상.
+
+
+## ✨ v3.2.0 — 마을을 클로드 축척으로 · 집·상가·길·소품 디테일
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `3.2.0` / versionCode `320`).
+
+사용자가 고른 것: **"클로드판이 더 크면 클로드판으로" · "디테일만 훌륭히 살려줘"**.
+배치(북쪽 놀이공원 · 남쪽 그랑프리 서킷 · 북서 공장 · 서쪽 태양광)는 그대로 두고 **마을 전체를 클로드판 축척으로 키우고**, 그 위에 집·상가·길·가로등·나무·소품을 다시 쌓았다.
+
+- **📐 축척 — 한 곳에서 정한다**
+  - `layout.rs` 의 `LAYOUT_SCALE = 1.5` 하나로 마을 반지름 17 → **25.5m**, 집은 **8×7m**(벽 2.9m)로. 엔진은 설계 단위 그대로 계산하고, WebView 는 마을 그룹 하나(`MV.root`)에 이 배율을 건다(`core.js` `MV.S`). 두 값이 어긋나지 않게 테스트가 묶어 둔다(`the_js_village_uses_the_same_scale`).
+  - 로봇 모델 크기는 그대로 — 화면에서 걷는 속도는 1.5배가 되고, 하루 생활·경제 주기는 그대로다.
+  - 상가 6칸도 한 칸 **6.9m 폭**으로 커져 36m 거리, 보도·광장·가로등 간격을 다시 맞췄다.
+- **🏠 집 15채 (클로드판 이상으로)**
+  - 박공 기와지붕(기와 줄 인스턴싱) · 용마루 · 처마널 · 박공벽 · 굴뚝(연기)
+  - 창틀·창살·유리 두 겹·창가 화분·처마 홈통 · 현관문(판 4장·손잡이·채광창) · 차양·현관등·계단·발매트·문턱
+  - 우편함(깃발)·집 표찰(1~15호) · 화단·낮은 울타리(집마다 다름) · 마당 소품(빨래줄 / 의자·탁자 / 물동이·장작) · 덤불
+- **🏪 상가 거리** — 줄무늬 차양(물결 술) · 테두리·조명이 있는 입체 간판(글자는 그대로) · 진열창(창살·유리·진열대) · 출입문·발매트·처마 등 · **업종별 소품**(공구·벽돌·소파·과일 상자·카페 테이블·충전 기둥) · 옆·뒷면 창과 서비스 문·환기구·쓰레기통 · 보도 타일·연석·가로등·벤치·화분
+- **🛣 길·바닥** — 길가 연석 두 줄 · 자갈·풀포기·들꽃 인스턴싱 · 맨홀 · 옅은 물웅덩이 · 잔디 얼룩 · 길 가장자리 요철
+- **💡 가로등·공원** — 돌 기단·홈 파인 기둥·등롱 유리·꼭지, **밤에 등 아래 빛 웅덩이** · 벤치·쓰레기통·화분·안내판 · 분수 수반 타일·물 반짝임·연꽃 · 공원 정자·음수대·산책로 네 갈래
+- **🌳 나무** — 둥근·뾰족(소나무)·꽃나무·가을색 4종 + 덤불, 길을 따라 리듬 있게. 나무·집·소품은 정점 색으로 구워 그리기 호출을 아꼈다.
+- **🎢 놀이공원·서킷** — 코스터 지지 기둥 72개 · 관람차 보조 기둥·가새, **캐빈은 중력대로 수직 유지** · 인필드에 팀 텐트·연못·갈대·건초·마샬 초소 · 피트 레인 끝 진입/진출 램프 · 남쪽 스트레이트 스폰서 보드 · 정문 밖 버스 정류장
+- **🚗 자동차 경기는 카트에 타고** — 엔진이 `driving` 을 내려 주고, 화면이 로봇 밑에 카트를 붙인다
+- **🧭 길찾기 손질** — 커진 건물에 막혀 서성이는 일을 없앴다(문 앞 경유점을 건물 밖으로, 도착 판정 0.5m, 막히면 옆으로 비켜 가기). 서킷 마지막 표본 구간에서 차가 트랙 밖으로 튀던 버그도 잡았다.
+- **🧪 검증** — `cargo test --release` **235 통과**(+4: JS/러스트 축척 일치 · 서킷 한 바퀴 연속성 · 5초 정체 없음). Android 테스트 · JS 예외 0.
+  - 30분 시뮬: 건물 통과 0 · 같은 자리 5초 정체 0 · 경제 파산 0
+  - 배치 검사(헤드리스): 소품 283개 중 **건물 안 0 · 길 한복판 0**
+  - 그리기 호출: 마을 전체 4,933 · 서킷 5,269 (7,000 이하) · 삼각형 약 47만
+  - 두 손가락 1:1 · 차 요(평균 0.22°) 그대로
+
+## ✨ v3.1.0 — 클로드판 로봇 리그 · 0.5초 스냅샷 보간 · 두 손가락 1:1
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 APK (패키지 `com.hsh88888.rustpet.gemini`, versionName `3.1.0` / versionCode `310`).
+
+"로봇이 전처럼 움직이지 않아" · "로봇 디테일을 클로드판 그대로" · "두 손가락이 반대로 움직여" · "차가 옆으로 가" 네 가지를 한 번에 고쳤다.
+
+- **🤖 로봇 = 클로드판 리그 그대로 (`assets/robot.js` 신규, 1,000줄)**
+  - 캐터필러 트레드·기어 4 + 사각 섀시·리벳·집게 팔(손목 관절·집게발) + 쌍안경 헤드(유리 렌즈·반짝임) + 개성 안테나 4종
+  - **가슴 9×7 도트매트릭스 LED** — 러스트 `chest.rs` 가 만든 120상태 프레임을 그대로 재생(Java 가 `nativeScene()` 을 화면에 한 번 넘긴다)
+  - **머리 위 이름 + 보유 금액 표**(클로드판과 같은 흰 알약·금액 색), 감정 이모지, 말풍선, 선택 링, 바닥 그림자
+  - 표정은 `state.face`(눈·입·꼬리·앞발)대로, 몸짓은 `state.motion`(bounce·tremor·breathHz·tilt·blinkRate)대로 — 판단은 엔진이, 화면은 재생만.
+- **🎞 0.5초 스냅샷 보간 (`pet3d.js` `Track`)**
+  - 스냅샷 두 장을 들고 **0.5초 늦춰** 그 사이를 선형으로 잇는다. 패킷이 늦으면 0.3초까지 외삽, 순간이동(집 귀가·기구 탑승·경기 배치)은 그 자리에서 옮긴다.
+  - 실측(15마리 × 1,180프레임): 프레임 간 최대 이동 **0.140m → 0.033m**, 걷는 틱 안의 속도 들쭉날쭉(peak/mean) **4.09 → 1.03**, 50mm 넘는 순간이동 프레임 **366 → 0**.
+- **🖐 두 손가락 = 지도 앱과 같은 1:1** — `panCamera` 를 화면 1px↔마을 1m 로 환산(`2·tan(fov/2)·dist/화면높이`, 세로는 `/sin(고도)`), 세로 부호·비틀기 방향 수정. 실측: 손가락 (40,30)px → 마을 (41.6,31.3)px, 비틀기 0.45rad → 지도 0.45rad, 핀치 1.86배 → 확대 1.86배.
+- **🚗 차체 요 = +x 정면 규약** — `MV.makeCar` 는 정면이 +x 인데 로봇(+z) 규약을 쓰고 있었다. 서킷 16지점 × 2대 실측 오차 **평균 0.22° · 최대 1.34°**.
+- **📱 UI 규칙** — 기본 화면은 위·아래 바를 **항상** 보이고, 전체 화면(⛶)을 눌렀을 때만 사라진다(다시 누르거나 뒤로 가면 복귀, 시점 유지, 앱을 다시 열면 기본).
+- **🧪 검증** — `cargo test --release` **231 통과**(건물 통과 30분 검사 1개 추가) · Android 단위 테스트 통과 · JS 예외 0.
+  헤드리스 검사는 `tools/motion-check.js` 로 다시 돌려 볼 수 있다(프레임 이동·손가락·차 방향).
+  ```
+  cd rust-pet && cargo run --release --bin snap_seq -- 40 /tmp/seq.json /tmp/scene.json
+  node tools/motion-check.js /tmp/seq.json /tmp/scene.json
+  ```
+
+## ✨ v3.0.0 — Three.js 복귀 · 새 뇌 이식 · 태양광 협동조합 경제
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 `rust-pet-claude.apk` (앱 이름은 러스트 펫 Gemini, 패키지 `com.hsh88888.rustpet.gemini`, versionName `3.0.0` / versionCode `300`).
+
+세 가지를 한 번에 갈아 끼웠다 — **"1번 저장 버그·말 뭉치, 이 브레인 이식, 그래픽 엔진을 전에 것(Three.js)으로, 집 모형도 그때 모델로, 옆에 태양광 판넬을 깔아 협동조합에 전기를 팔아 애들한테 분배"**.
+
+- **🖼 Three.js 마을 복귀 (`assets/pet3d.js` · `core/town/works/fun/solar.js` · `Pet3DView.java`)**
+  - 순수 러스트 GLES(`gles.rs`·`scene.rs`·`PetGlView.java`)를 걷어 내고, 승인 시안 그대로 **북쪽 3배 놀이공원 · 남쪽 그랑프리 서킷 · 북서 협동조합 공장 · 서쪽 태양광 11열**을 그린다.
+  - v2.0 이후 얻은 것도 JS 로 옮겼다: **월-E 로봇 15마리**(쌍안경 눈·집게 팔·캐터필러·안테나, 고유 색) · **머리 위 감정 아이콘(30감정 이모지)** · **폴짝/팔흔들기/고개끄덕/갸우뚱** · **놀이기구 실제 탑승**(롤러코스터·관람차·회전목마) · **1인칭** · **건물 27곳 탭 → 지붕·앞벽 컷어웨이 실내** · **지도식 두 손가락 팬/줌(최소 2.0)/비틀기 회전** · 이름표·말풍선 좌표를 HUD 로 넘기기.
+  - 오프라인 번들 `three.min.js`(r128) 내장, `NoToneMapping`, 2048² 그림자. 기구(바이킹·자이로드롭·범퍼카·관람차·회전목마·롤러코스터)와 서킷 자동차가 실제로 움직인다.
+- **🧠 새 뇌 `Rust-llm-brain` v0.3.0 이식 (`brain.rs` · `brain_v2.rs` · `model/engram/tokens/persona/corpus_wide/corpus_twist`)**
+  - n-gram 표 + Sparse Attention + **로봇별 MoE**(전문가 6 중 2) · 파라미터 **374,768** · 시드 794,645B · 말뭉치 **2,863문장**(1단계 1,665).
+  - 펫 안 실측(시드 그대로): 학습 95.2% · 새 문장 30 **86.7%** · 일상 60 **90.0%** · 어려운 100 **58.0%**(옛 뇌 50%) · 긴 글 50% · 추론 **120µs**.
+  - **저장 판 2**(`RLLMBRN1`, 친밀도 행렬) · `TAUGHT_LIMIT 1,024` · 교감(`absorb`)·친밀도를 dirty 로 표시해 **8걸음마다·`nativeSave`·`nativeClose`** 저장. 재시작 후 복원을 테스트로 고정.
+- **☀️ 태양광 협동조합 경제 (`econ.rs` · `world.rs`)**
+  - 태양광 11열 발전 → 배전실 → 공장 수전실. **축전 900kW·h** 뒤 남는 전기는 협동조합이 사들이고, 모자라면 바깥에서 산다. 전력이 모자라면 공장 생산이 45~100%로 느려진다.
+  - 수익을 12마리에 **노동 55% + 출자(집 크기) 45%** 로 배당(90초마다·한 로봇 18% 상한). 72시간 시뮬레이션: **파산 0 · 빈곤 0 · 전력 자급 99~100% · 행복 0.987~0.999 · 배당 262만원(한 로봇 최대 10%)** — 전문 `downloads/rust-pet-gemini-v3-경제시뮬레이션.txt`.
+
+**검증:** `cargo test --release` **230 + 7개** · Android 단위 테스트 · 헤드리스 크롬으로 마을 전체/놀이공원/협동조합/서킷/탑뷰/실내/1인칭 렌더 확인 · GitHub Actions APK.
+
+![v3.0.0 — Three.js 마을 전체](docs/gemini-v3-village.png)
+![v3.0.0 — 북쪽 3배 놀이공원](docs/gemini-v3-amusement.png)
+![v3.0.0 — 태양광 11열 → 배전실 → 협동조합 공장](docs/gemini-v3-coop.png)
+
+> **저장 호환:** 마을 좌표가 바뀌어 월드 저장 판을 8로 올렸다. 예전 `world_state.bin` 의 **살림(돈·집·장비·전적·가구·친밀도)** 은 그대로 이어지고 **로봇 위치만 새 마을 시작 자리로** 초기화된다. 뇌는 `brain_v2.bin`(판 2)으로 새로 쓰며, 예전 `pet_brain.bin` 가르침은 이어받지 않는다(새 뇌는 다른 구조).
+
+## ✨ v2.4.0 — 건물을 탭해 안으로 들어가고, 로봇들이 3D로 감정을 나눈다
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 `rust-pet-claude.apk` (앱 이름은 러스트 펫 Gemini).
+
+실기기 화면을 보내며 요청한 두 가지 — **"건물들을 클릭하면 안에다 들어갈 수 있도록"**, **"전에는 로봇들이 서로 감정을 표시하는 애니메이션들이 있었는데"** — 를 넣었다.
+
+- **🏠 건물 탭 → 실내 들어가기 (`scene.rs` · `gles.rs` · `jni.rs` · `PetHud.java`)**
+  - 마을의 건물 **26채**(보금자리 10 · 남쪽 단지 5 · 차고 · 수리소 · 협동조합 공장 · 은행 · 상가 6 · 놀이공원 매표소)가
+    모두 탭으로 골라진다. 로봇이 먼저 찍히면 그 로봇이 골라지고, 빈 곳·건물이면 건물이 골라진다(`Camera::pick_building`, 건물 상자 슬랩 검사).
+  - 들어가면 그 건물의 **지붕과 앞벽을 걷어 낸 3D 실내**로 카메라가 물러나 앉는다 — 집은 **침대·협탭 스탠드·책상·의자·책장·화분·러그**
+    (집 단계가 높을수록 살림이 늘어난다), 차고는 **리프트·공구 선반·오일 드럼·로봇들의 차**, 수리소는 **차를 올린 리프트·공구 벽·작업대·타이어**,
+    공장은 **컨베이어 두 줄·기계 3대·창고 상자·천장 트러스**, 은행은 **창구 카운터·유리 칸막이·금고 문·대기 줄**, 상가는 **진열 선반 3단·
+    카운터·금전 등록기**, 매표소는 **창구·티켓 보관함·요금판**까지 그린다.
+  - **안에 있는 로봇**이 함께 서 있다 — 집은 그 집 주인, 상가·매표소는 상인(장돌), 은행은 은행장(금술),
+    차고·수리소·공장은 그곳에서 일하는 로봇들. 안에서도 이름표·말풍선·감정 아이콘이 그대로 따라다니고, 탭으로 골라 말을 걸 수 있다.
+  - 위쪽 막대에 **건물 이름 · 주인 · 집 단계 · 시설 · 지금 상태**와 **`✕ 건물 나가기`** 가 뜨고, **뒤로 가기**로도 마을에 돌아온다.
+    실내에서는 한 손가락으로 방을 돌리고(정면 ±55°), 두 손가락으로 조금 밀고, 핀치로 방 안까지 당겨 볼 수 있다.
+- **💗 3D 감정·신호 애니메이션 복원 (`scene.rs`)**
+  - **머리 위 3D 감정 아이콘** — 하트·음표·별(반짝임)·번개·물음표·Zzz·물방울·느낌표·화남·먹구름·말줄임·밥그릇·김 등
+    `states` 의 30감정 이펙트를 작은 입체 모양으로 다시 만들었다. 둥실 떠오르며(위아래 bob) 제자리에서 돌고 맥박친다.
+  - **로봇끼리 신호 빛 구슬** — 대화 중인 두 로봇의 안테나 사이로 금빛·민트빛 구슬 세 알이 **포물선**을 그리며 주고받는다.
+  - **몸짓** — 신남/기쁨이면 **폴짝 뛰고**, 대화·기쁨이면 **팔을 들어 흔들고**, 감정의 머리 기울기 값에 따라 **고개를 끄덕이거나 갸우뚱**하며,
+    들뜬 기분이면 안테나가 **빠르게 점멸**한다. 15마리가 한꺼번에 아이콘을 달면 정신없으므로 로봇마다 4.5초 보이고 7.5초 쉰다(대화 중이면 늘 보인다).
+
+**검증:** `cargo test --release` **219 + 6개**(건물 26채 탭 판정·실내가 집 안에 머무는지·모든 이펙트 아이콘·신호 구슬 포물선·아이콘 노출 비율 시험 추가) ·
+Android 단위 테스트 · 셰이더 원본은 v2.3.2 와 같다(이번 변경은 정점 데이터만 만든다) ·
+`snapshot3d` 로 실내와 감정 장면을 소프트웨어 렌더해 확인 · GitHub Actions APK.
+
+![v2.4.0 — 집 안으로 들어가 보기(침대·책상·책장·러그, 주인이 안에 있다)](docs/gemini-v2.4-interior.png)
+![v2.4.0 — 머리 위 3D 감정 아이콘과 안테나 사이 신호 구슬](docs/gemini-v2.4-emotion.png)
+
+## ✨ v2.3.2 — 로봇을 직접 고르고, 코앞까지 당겨 보고, 1인칭에서 나온다 · RT 느낌 반사
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 `rust-pet-claude.apk` (앱 이름은 러스트 펫 Gemini).
+
+실기기에서 직접 써 보고 알려 준 다섯 가지를 모두 고쳤다.
+
+- **로봇 선택이 다시 된다(개선3 "로봇 선택 안됨")** — 진짜 원인은 레이캐스트가 아니라 **탭이 아예 전달되지 않던 것**이었다.
+  `PetGlView` 가 `ACTION_UP` 에서만 `GestureDetector` 를 돌렸는데, GestureDetector 는 `ACTION_DOWN` 을 받아야
+  `onSingleTapUp` 을 부르므로 `nativeGlesPick` 이 한 번도 실행되지 않았다. 이제 손을 떼는 순간 직접 광선을 쏜다.
+  거기에 세 가지를 보강했다 — (1) 맞춤 판정 반경을 0.62 → **0.85**(탑승 중인 로봇은 기구가 데려간 자리에서 찍힌다),
+  (2) 광선이 빗나가도 **화면에서 가장 가까운 로봇**을 잡는 보조 판정(손가락 굵기 34~96px), (3) **이름표·말풍선을 직접 눌러도**
+  그 로봇이 선택된다. 그리고 **역할 로봇(은행원·정비사·공장장, 12~14번)을 누르면 엉뚱한 로봇이 골라지던** 인덱스 버그도
+  고쳤다(`jni.rs` 가 고를 수 있는 로봇을 12마리로 나누고 있었다 → 15마리 전부).
+- **1인칭에서 나가는 길(개선4)** — 로봇 눈높이일 때 하단에 **`✕ 1인칭 나가기` · `‹ 이전` · `🤖 이름` · `다음 ›`** 바가
+  늘 떠 있고, **뒤로 가기**와 **3D 빈 곳 탭**으로도 빠져나온다. `이전/다음` 으로 1인칭을 유지한 채 로봇을 바꿔 볼 수 있다.
+- **카메라 줌·시점(개선1)** — 줌 하한을 6 → **2**(로봇 얼굴이 화면을 채운다, 전체는 260 그대로). 처음 화면은
+  거리 132 → **96**, 시선 0.90 → **0.58** 로 눕혀 마을이 화면 가운데 크게 오고, 하늘·강·먼 산이 위에 남는다.
+- **가로 화면 키보드가 화면을 덮지 않는다** — 입력창에 `IME_FLAG_NO_EXTRACT_UI | IME_FLAG_NO_FULLSCREEN` 을 걸어
+  검은 전체화면 입력창 대신 아래 바에서 바로 입력하고, IME 인셋만큼 하단 바를 올린다.
+- **RT 느낌 반사·광원(개선5, `gles.rs`)** — 정점에 **재질**(`scene::MAT_*`: 매트 0 · 유리 0.45 · 금속 0.65 · 물 1.0)을 실어 보내
+  프래그먼트 셰이더가 **프레넬 환경 반사**(물은 잔물결로 반사 방향이 흔들린다) · **태양 스페큘러**(지수 12 → 160) ·
+  **지평선 대기 산란(태양 쪽 빛무리)** · **발광 글로우**를 그린다. 잔디·흙·천은 매트하게 남는다.
+
+**검증:** `cargo test --release` **210 + 6개**(탭 보조 판정·탑승 로봇 고르기·물/금속 재질·줌 2.0·셰이더 재료 검사 포함) ·
+셰이더 6개를 **glslangValidator(GLSL ES 3.00)** 로 컴파일해 통과(`tools/check-shaders.sh`) · Android 단위 테스트 ·
+`snapshot3d` 로 같은 식을 소프트웨어 렌더해 확인 · GitHub Actions APK.
+
+![v2.3.2 — 처음 화면: 마을이 화면을 채우고 하늘·강·먼 산이 남는다](docs/gemini-v2.3.2-home.png)
+![v2.3.2 — 줌 2.0 코앞의 로봇(금속 재질)](docs/gemini-v2.3.2-robot.png)
+
+## 🩹 v2.3.1 — 앱이 첫 화면에서 종료되던 버그 수정(로봇 JSON 쉼표 누락)
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 `rust-pet-claude.apk` (앱 이름은 러스트 펫 Gemini).
+
+- **원인:** `json::world_json` 의 로봇 객체 포맷에서 `"voiceLines":{}` 와 `"souvenirs"` 사이 **쉼표가 빠져**
+  `"voiceLines":2432"souvenirs":[]` 라는 잘못된 JSON 이 내려갔다. 앱의 `MiniJson` 은 엄격해서
+  첫 화면(`MainActivity.onCreate` → `WorldSnapshot.parse`)에서 예외가 나고, 처리되지 않은 예외로 앱이 종료됐다.
+  (v2.3.0 이 실기기에서 열리자마자 죽던 결정적 원인)
+- **수정:** 쉼표를 넣어 정상 JSON 으로. 이제 `cargo test --release` 가 **엄격한 JSON 문법 검사기**(`strict_json`)로
+  화면에 나가는 모든 JSON(월드 160틱 · 상태 목록 · 반응 · 버전)을 검사하며, 쉼표가 하나만 빠져도 실패한다.
+- **방어:** 앱은 장면 읽기가 실패해도 **지난 장면을 그대로 두고 안내만** 한다(첫 화면 포함 — 더는 죽지 않는다).
+  GL 프레임도 `catch_unwind` 로 감싸 한 프레임의 패닉이 앱 종료로 번지지 않게 했다.
+
+## ✨ Gemini 버전 v2.3.0 — 배경(강·산·구름) · 기구에 실제로 타는 로봇 · 성향별 1,000+가지 표현 LLM
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 `rust-pet-claude.apk` (앱 이름은 러스트 펫 Gemini).
+
+- **마을이 더는 허공에 뜨지 않는다(`scene::plain_into`):** v2.2.0 은 마을 판 가장자리에 흙 단면이 그대로 보여
+  섬처럼 떠 있었다. 이제 판 아래를 **연두빛 외곽 평원**이 받치고, 좌우로 **파란 강 두 줄**이 길게 흐르며,
+  지평선에는 **은은한 푸른 산봉우리 두 줄**이 둘러선다. 하늘에는 **하얀 뭉게구름 10덩이**가 아주 천천히 마을 둘레를 돈다.
+  평원·강은 그림자 아크네가 생기지 않도록 **작은 타일**로 나눠 깔고, 안개(`FOG_START 160 · K 0.0032`)를 조금 일찍 시작해
+  먼 풍경이 지평선 색으로 부드럽게 섞이게 했다.
+- **두 손가락 회전 방향 수정(`PetGlView`):** 비틀기의 각도 변화를 `nativeGlesOrbit` 에 **반대 부호**로 넘겨,
+  지도 앱처럼 **손가락이 도는 방향 그대로** 마을이 돈다.
+- **1,000가지가 넘는 한국어 표현 엔진(`voice.rs`, 순수 러스트·외부 크레이트 0개):**
+  손으로 쓴 **상황 18 × 성향 8 × 활동/마음 문장 288개**와 **감정 30 × 꼬리말 2개(60개)** 를 조합해
+  **2,400여 가지 고유 문장**을 만든다(시험이 1,000개 이상·전부 서로 다름을 `assert!` 로 확인).
+  고르는 일은 **지금 기분(신경망이 낸 120상태 분포) · 성향 축 · 최근에 쓴 문장**에 점수를 매기는 경량 점수판이 하고,
+  사용자가 말을 걸고 가르치고 함께 놀아 준 만큼 그 감정의 표현에 **취향이 붙는다**(`Voice::reward`).
+- **로봇 15마리 각자의 성향(`voice::PROFILES`):** 8축(모험·승부·호기심·장난·성실·감성·수다·느긋) 가중치 벡터로
+  "겁 없는 모험가"(루루) · "승부욕 승부사"(깜이) · "호기심 탐험가"(코코) · "느긋한 몽상가"(나나) · "수다쟁이"(장돌) … 를 나눴다.
+  성향은 **말투**(활동 문장 ↔ 마음 문장) · **기구 취향** · **집에서의 만족감**을 함께 정한다.
+- **기구 연계 — 실제로 탄다(`world::Ride` · `layout::*_cabin`):** 놀이공원에 가면 매표소에 서 있지 않고
+  **성향이 고른 기구** 앞으로 걸어가, **롤러코스터 열차 칸 / 관람차 곤돌라 / 회전목마 목마**에 앉아 기구와 함께 움직인다.
+  기구 좌표는 화면과 생활 틱이 **같은 식**(`layout`)을 쓰므로 좌석에서 떨어지지 않고, 타는 칸은 지붕을 걷어 내고 등받이를 세워
+  로봇이 보이게 했으며, 관람차 캐빈은 **바닥·지붕·네 기둥의 열린 곤돌라**로 바꿨다.
+  모험가·승부사는 코스터와 서킷을, 감성파·느긋이는 관람차·회전목마를 더 좋아한다(탑승 기분·대사도 성향에 맞춰 달라진다).
+- **집에서 쉬면 기분이 좋아진다:** 집에 머무는 동안 기운뿐 아니라 **감정이 평온·기쁨 쪽으로 확실히 회복**되고,
+  **집 등급과 보유 가구 수**가 회복 속도와 폭을 정한다("좋은 집일수록 더 포근하게"). 쉬는 동안에도
+  포근한 휴식·집 자랑 대사가 1,000가지 표현에서 나온다.
+- **기구 경험이 대화로 이어진다:** 최근에 기구를 탄 로봇끼리 만나면 **그 기구 이야기가 화제**가 되고(신호 대화 로그에 두 로봇의 대사),
+  하차·경기 직후·수리소·차고·집에서도 그 상황에 맞는 한마디가 **말풍선**과 **HUD 정보 패널**에 나온다.
+  HUD 에는 **성향 이름·한 줄 소개·지금 한마디·집 만족감·표현 수(2,400여 가지)** 가 함께 보인다.
+
+**검증:** `cargo test --release` 201개(표현 1,000+ 고유성·성향별 추이·기구 좌석 위치·집 기분 회복 시험 포함) ·
+`snapshot3d` 로 배경·기구 탑승을 렌더링해 확인(아래 그림) · Android 단위 테스트 · GitHub Actions APK.
+
+![v2.3.0 — 외곽 평원·강·먼 산·구름](docs/gemini-v2.3-world.png)
+![v2.3.0 — 기구에 탄 로봇](docs/gemini-v2.3-park.png)
+![v2.3.0 — 롤러코스터에 앉은 로봇](docs/gemini-v2.3-coaster-rider.png)
+
+## ✨ Gemini 버전 v2.2.0 — 월-E 로봇 1:1 복원 · 클로드판 마을 디테일 · 선명한 그림자 · 지도식 멀티터치
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 `rust-pet-claude.apk` (앱 이름은 러스트 펫 Gemini).
+
+- **월-E 로봇 1:1 복원(`scene::robot`):** 원본 Three.js 판과 같은 구성으로 다시 지었다 —
+  검은 **캐터필러 궤도 2개**와 바깥 **주황 휠 캡 4개**(빛나는 허브), **각진 메탈 섀시**와 앞판 네 귀퉁이 **리벳 볼트**,
+  **2관절 집게 팔**(어깨 관절·팔꿈치 구·두 손가락·손목 광), **9×7 가슴 도트 매트릭스**(`chest.rs` 의 120상태×8프레임을 그대로 점으로 찍는다 —
+  하트·별·물결·zzz·레이더…), **7×3 입 표시창**, 목 + **쌍안경 카메라 헤드**(카메라 통·액센트 테두리 고리·어두운 렌즈·감정별 눈 LED),
+  머리 위 **개성 안테나 4종**(대화 중이면 빠르게 깜빡). 차에 타면 궤도를 접고 상체만 운전석에 앉는다.
+- **마을 디테일(클로드판 수준):** 집은 단계별로 **기단·문틀·따뜻한 불빛 창문·차양·현관등·계단·박공지붕·용마루·굴뚝·테라스 난간·파라솔·울타리·기둥·유리 탑**을 갖춘다.
+  나무는 원뿔 대신 **정이십면체 수관 3~4덩이**, 가로등은 **전구·갓**, 벤치는 **널·등받이·팔걸이**, 분수대는 **테두리·물·물기둥·물방울**.
+  공원에는 **꽃밭·잔디 포기·자갈**을 흩뿌리고, 광장은 **모래 산책로·분수 마당·동서 길목**으로 나눴다.
+- **왼쪽·오른쪽도 같은 퀄리티:** 차고는 **셔터·간판·주차선·공구장·벽등·타이어 더미**, 수리소는 **리프트·공구 벽·현수등·기름통·안내판**,
+  상가는 **줄무늬 어닝·간판·불 켜진 진열창·문·화분**, 놀이공원은 **입구 아치 등·색 띠·울타리·매표소 창구/어닝/표지판·꽃밭·벤치·쓰레기통·롤러코스터 역/계단**,
+  관람차는 **A자 다리·바퀴살 전구·색 테두리**, 회전목마는 **14조각 줄무늬 천장·전구·울타리**까지 갖췄다.
+- **선명한 실시간 그림자:** 그림자 맵을 **2048²** 로 올리고, 태양 시점 범위를 화면에 보이는 만큼만(`16 + dist·0.3`, 24~110) 좁혀 텍셀을 촘촘하게 했다.
+  PCF 를 **3×3** 로 넓혀 가장자리가 계단처럼 뭉개지지 않고, 햇빛·그늘 대비를 `0.16 + 0.84·ndl` 로 벌려 나무·집·로봇 아래 그림자가 또렷하다.
+- **지도식 풀 멀티터치(`PetGlView`):** 두 손가락 (p0,p1)의 **중점 이동·거리 비율·각도 변화**를 직접 재서
+  **이동**(`nativeGlesPan`, `1/sin(pitch)` 보정으로 화면 1px = 땅 위 같은 거리) · **확대**(`nativeGlesZoom`, 6~260) ·
+  **회전**(`nativeGlesOrbit(twist, 0)`)을 동시에 넘긴다. 손가락이 떨어질 때는 남은 손가락으로 기준을 다시 잡아 좌표가 튀지 않는다.
+- **HUD 잘림 수정(`PetHud`):** 상단 왼쪽 칩은 **한 줄 콤팩트 알약**(폭 제한 + 말줄임)으로 줄이고 아이콘 크기를 화면 폭에 맞춰 계산해
+  **아이콘 6개가 모두 화면 안**에 들어온다. 하단 바는 왼쪽 상태 라벨 폭을 고정하고 한 줄로 줄여 **입력창과 `말하기`/`가르치기` 버튼**이 넓고 반듯하다.
+- **빠르게:** 집·차고 차는 단계가 바뀔 때만 다시 만들어 올리고(서명 비교), 매 프레임 매시는 로봇·놀이기구만 담는다.
+
+**검증:** `cargo test --release` 185개(집·차고·지붕 법선 시험 포함) · `snapshot3d` 로 마을·집 단계별·로봇 미리보기를 그려 원본과 비교 · GitHub Actions APK.
+
+![v2.2.0 — 마을·나무·그림자](docs/gemini-v2.2-village.png)
+![v2.2.0 — 월-E 로봇](docs/gemini-v2.2-robot.png)
+
+## ✨ Gemini 버전 v2.1.0 — 밝고 화사한 파스텔 · 실시간 그림자 · 두 손가락 지도 이동 · 60fps
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 `rust-pet-claude.apk` (앱 이름은 러스트 펫 Gemini).
+
+- **밝은 파스텔 색감 복구:** 셰이더가 저자 색을 제곱해 선형으로 만들고, 태양광 + **하늘/땅 반구광** + 반사광을 더한 뒤
+  제곱근으로 되돌린다(`gles.rs`). 예전 GLES 화면이 어둡고 칙칙했던 진짜 원인은 **땅·원판의 법선이 아래를 봐서**
+  햇빛을 하나도 못 받고 52% 회색으로 깔린 것이었다 — 법선을 바로잡고 팔레트를 파스텔로 올렸다.
+  화면 그라데이션 하늘(맑은 파랑 → 수평선 살구빛)도 셰이더로 그린다. `world::daylight` 바닥은 0.55 → **0.78**.
+- **실시간 그림자 맵:** 태양 시점 **깊이 텍스처 FBO(1536², `GL_DEPTH_COMPONENT24`)** 에 정적·동적 메시를 먼저 그리고,
+  메인 패스에서 PCF 2×2 비교로 그림자를 얹는다. 법선 오프셋 + 텍셀 스냅으로 아크네·흔들림을 잡았고,
+  FBO 가 안 되는 기기에서는 자동으로 그림자 없이 그린다(밝기는 그대로).
+- **두 손가락 지도 이동 + 핀치 확대:** `PetGlView` 가 두 손가락 **중점의 이동**을 `nativeGlesPan(dx,dy)` 로 넘기고,
+  카메라 `target` 이 yaw·거리에 맞춰 대지 위를 평행 이동한다(대지 밖으로 나가지 않게 클램프).
+  줌은 **6 ~ 260** — 로봇 바로 앞까지 당길 수 있다. `[🏘 마을 전체]` 는 팬도 0 으로 되돌린다.
+- **로봇 표정·가슴 LED·안테나:** `scene::robot` 이 120상태의 눈 모양·크기·입 벌어짐·볼터치를 그대로 그린다.
+  가슴에는 어두운 판 위 **3×2 LED 6점**(강도에 따라 2~6점 점등, 마지막 점은 숨쉬듯 깜빡), 귀 끝과 안테나가 감정 색으로 빛나고,
+  **대화 중인 로봇의 안테나는 빠르게 깜빡인다**. 발광은 정점 4번째 값(`aGlow`)으로 셰이더가 스스로 빛나게 한다.
+- **이름표·말풍선이 매 프레임 따라온다:** GL 스레드가 프레임마다 15마리 머리 위 좌표를 만들어 두고(`nativeGlesOverlay`),
+  HUD 는 `Choreographer` 로 **화면 주기마다** 이름표를 옮긴다(월드 락 없음). 고른 로봇은 최근 한 줄 말풍선,
+  **말을 주고받는 로봇들도 각자 신호 기호 말풍선**을 띄운다.
+- **진짜 60fps:** `MainActivity` 의 500ms 타이머가 세계를 굴리던 것을 멈추고, `nativeGlesFrame` 이 **실제 경과 dt(0.001~0.05초)** 로
+  매 프레임 `world.tick(dt)` 한다. 타이머는 이제 읽기만 한다(`nativeWorld`). 동적 매시는 재사용 VBO + `glBufferSubData` 로
+  갈아 끼워 매 프레임 버퍼를 새로 잡지 않고, 정적 매시는 한 번만 올린다.
+
+**검증:** `cargo test --release` 181개(밝기 기준색·그림자·팬/줌 한계 시험 포함) · Android 단위 테스트 · 로컬 release APK 빌드 ·
+소프트웨어 래스터라이저(`snapshot3d`)로 같은 조명·그림자 식을 1080p 로 그려 눈으로 확인.
+
+![v2.1.0 — 밝은 파스텔·그림자·마을](docs/gemini-v2.1-village.png)
+
+## ✨ Gemini 버전 v2.0.0 — 순수 러스트 GLES 3D · 맨몸 달리기 + 자동차 레이싱 · 차고·수리소·놀이공원
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-gemini/releases) 의 `rust-pet-claude.apk` (앱 이름은 러스트 펫 Gemini).
+
+- **Three.js·WebView 완전 제거:** `three.min.js`·`pet3d.js`·`pet3d.html` 을 지우고, `rust-pet/src/gles.rs` 가
+  `libGLESv2.so` C 함수를 **직접 선언**(외부 크레이트 0개 유지)해 GLSurfaceView 위에 매 프레임 직접 그린다.
+  정적 매시(마을·트랙·놀이공원)는 한 번, 동적 매시(로봇·자동차·집·놀이기구)는 매 프레임 러스트가 만든다.
+- **카메라:** 드래그 회전(yaw/pitch)·핀치 줌·화면 좌표→3D 광선 판정(러스트 레이캐스트)으로 로봇 선택,
+  [👁] 로봇 눈높이 1인칭. 관찰자 모드에서는 UI 만 숨고, 화면을 한 번 탭하면 **조용히** 돌아온다
+  (예전의 "화면을 탭하면 UI 가 돌아와요" 알약 안내는 없앴다).
+- **HUD 는 안드로이드 View 로:** 상단 칩·아이콘(자산·장부·로봇 뷰·마을 전체·차고·관찰자), 하단 입력창·말하기·가르치기,
+  로봇 이름표·말풍선, **자산·장부·로봇 정보(인벤토리)·차고/공장** 패널.
+- **맨몸 달리기 타원 트랙(기존 유지):** 로봇 부품(발·관절·모터 5단계) + 장비 + LLM 숙련도가 속도·가속·지구력에 반영.
+- **자동차 S자 서킷(왼쪽 새로):** 구불구불한 헤어핀 4곳의 닫힌 서킷(2바퀴). 차종 6등급(스쿠터→슈퍼카) + 모터·타이어
+  5단계 + LLM 숙련도가 코너링(미리 제동하는 거리)에 반영된다. 둘 다 차가 있으면 자동차 레이싱, 아니면 맨몸 달리기.
+- **차고(자동차 판매·주차 6면)·수리소(로봇 정비·부품·차량 튜닝):** 두 트랙 사이에 배치. 값은 협동조합 금고로 가서
+  생산 배당으로 마을에 돌아온다. 차를 사면 먼 곳으로 갈 때와 서킷에서 **실제 3D 차체**를 타고 달린다.
+- **놀이공원(오른쪽):** 롤러코스터(입체 레일 + 실제로 달리는 열차)·관람차(회전 캐빈)·회전목마·매표소·울타리.
+  입장료를 내고 놀면 기운과 기분이 회복되고 기념품을 받는다.
+- **풍요로운 경제:** 공장이 20초마다 **구체적 물건**(가구 자재·자동차 부품·배터리 셀·로봇 관절 키트·관광 기념품)을
+  생산하고, 60초마다 **생산 배당 + 기본 소득**(3백만원 바닥)을 12마리 전원에게 나눈다. 24시간 가상 시뮬레이션에서
+  **평균 행복도 0.97 · 일 18% / 여가 82% · 파산 0** 으로 확인했다(단위 테스트에 포함).
+- **LLM ↔ 생활 연동:** 말 걸기·가르치기·로봇끼리 대화로 숙련도(0~1)가 자라고, 알바 속도·코너링 판단·
+  업그레이드/대출 판단에 쓰인다. HUD 에 지능 Lv. 로 보인다.
+- **상세 장부·인벤토리:** 로봇별로 무엇을 사고 어디서 벌었는지(품목·금액·잔고)와 집·가구·차·모터·타이어·부품·
+  기념품 목록을 한 화면에서 본다.
+- **버그 수정:** 복귀 시 `nativeWorldReload` 로 디스크 상태를 먼저 읽어 백그라운드 진행을 덮어쓰지 않게,
+  서비스는 어떤 액션이든 5초 안에 `startForeground`, 알림 문구 15마리, 뒤로가기 방어.
+- **저장 v7** — 이전 저장의 돈·전적·가구·가르친 뇌는 그대로 이어받는다(배치가 바뀌어 위치만 새로).
+
+**검증:** `cargo test --release` 176개(24시간 경제 시뮬레이션 포함) · Android 단위 테스트 · 로컬 release APK 빌드.
+
+![v2.0.0 — S자 서킷·타원 트랙·마을·놀이공원](docs/gemini-v2-village.png)
+
+## ✨ Claude 버전 v1.4.2 — 전체 화면·협동조합 공장·마을 은행·10단계 집·로봇 뷰
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-claude/releases) 의 `rust-pet-claude.apk` (v1.4.1 위에 덮어 설치).
+
+- **3D 월드 100% 전체 화면:** 아래쪽 반화면 컨트롤 패널을 없앴다. 위쪽 왼쪽 **컴팩트 칩**(`러스트 펫 Claude · 15마리 · 24h ON/OFF` — 탭하면 24시간 토글),
+  오른쪽 **아이콘**(자산 · 장부 · 로봇 뷰 · 마을 전체 · 소리 · 관찰자 모드), 아래 **슬림 플로팅 바**(선택한 로봇·보유액·집 단계 + 입력창 + 말하기 + 가르치기).
+  **관찰자 모드**를 누르면 UI 가 100% 사라지고 3D 마을만 — 화면을 탭하면 돌아온다.
+- **협동조합 공장(북동쪽):** 컨베이어·생산 기계·창고·일하는 로봇까지 3D 로 지었다. 상가 판매 대금은 **상인 수수료 18%** 와
+  **공장 금고 82%** 로 나뉘고, 금고가 차면 마을 로봇 모두에게 **배당**으로 돌아간다(`econ::factory_split`·`dividend`).
+  더 벌고 싶은 로봇은 **공장·상점 알바**에 스스로 나선다(기존 50만 원 미만 구제 알바 유지).
+- **마을 은행(상가 아래):** 창구 3개·금고·은행장 로봇. **예금 이자**를 주고, 집·장비 값이 모자라면 **대출**해 주며,
+  남는 돈이 생기면 **상환**한다. 모두 닫힌 경제 안에서 옮겨질 뿐 새 돈이 생기지 않는다.
+- **집 10단계:** 1 텐트 → 2 오두막 → 3 원룸 → 4 단층집 → 5 2층집 → 6 테라스집 → 7 정원집 → 8 복층빌라 → 9 저택 → 10 스마트 타워.
+  단계마다 3D 외형(층수·테라스·울타리·날개·기둥·유리 탑)과 방 규모·가구 자리가 실제로 바뀐다. 업그레이드 때는 생활비(`reserve`)를 남긴다.
+- **물건 대폭 확장:** 가구 6→12(소파·스탠드·어항·망원경·게임기·미술 도구), 마트 먹을거리 3→6, 카페 3→6, 취미용품 6종(마트),
+  장비 4→5단계(워프코어). 카페 쏠림을 줄이고 마트·가구점·충전소가 고르게 쓰이도록 밸런스를 조정했다.
+- **신규 주거 단지(남쪽):** 심판「휘슬」·상인「장돌」·은행장「금술」과 새 이웃 「보람」·「솔이」가 사는 집 5채(+예비 자리). 마을 로봇은 12마리, 3D 에는 15마리.
+- **로봇 뷰(1인칭):** [👁] 또는 공장·은행을 탭하면 카메라가 **로봇 눈높이(1.5m)** 로 문 안에 들어간다.
+  끌어서 둘러보고 ▲▼ 로 앞뒤 이동, [나가기]/[마을 전체] 로 조감도 복귀.
+- **파란 하늘:** 그라데이션 스카이돔 + 천천히 흘러가는 3D 구름 + 지평선 둘레의 먼 산과 강. 아침·낮·노을·저녁에 색만 은은하게 바뀐다.
+- **컴팩트 장부 카드:** 화면을 덮던 큰 장부 대신 탭 3개(**요약 · 큰 거래/경기 · 로봇 지갑**). 제목의 `상가 5곳` 오타를 `상가 6곳` 으로 고치고,
+  간식 도배 대신 핵심 흐름(공장 금고·배당·은행·경기)이 보이게 정리했다.
+- **저장 v6:** v5 이하 저장의 돈·전적·가구·가르친 뇌는 그대로. 집 10단계·예금/대출·공장 금고·은행 자본이 더해지고,
+  배치가 바뀌었으니 로봇 위치만 새 마을 기준으로 다시 선다.
+
+**검증:** `cargo test` 160 + 규약 6, Android 단위 테스트 25, 헤드리스 크롬 WebGL 렌더(마을·공장 내부·은행 내부·장부).
+
+![v1.4.2 — 전체 화면 마을·공장·은행·로봇 뷰](docs/claude-142.png)
+
+## ✨ Claude 버전 v1.4.1 — 마을 다시 짓기
+
+- **배치:** 가운데 둥근 마을(집 10채·공원·놀이터) · **왼쪽(서쪽) 따로 떨어진 타원 트랙**(한 바퀴 96m, 호 길이로 고른 속도) ·
+  **오른쪽(동쪽) 한 줄로 붙은 상가 6칸**(장비·건축·가구·마트·카페·**번쩍 충전소**). 마을과는 길로 이어진다.
+- **밤 없음:** 로봇은 시각이 아니라 **배터리(기운)** 를 보고 쉰다. 하늘색만 아침·낮·노을·저녁으로 바뀐다.
+- **지치면 스스로 회복:** 성격·잔고·거리로 `집에서 쉬기 / 마트에서 먹기 / 충전소에서 충전` 중 하나를 고른다(`econ::plan_recovery`).
+  침대가 있으면 집에서 더 빨리 쉰다. 가끔은 지치지 않아도 집에 들러 TV·피아노·요리를 한다.
+- **집 안 보기:** 집을 누르면(판정 넉넉) 그 집 주인이 **집으로 와서** 무엇을 하는지 보여 준다(`nativeWorldVisit`). 방 안에서도 확대·회전·이동.
+- **지도식 조작:** 두 손가락으로 끌기·벌리기·비틀기를 동시에 — 손가락 아래 바닥이 그대로 따라온다. 한 손가락은 기울이기·돌리기.
+- **저장 v5:** v4 저장의 돈·가구·장부·가게 기록은 그대로, 위치만 새 마을로.
+
+## ✨ Claude 버전 v1.4.0 — 무엇이 바뀌었나
+
+**받기:** [Releases](https://github.com/HSH88888/Rust-llm-pet-claude/releases) 에서 가장 최근 `rust-pet-claude.apk`.
+깃허브에 올릴 때마다 자동으로 빌드된다(`.github/workflows/apk.yml`). 앱 이름은 **러스트 펫 Claude** 이고
+원본 앱과 나란히 설치된다. 서명 키가 고정이라 다음 빌드부터는 덮어 설치하면 된다.
+
+원칙: **판단·좌표·애니메이션 프레임은 전부 순수 러스트(외부 크레이트 0개)**, Three.js 는 받은 대로 그리기만 한다.
+
+| | 바뀐 것 | 러스트 |
+|---|---|---|
+| 큰 마을 | 대지 반지름 11.3 → **30**, 집 고리 17, 공원·놀이터 확대 | `layout.rs` (배치의 단일 출처 → `nativeScene`) |
+| 순환 트랙 | 왼쪽 작은 타원(19m) → **마을을 한 바퀴 두르는 고리(138m)**, 관중석·거리 표지 | `layout.rs` |
+| 경주 역전 | 출발 때 속도가 고정되지 않음 — **체력 저하·막판 스퍼트·속도 물결**, 역전 중계 | `econ::Runner` |
+| 경기 중계 | 카메라가 선두를 따라가고 위쪽에 **순위 막대**(진행률·거리 차·역전 횟수) | `json` race |
+| 상가 5곳 | 씽씽 장비 · 뚝딱 건축 · 포근 가구 · 냠냠 마트 · 달콤 카페가 **붙어 있는 상가 거리** | `econ::Purchase` |
+| 거래 장부 | [📒] 누가 어느 가게에서 무엇을 얼마에 샀는지, 내기·응원·알바까지 | `econ::Deal` (저장됨) |
+| 집 완공 | 집을 사면 카메라가 그 집으로 날아가 **색종이 축하** | — |
+| 집 안 | 집을 콕 / [🏠] — 집 단계별 방, 산 가구(침대·화분·책장·주방·TV·피아노), 로봇이 **자기/요리/독서/TV/피아노** | `world::home_activity` |
+| 닫힌 경제 | 알바비는 **상인·심판 지갑에서** 나온다(둘 다 바닥일 때만 마을 지원금, 장부에 기록) | `econ::wage_payer` |
+| 낮과 밤 | **실제 한국 시각** — 22시~6시 반은 모두 집에서 잔다, 가로등·밤하늘 | `world::daylight` |
+| 가슴 LED | 9×7 점 화면, **120상태마다 다른 애니메이션**(하트 박동·비·zzz·레이더·불꽃…) | `chest.rs` |
+| 감정 이해 | 일상 상황 표현 233개 + 상황 문장 230개 추가, 재학습 — 처음 보는 일상 문장 **42% → 95%** | `lexicon.rs`·`corpus.rs` |
+| 왜 이 표정? | 말하면 어떤 단어가 어떤 감정을 움직였는지(부정 포함) 화면에 | `world::explain_cues` |
+| 가르침 넓히기 | 가르친 문장과 **비슷한 말**에도 배운 반응(특징 유사도 ≥ 0.62) | `world::similarity` |
+| 화면 조작 | **두 손가락으로 끌어서 마을 어디든 이동** + 핀치 확대(2.4~86), [⛶] **전체 화면**, [🏘] 마을 전체 | — |
+| 저장 v4 | 가구·장부·가게 기록. v3 이하 저장은 **돈·전적·집 그대로**, 위치만 새 마을로 | `store.rs` |
+
+![큰 마을 — 순환 트랙·상가 5곳](docs/claude-village.png)
+![경기 중계 — 선두 추적 카메라와 순위 막대](docs/claude-race.png)
+![집 안 — 가구와 집 단계](docs/claude-room.png)
+![거래 장부](docs/claude-ledger.png)
+![밤 — 모두 집에서 잔다](docs/claude-night.png)
+
+**검증:** `cargo test --release` 139 + 규약 6, 실제 JVM JNI 확인 60개, 헤드리스 크롬 렌더(위 사진).
+
+> 아래는 원본 v1.3.0 설명이다(구조·원리는 그대로 유효하고, 좌표·수치는 위 표가 우선한다).
+
+**말은 하지 않고, 듣고, 표정으로 답하는 순수 러스트 120-상태 감정 펫 12마리 — 그리고 그들이 스스로 돈을 버는 마을.**
+
+거대한 언어 모델이 문장을 뱉는 대신, 이 로봇들은 **귀**로 말을 알아듣고 **30가지 감정 × 4가지 강도 = 120개의
+표정·색·귀/꼬리·움직임** 중 하나로 즉시 반응한다. 마을 10마리는 3D 공간에서 각자 성격대로 살아가고,
+마음에 들지 않으면 그 자리에서 "이 말엔 이 반응이야" 하고 가르칠 수 있다. 가르친 것은 폰 안의 작은 뇌에
+바로 저장된다. **v1.3.0 부터는 각자 1,000만 원으로 시작해 왼쪽 트랙에서 1:1 내기를 하고, 오른쪽 상점에서
+장비와 집 업그레이드를 사며, 돈이 마르면 알바로 다시 일어선다 — 경제가 마을 안에서 계속 돈다.**
+
+![경제 순환 마을 — 왼쪽 트랙(심판 휘슬) · 가운데 마을 · 오른쪽 상점(상인 장돌)](docs/pet-economy-preview.png)
+
+![넓은 3D 로봇 마을 — 보금자리 10채·공원·놀이터에서 사는 10마리](docs/pet-village-preview.png)
+
+![Three.js 3D 월드 — 신호를 주고받는 10마리](docs/pet-world-3d-preview.png)
+
+![펫 디자인 미리보기 — 8가지 감정 상태와 10마리](docs/pet-design-preview.png)
+
+- 두뇌: **순수 러스트, 외부 크레이트 0개** (`rust-pet/Cargo.toml` 의 `[dependencies]` 가 비어 있음)
+- 표정: 30감정 × 4강도 = **120개 고유 상태** (id 0..119)
+- 판단: 한국어 글자/자모 n-gram 656차원 → 은닉 64(tanh) → 120(softmax) + 감정 단어 직결(wide)
+- 크기: 파라미터 **64,248개(f32 257KB)**, 추론 **약 0.02ms**(release, 이 컨테이너 기준)
+- 마을: **반지름 11.3 의 넓은 3D 마을** — 개인 보금자리 10채 · 공원(분수·나무·벤치·가로등·산책로) · 놀이터,
+  로봇들이 3D 좌표에서 걷고 친밀도·감정 전염·생활 틱을 쌓는다. `world_state.bin` 원자적 저장
+- 사생활: 에너지가 떨어지거나 혼자 있고 싶으면 **자기 집으로 돌아가 쉬고**(atHome) 집 램프가 은은히 켜진다 —
+  집에 있는 동안 다른 로봇은 말을 걸지 않는다. 기운을 차리면 다시 마을로 나온다 (v1.2.0)
+- **경제 순환(v1.3.0)**: 로봇 12마리(마을 10 + **심판 「휘슬」** + **상인 「장돌」**)가 각자 1,000만 원으로 시작.
+  만남 중 "트랙 내기 한 판 할래?" → 받는 쪽이 체력·잔고·최근 승률·친밀도로 **수락/거절을 스스로 판단** →
+  둘이 왼쪽 타원 트랙으로 달려가고, 관전 로봇들이 이길 것 같은 쪽에 **응원 투자(파리뮤추얼 배당)** →
+  심판이 결승선에서 **판돈 2배에서 4% 수수료를 뺀 상금**을 정산한다. 번 돈으로 상점에서
+  **트랙 장비**(운동화→터보칩→부스터)와 **집**(오두막→2층집→정원집→저택, 3D 외형이 실제로 바뀜)을 사고,
+  잔고가 **50만 원** 아래면 배달·공원 정리 알바로 종잣돈을 다시 벌어 교착 없이 순환한다.
+- 앱: **Three.js r128(로컬 번들, 603KB) WebGL 3D 월드** + 표준 Java. 인터넷 없이 100% 오프라인, arm64-v8a APK **약 1.13MB**
+- 3D: 로봇을 **실제 3D 지오메트리 그룹**으로 조립(둥근 금속 섀시·쌍안경 카메라 헤드·집게 팔·캐터필러·안테나), 드래그 회전·핀치 줌(2.4~42.0)·로봇 탭 레이캐스팅·집중 보기·**월드 전체 시야**·경기 시작 시 자동으로 트랙으로 시선 이동
+- 자산 HUD: 로봇 머리 위에 **이름·보유 금액**, [자산] 버튼으로 **12마리 자산표**(보유액·집 단계·장비·전적)
+- 로봇 신호 언어: 로봇끼리 만나면 **짧은 기계 신호(비프 패턴)** 를 안테나로 주고받고, 받은 쪽이 자기 성향으로 해독해 답신한다 — 화면에 광신호·기호(`♪ ♥ ? ! ⚡ z`)로, 소리를 켜면 실제 전자음으로(v1.1.0)
+- 백그라운드: 화면을 꺼도 **24시간** 10마리가 계속 생활(포그라운드 서비스 + 알림)
+
+> LLM 은 쓰지 않는다. 문장을 생성하지 않는다. 대신 귀(인코더)와 120-상태 판단 신경망, 10마리 월드,
+> 그리고 즉석 학습만으로 "듣는 느낌"을 만든다.
+
+---
+
+## 1. 무엇을 하는가
+
+| 사용자가 하는 일 | 펫이 하는 일 |
+|---|---|
+| "오늘 진짜 기분 좋아!" | 기쁨·많이 — 노란 몸이 두 번 튀고 음표가 떠오름 |
+| "너무 슬프고 힘들어" | 위로·많이 — 복숭아색으로 가라앉고 다정형 모모가 다가와 토닥임 |
+| "이게 뭐야?" | 호기심·조금 — 머리를 갸웃하고 물음표가 뜸, 코코가 귀를 까딱 |
+| "졸려 죽겠어..." | 졸림·살짝 — 반쯤 감긴 눈, 축 처진 귀, zzz, 잠꾸러기 나나는 같이 졸음 |
+| "나 화났어" | 삐짐·많이 — 붉은 몸이 부르르, `><` 눈, 귀가 뒤로 눕고 꼬리가 거세게 흔들림 |
+| "배고파" | 배고픔 — 먹보형 포포가 제일 먼저 반응, 닭다리 이펙트 |
+| 가르치기에서 "삐짐·조금" 선택 | 그 펫(또는 모두)의 반응이 즉시 바뀌고 `pet_brain.bin` 에 저장 |
+| 펫을 콕 탭 | 그 펫이 선택되고 이름·성향·지금 감정·단짝이 보임. 그 펫에게만 가르칠 수 있음 |
+| 24시간 백그라운드 켜기 | 화면을 꺼도 8초마다 생활 틱, 알림에 "🐾 12마리 생활 중 · 가장 신난 펫: 루루 · 1위 토토 756만" |
+| [자산] 버튼 | 3D 화면 안에 **12마리 자산표** — 보유 금액·집 단계·장비·전적(자산 많은 순) |
+| 로봇끼리 "트랙 내기 한 판 할래?" | 받는 쪽이 승률·체력·잔고를 보고 수락/거절, 수락하면 둘이 트랙으로 달려가고 관전 로봇이 응원 투자를 건다 |
+
+말풍선은 없다. **색, 표정, 귀/꼬리 각도, 깜빡임, 바운스, 떨림, 호흡, 배경 파동, 이펙트**가 전부다.
+
+---
+
+## 2. 120개 상태 — 30감정 × 4강도
+
+| 감정(30) |
+|---|
+| 기쁨 · 설렘 · 사랑 · 감동 · 뿌듯함 · 고마움 · 응원 · 신남 · 장난 · 호기심 |
+| 집중 · 평온 · 나른함 · 졸림 · 멍때림 · 배고픔 · 부끄러움 · 놀람 · 당황 · 어리둥절 |
+| 안도 · 위로 · 미안함 · 시무룩 · 삐짐 · 억울함 · 질투 · 경계 · 투덜거림 · 지침 |
+
+| 강도(4) | 느낌 |
+|---|---|
+| 살짝 | 색이 옅고 움직임이 조용함 |
+| 조금 | 기본 표정 |
+| 많이 | 눈이 커지고 입이 벌어지며 이펙트가 늘어남 |
+| 아주 | 색이 가장 짙고 귀·꼬리·앞발이 가장 활발함 |
+
+상태 id = `감정 × 4 + 강도`. 각 상태는 다음을 구조화해서 돌려준다.
+
+```json
+{
+  "id": 85, "name": "위로·조금", "emotion": "위로", "variant": "조금",
+  "color": [255,176,132], "accent": [255,225,200], "bg": [255,243,234],
+  "face":  {"eye":"closed","eyeSize":1.0,"eyeTilt":0,"eyeGap":1,
+            "mouth":"smile","mouthOpen":0.2,"mouthWidth":1,"cheek":"blush",
+            "effect":"heart","effectCount":2,
+            "ear":"droop","earAngle":16,"tail":"curl","tailWag":0.3,"paw":0.15},
+  "motion":{"bounce":0.1,"tremor":0,"breathHz":0.65,"ripple":0.35,
+            "tilt":0,"spin":0,"blinkRate":0.35}
+}
+```
+
+- 눈 15종: 초롱초롱 · 반짝임 · 반달웃음 · 초승달 · 윙크 · 감은눈 · 크게뜬눈 · 반쯤감은눈 · 가는눈 ·
+  `><` · `@@`(소용돌이) · 별눈 · 하트눈 · 촉촉한눈물 · 점눈
+- 입 14종: ω 고양이 입 · 미소 · 활짝 · 싱글벙글 · 작은 오 · 벌린 입 · 물결 · 일자 · 삐죽 · 찡그림 ·
+  혀 · 오물오물 · 하품 · 씨익
+- 귀 5종(perk/soft/twitch/droop/flat) × 각도, 꼬리 6종(up/curl/wag/swish/droop/tuck) × 흔들기,
+  앞발 까딱임 — **120개 전부 서로 다른 조합**임을 테스트가 확인한다.
+
+120개 전체 표: [`docs/states.md`](docs/states.md)
+
+---
+
+## 3. 10마리 3D 월드
+
+| 이름 | 성향 | 색 | 귀 | 꼬리 | 좋아하는 결 |
+|---|---|---|---|---|---|
+| 모모 | 다정형 | 분홍 | soft | curl | 위로·사랑·감동·고마움 |
+| 루루 | 활발형 | 주황 | perk | wag | 신남·기쁨·응원·장난 |
+| 코코 | 호기심형 | 하늘 | twitch | up | 호기심·어리둥절·집중 |
+| 보리 | 소심형 | 베이지 | droop | tuck | 경계·부끄러움·놀람 |
+| 나나 | 잠꾸러기 | 라벤더 | droop | droop | 졸림·나른함·평온 |
+| 토토 | 장난형 | 민트 | twitch | swish | 장난·신남·질투 |
+| 깜이 | 깐깐형 | 슬레이트 | flat | swish | 집중·투덜거림·삐짐 |
+| 별이 | 애교형 | 장미 | soft | curl | 사랑·부끄러움·설렘 |
+| 두두 | 느긋형 | 세이지 | soft | curl | 평온·안도·나른함 |
+| 포포 | 먹보형 | 크림 | perk | wag | 배고픔·기쁨·투덜거림 |
+
+- **같은 말, 다른 반응**: 신경망이 그럴듯하다고 본 상위 8감정 안에서 성향 가중치가 고른다.
+  "너무 졸려" → 나나는 졸림, 루루는 멍때림/신남, 두두는 나른함.
+- **3D 공간**: 좌표 (x, y, z), 속도·방향(yaw), 에너지, 통통 튀는 높이(감정 바운스에 비례).
+- **친밀도**: 10×10 행렬. 다정형이 슬픈 펫을 만나면 토닥이고 +0.12, 삐진 펫끼리 부딪히면 −0.06.
+- **감정 전염**: 활발형의 신남이 주변에 옮고, 다정형이 울적한 펫에게 위로를 건넨다.
+- **교류 로그**: "모모가 코코를 토닥여 줬어요 · 신호 '둥실~'", "루루의 신남이 별이에게 옮았어요 · 신호 '띠리링~'" …
+  조사(이/가, 을/를)는 받침을 보고 고른다.
+- **저장**: `world_state.bin`(RUSTWLD1) — 위치·기분·친밀도·펫별 가르침·로그. tmp→fsync→rename.
+
+```bash
+cargo run --release --bin pet -- --world "너무 졸려 죽겠어"
+cargo run --release --bin pet -- --json > world.json   # 화면 개발용: 대화가 벌어진 순간의 월드 JSON
+```
+
+### 3.1 진짜 Three.js 3D 화면
+
+`android/app/src/main/assets/` 에 **Three.js r128 UMD 번들을 직접 넣었다**(`three.min.js`, 603,445B, MIT).
+CDN 을 쓰지 않으므로 `Phone_internet_only` 처럼 인터넷이 막힌 폰에서도 그대로 돈다.
+
+- `pet3d.html` + `pet3d.js`(ES5) — WebGL 캔버스, **둥근 모서리 풀폭 뷰포트 하나**(모양 토글 없음), 상단 🔊 토글
+- `Pet3DView.java` — `WebView` 를 감싼 뷰. 엔진 스냅샷 JSON 을 `@JavascriptInterface`(탭·준비 알림)와
+  `evaluateJavascript` 로 넘기고, 화면은 60fps 로 보간한다(엔진 틱 500ms).
+- 로봇 한 마리는 약 40개 메시로 조립된다:
+  - 둥근 모서리 금속 섀시(ExtrudeGeometry bevel) + 리벳 + 상판 + 가슴 LED 패널(에너지·확신·감정강도 게이지 3개 + 심장등)
+  - 목 관절 위 **쌍안경 카메라 헤드**: 렌즈 2개 + 베젤 + 유리 + LED 눈동자(15종 표정, 깜빡임은 셔터처럼 닫힘)
+  - 갑판 LED 표시창(입 14종), **집게 팔 2개**(감정의 tail/paw → 팔 자세), **캐터필러 궤도 2개**(이동 시 회전), **안테나 4종**
+  - 바닥 접촉 그림자 + 실제 그림자맵, 선택 링
+- 드래그 회전, 두 손가락 핀치 줌(2.4~28.0), 탭 레이캐스팅 선택, 집중 보기(선택 로봇을 부드럽게 따라감),
+  **월드 버튼**(집 10채·공원·놀이터가 한눈에 들어오는 전체 시야로 복귀), 말할 때만 잠깐 카메라 쪽을 쳐다보는 시선 처리
+
+### 3.2 마을과 보금자리
+
+화면의 마을은 시안(`DESIGN-NOTES`)의 좌표를 그대로 옮긴 것이다.
+
+| 요소 | 값 |
+|---|---|
+| 마을 대지 반지름 | **11.3** (v1.1.0 의 2.9 → 면적 약 15배) |
+| 집 10채 반지름 | **9.4** (18° + 36°×i) |
+| 공원 잔디 | 반지름 **4.55**, 가운데 2단 분수대·물결 링·나무 15그루·벤치 6·가로등 13·산책로 |
+| 놀이터 | 방향 0.05rad·반지름 **5.6**, 모래판 2.06 — 미끄럼틀·시소·회전판·점프 발판·파스텔 울타리 |
+| 집 | 기단 2.04×1.88, 사각 피라미드 지붕(주인 색), 아치 출입구, 문 위 램프, 창문 2개, 우편함, 텃밭 3×3, 현관 타일 |
+
+- 각 로봇에는 `homeX, homeZ, atHome` 이 있고, 에너지가 **0.34 미만**이거나 지금 기분이
+  **나른함·졸림·시무룩·삐짐·지침**이면 자기 집 앞마당으로 걸어가 `atHome` 이 된다.
+- 집에서는 에너지가 초당 0.018 씩 차오르고, **다른 로봇의 만남·대화 대상에서 빠진다**(사생활).
+  집 램프는 주인 색으로 은은히 켜지고 머리 위로 `z` 가 떠오른다.
+- 에너지가 0.92 를 넘거나 75초가 지나면 평온한 기분으로 다시 마을로 나와 공원·분수·벤치·놀이터로 향한다.
+- 분수·나무·벤치·가로등·놀이터 기구·집 10채는 원/상자로 근사해 밀어내므로, 로봇이 구조물을 뚫고 지나가지 않는다.
+- 첫 실행 때는 분수 옆 2마리·산책로 2마리·벤치 옆 1마리·나무 아래 1마리·놀이터 2마리·집 앞에서 쉬는 2마리로 나뉘어 산다.
+
+### 3.3 로봇끼리의 신호 언어
+
+펫은 사람 말을 하지 않는다. 대신 **감정(30) + 에너지**를 4~6음짜리 기계 신호로 부호화해 쏘고,
+받은 로봇은 **자기 성향 가중치**(30감정 편향)로 해독해 답신을 돌려준다. 해독한 감정은 그대로 옮는다(감정 전염).
+
+| 신호 | 표기 | 기호 | 리듬 | 뜻 |
+|---|---|---|---|---|
+| greet | 삐-뽀♪ | ♪ | 짧게-짧게-길게 | 인사 |
+| comfort | 둥실~ | ♥ | 길게-부드럽게 | 위로 |
+| joy | 띠리링~ | ✨ | 올라가는 트릴 | 기쁨 전염 |
+| question | 윙-? | ? | 올라가는 미끄럼 | 되묻기 |
+| alert | 찌릿! | ⚡ | 짧게 끊어서 | 놀람·경계 |
+| sleepy | 음-zz | z | 내려가는 느린 파형 | 졸림 |
+| agree | 뽀-삐 | ~ | 짧게-길게 | 동의·평온 |
+| bump | 깡! | ! | 부딪힘 | 부딪힘 |
+
+- 신호마다 **비프 패턴**(`[주파수 배수, 길이(초)]` 4~6개)이 있어 화면이 Web Audio 로 그대로 연주한다(음원 파일 0B).
+- 사이가 가까운(친밀도 높은) 사이나 **보낸 뜻 그대로** 알아듣고, 먼 사이는 자기 성향 쪽으로 비틀어 듣는다.
+  못 알아들으면 `윙-?` 로 되묻는다.
+- 대화가 벌어지는 4.4초 동안 두 로봇은 **서로를 향해 몸과 고개를 돌리고 그 자리에 멈춰 선다**
+  (`world.rs` 의 `Exchange`, `face_partners` — `yaw` 를 상대 방향으로 고정).
+- 스냅샷 JSON 의 `talk` 배열:
+
+```json
+{"ok":true,"clock":41.5,"pets":[…],"talk":[{
+  "seq":11,"fromId":7,"toId":8,"fromName":"별이","toName":"두두","kind":"greet",
+  "signalType":"comfort","signalCode":"둥실~","signalGlyph":"♥","signalTone":0.751,
+  "signalPattern":[[0.9,0.16],[1.0,0.1],[1.12,0.12],[1.12,0.2]],
+  "decoded":"평온","decodedEmotion":11,"replyType":"question","replyCode":"윙-?",
+  "replyPattern":[[0.85,0.1],[0.95,0.08],[1.1,0.08],[1.45,0.18]],
+  "age":2.0,"span":4.32,"progress":0.463}]}
+```
+
+![두 로봇이 마주 서서 신호를 주고받는 장면](docs/pet-signal-preview.png)
+
+- 화면 연출: 보낸 로봇 안테나 끝 LED 가 깜빡이며 **빛 구슬이 상대 머리로 날아가고**, 받은 쪽이 반짝인 뒤
+  **답신 구슬이 돌아온다**. 두 머리 위에는 사람 말풍선 대신 `♪ ♥ ? ! ⚡ z` 기호만 살짝 떠오른다.
+- 소리: 상단 🔊 를 누르면 켜진다(기본 꺼짐). 켜져 있으면 만남·반응 때 짧은 전자음이 실제로 들린다.
+
+### 3.4 경제 순환 — 트랙 내기 · 상점 · 알바 (v1.3.0)
+
+마을이 놀이터에서 **생활**로 넘어간다. 로봇들은 돈을 벌고 쓰고 잃고 다시 버는 순환을 스스로 돈다.
+모든 판단은 순수 러스트(`econ.rs`)에 있고, 화면은 그 결과만 그린다.
+
+| 요소 | 값 |
+|---|---|
+| 마을 로봇 10마리 시작 자본 | 각 **10,000,000원** |
+| 심판 로봇 「휘슬」 | 트랙 결승선 옆, 시작 잔고 **250만 원** (경기 수수료가 쌓인다) |
+| 상인 로봇 「장돌」 | 상점 앞, 시작 잔고 **400만 원** (판매 대금이 쌓인다) |
+| 판돈 | 두 주자가 잔고의 5%(**20만~100만 원**)를 똑같이 건다 |
+| 심판 수수료 | 판돈 2배의 **4%** → 이긴 쪽이 상금 수령, 진 쪽은 판돈을 잃는다 |
+| 응원 투자 | 관전 로봇이 잔고의 2.5%(**5만~10만 원**)를 이길 것 같은 쪽에 건다 |
+| 응원 배당 | **파리뮤추얼** — 이긴 쪽에 건 사람들이 진 쪽 응원금을 건 비율대로 나눠 갖는다(진 쪽 응원금의 5% 수수료) |
+| 트랙 장비 | 운동화 50만(+6% 속도) → 터보칩 120만(+13%) → 부스터 240만(+21%) |
+| 집 업그레이드 | 2층집 100만 → 정원집 250만 → 저택 500만 (1단계 오두막에서 시작, **3D 외형이 실제로 바뀜**) |
+| 알바 | 잔고 **50만 원** 미만 → 상점 배달·공원 정리로 **18만 원**씩 |
+
+**내기 한 판의 흐름**
+
+1. 마을에서 두 로봇이 만나면 성격(활발·장난형이 자주)에 따라 **"트랙 내기 한 판 할래?"** 를 꺼낸다.
+2. 받는 쪽은 `accept_score` — 내 승률 vs 상대 승률·체력·잔고·친밀도·판돈 비율 — 로 **수락/거절** 을 스스로 고른다.
+   상대가 훨씬 세 보이거나 판돈이 잔고에 비해 크면 거절한다(로그에 "지금은 좀… 다음에 하자").
+3. 수락하면 둘이 왼쪽 타원 트랙으로 달려가고(집 7번을 피해 길목을 지난다), 관전 로봇들이 **응원 투자**를 건다.
+4. 출발선에 서면 심판이 출발을 알리고, 두 주자는 차선을 따라 한 바퀴 돈다(진행도 = 속도×시간, 장비·기운·성격 속도 반영).
+5. 결승선을 먼저 지나면 심판이 **상금·수수료·응원 배당**을 정산하고 전적(승/전)을 기록한다. 결과는 말풍선과 중계 로그로 남는다.
+6. 끝나면 두 주자는 마을로 돌아가고, 24~54초 뒤에 다음 내기가 열린다.
+
+**돈이 새지 않는가** — 판돈·상금·수수료·응원 배당은 모두 마을 안에서만 옮겨 다니므로 전체 현금 합계가 변하지 않는다.
+`cargo test` 의 `thirty_minutes_of_village_economy_keeps_circulating` 이 30분(1800틱)을 굴려
+경기·상점 구매·집 업그레이드가 실제로 일어나고, **합계가 유지되며**(알바 소득 제외), 로봇 10마리 중 파산자가 없음을 확인한다.
+
+**저장** — 저장 포맷이 **v3**(`RUSTWLD1`, version 3)으로 올라가 로봇별 `보유 금액·집 단계·장비·승/전·알바 횟수` 와
+마을의 `상점 매출·방문 수·경기 수` 까지 `world_state.bin` 에 들어간다. 구 v1·v2 저장은 열 마리 그대로 읽고
+심판·상인은 기본값으로 채우므로, 이전 버전에서 올라와도 마을이 초기화되지 않는다.
+
+```bash
+# 마을을 N초 굴린 뒤 월드 JSON 을 파일로 (앱에는 들어가지 않는 검증·시연용 도구)
+cargo run --release --bin econ_demo -- 900 /tmp/world.json race
+```
+
+- 화면: 트랙·상점·집 단계가 모두 3D 지오메트리다. **경기가 열리면 카메라가 트랙으로 미끄러져 가고**,
+  결승 뒤 말풍선으로 판정이 뜬 뒤 마을 시야로 돌아온다.
+- 로봇 머리 위 **이름·보유 금액** 표가 항상 떠 있고, **[자산] 버튼**을 누르면 12마리 자산표가 3D 화면 위에 열린다.
+  화면 아래 줄에는 선택한 로봇의 `💰 1,024만 · 저택 · 부스터 · 3승/5전` 과 경기 중계가 나온다.
+
+---
+
+## 4. 구조
+
+```
+rust-pet/                 순수 러스트 두뇌 (crate-type = rlib + cdylib)
+  src/states.rs           120개 상태 표: 이름·RGB·표정·귀/꼬리·움직임
+  src/lexicon.rs          한국어 감정 단서 사전 (30감정, 330여 단어)
+  src/encoder.rs          귀: 정규화 + 자모 분해 + uni/bi/trigram 해싱 + 단서 120채널 = 656차원
+  src/net.rs              656→64(tanh)→120(softmax) + 단서→감정 직결(wide), 64,248 파라미터
+  src/teacher.rs          시드 학습용 교사 규칙(30감정 이웃) + 강도 사전확률
+  src/corpus.rs           한국어 일상 대화 240문장(+증강 227) = 467개
+  src/brain.rs            반응·기분 관성·즉석 학습·정확히 가르친 문장 기억·저장/복원
+  src/world.rs            마을: 성향·이동·보금자리/휴식·충돌 회피·친밀도·감정 전염·생활 틱·경제 연결
+  src/econ.rs             경제(순수 계산): 지갑·내기 정산(파리뮤추얼 배당)·상점 구매 판단·알바·트랙 좌표
+  src/signals.rs          로봇 신호 언어 사전(8종): 표기·기호·톤·리듬·비프 패턴, 부호화/해독
+  src/store.rs            RUSTPET2/RUSTWLD1 바이너리 포맷 + tmp→fsync→rename 원자적 저장
+  src/jni.rs              JNI 경계 (JNIEnv 함수 테이블 직접 호출, jni 크레이트 없음)
+  src/bin/train_seed.rs   assets/seed.bin 생성기 (재현 가능)
+  src/bin/pet.rs          PC CLI (--demo, --world, --why, --teach, --repl, --table)
+  src/bin/econ_demo.rs    검증·시연용: 마을을 N초 굴려 월드 JSON 을 낸다(앱에는 들어가지 않음)
+  assets/seed.bin         미리 학습한 시드 가중치 (257,520B)
+  tests/independent_test.rs  "외부 크레이트 0개" 규약·새 문장 정확도 검사
+  tests/jni_host/         실제 JDK JVM 에 .so 를 올려 54개 확인을 수행하는 하네스
+
+android/                  안드로이드 앱 (표준 Java + Canvas, 외부 라이브러리 없음)
+  app/src/main/java/com/hsh88888/rustpet/
+    MainActivity.java     둥근 3D 마을 뷰포트, 음성(ko-KR), 30감정 가르치기, 24시간 토글
+    Pet3DView.java        Three.js WebGL 을 담은 웹뷰(둥근 모서리 클립, 스냅샷 push, 탭/집중/소리/시선)
+    PetView.java          2D 미리보기(가르치기 창) — 직접 투영 로봇 그림
+    PetArt.java           월-E풍 로봇 그리기: 쌍안경 헤드·LED 눈, 금속 섀시·가슴 패널, 집게 팔, 캐터필러, 안테나, 이펙트
+    PetWorldService.java  24시간 포그라운드 서비스(8초 틱) + 알림 월드 요약
+    WorldPet.java         로봇 JSON 파서(+ 살림: 돈·집 단계·장비·전적·자산표 줄)
+    WorldSnapshot.java    월드 한 장면 파서(+ 신호 대화 + 트랙 내기 + 상점 매출)
+    RaceState.java        트랙 내기 한 판 파서(단계·주자·진행도·응원·판정)
+    Talk.java             로봇 신호 대화 파서
+    NativePet.java        JNI 선언 (librust_pet.so) — 단일 펫 API + 월드 API
+    PetState.java         상태 JSON → 화면 파라미터
+    Reaction.java         반응 JSON 파서
+    MiniJson.java         외부 라이브러리 없는 작은 JSON 파서
+    PetMath.java          애니메이션 수학 (단위 테스트 대상)
+  app/src/main/assets/  three.min.js(603,445B) · pet3d.html · pet3d.js — 로컬 Three.js 번들
+  app/src/main/jniLibs/arm64-v8a/librust_pet.so   886,096B
+  app-debug.apk           빌드된 APK (R8 축소 + 디버그 키 서명)
+tools/lld-linker.py       rust-lld 를 clang 드라이버처럼 보이게 하는 래퍼
+android/build-native.sh   arm64-v8a .so 빌드
+```
+
+---
+
+## 5. 어떻게 "알아듣는가"
+
+1. **정규화** — 소문자화, 공백 정리, 문장부호(`? ! . ~ ,`)와 ㅋㅋ/ㅠㅠ 보존
+2. **자모 분해** — `좋아` → `ㅈㅗㅎㅇㅏ` 로 풀어 `좋았어`·`좋네`와 어간을 공유
+3. **해싱 n-gram** — 글자 uni/bi/trigram + 자모 trigram 을 512 버킷에 부호 해시(L2 정규화)
+4. **감정 단서 채널** — 30감정 × 4(합·최댓값·부정·횟수) = 120차원.
+   `안 좋아`는 `좋아`의 부정 채널로 들어가고, `진짜`·`너무`는 세기를 올린다.
+5. **판단** — 656 → 64(tanh) → 120(softmax). 여기에 **단서 채널 → 감정 직결(wide) 경로**를 더해
+   처음 보는 표현이라도 사전에 있는 단어는 즉시 감정으로 이어진다.
+6. **해석** — 감정 30개의 확률을 먼저 합쳐 감정을 고르고, 그 안에서 강도를 고른다(계층적 디코딩).
+   신경망이 확신하지 못하면(감정 확률 < 35%) 귀의 사전 분포를 절반 섞어 엉뚱한 표정을 막는다.
+7. **기분 관성** — 직전 기분을 14% 섞어 반응이 툭툭 끊기지 않게 한다. 기분도 같이 저장된다.
+8. **성향** — 10마리는 위 결과 중 상위 8감정 안에서 자기 성향 가중치로 다시 고른다.
+
+### 시드 학습
+
+`cargo run --release --bin train_seed` 로 467문장을 교사 규칙에 320 epoch 학습한다.
+해시 특징 35%를 무작위로 지우는 dropout 으로 문장 암기를 막아, **처음 보는 문장 감정 정확도 100%**
+(30문장 held-out, 감정 30종 각 1문장)를 얻었다. 결과는 `assets/seed.bin` 에 커밋되어
+앱을 처음 켜도 "안녕"에 기쁨, "슬퍼"에 위로, "배고파"에 배고픔으로 반응한다.
+
+### 즉석 학습
+
+```rust
+brain.learn_reaction("블루베리 파이", 97);  // 삐짐·조금
+```
+
+- Cross-Entropy 역전파 3걸음 (출력 lr 0.55, 은닉 0.10)
+- **정확히 가르친 문장은 따로 기억**한다 — 다른 문장을 더 가르쳐도 잊지 않는다(최대 64문장)
+- 펫 한 마리에게만 가르치면 그 펫의 `learned` 목록에 저장되고, "모두에게"면 공유 뇌에 학습
+- `pet_brain.bin`·`world_state.bin` 에 **tmp → fsync → rename** 으로 저장
+- 다음 실행에서 가중치·기분·학습 횟수·교정·칭찬·가르친 문장을 복원
+- `reset()` 은 시드 뇌로 되돌리고 파일을 지운다
+
+---
+
+## 6. 빌드
+
+### 두뇌 (PC)
+
+```bash
+cd rust-pet
+cargo test                     # 120개 (lib 114 + 규약/정확도 6)
+cargo test --release           # 1ms 추론 예산 포함
+cargo run --release --bin train_seed          # assets/seed.bin 재생성
+cargo run --release --bin pet -- "오늘 기분 좋아"
+cargo run --release --bin pet -- --world "너무 졸려"
+cargo run --release --bin pet -- --teach 97 "블루베리 파이"
+cargo run --release --bin pet -- --repl
+```
+
+### JNI 경계를 실제 JVM 에서
+
+```bash
+JAVA_HOME=/path/to/jdk17 ./rust-pet/tests/jni_host/run.sh
+# → 57개 확인 통과 (한글 왕복, 120상태, 10마리 월드, 서비스 핸들, 학습/저장/복원/초기화)
+```
+
+### 안드로이드 `.so`
+
+```bash
+ANDROID_NDK_HOME=/path/to/ndk ./android/build-native.sh
+# 결과: android/app/src/main/jniLibs/arm64-v8a/librust_pet.so
+```
+
+NDK C 컴파일러가 없는 환경에서는 `tools/lld-linker.py`(rust-lld 래퍼)로 링크한다.
+`ar` 가 없는 환경도 있어 빈 `libunwind.a` 스텁은 스크립트가 직접 만든다(panic=abort 라 쓰이지 않음).
+NEEDED 는 `libdl.so`, `libm.so`, `libc.so` 뿐이다.
+
+### APK
+
+```bash
+cd android
+# SDK 경로: ANDROID_HOME 환경변수 또는 android/local.properties 에 sdk.dir=...
+./gradlew testDebugUnitTest      # 48개
+./gradlew assembleRelease        # R8 + 리소스 축소, 디버그 키 서명 → app-release.apk
+```
+
+`android/app-debug.apk` 는 v1.2.0 때의 산출물이고, v1.3.0 은 `app-release.apk` **1,127,517B** 이다(v2 서명).
+> ⚠️ v1.3.0 APK 는 이 환경에 남아 있는 디버그 키로 서명했다. v1.2.0 APK 를 서명한 키가 이 환경에 없어
+> 두 APK 의 서명이 다르다 — 1.2.0 위에 덮어 설치하려면 먼저 앱을 지워야 한다.
+
+---
+
+## 7. 앱 사용법
+
+1. **3D 월드** — 로봇 12마리가 바닥 위를 걸어 다니고, 만나면 마주 서서 기계 신호를 주고받는다.
+   왼쪽 트랙에서 내기가 열리고, 오른쪽 상점에 로봇들이 사러 간다.
+   손가락으로 드래그해 공간을 돌리고, 두 손가락으로 확대/축소한다. 오른쪽 위 🔊 로 소리를 켠다.
+2. **로봇 탭** — 로봇을 콕 누르면 선택되고 아래에 이름·성향·지금 감정·단짝과 **💰 살림 한 줄**이 뜬다.
+3. **자산** — 3D 화면 위에 12마리 자산표(보유 금액·집 단계·장비·전적)를 연다. 한 번 더 누르면 닫힌다.
+4. **집중 / 월드** — 상단 버튼으로 선택한 한 마리를 따라가 크게 보거나, 마을 전체 시야로 돌아간다.
+5. **🎤 말하기** — 마이크 권한을 허용하면 `ko-KR` 음성 인식으로 듣는다. 듣는 동안 파형 링이 퍼진다.
+6. **텍스트** — 아래 입력창에 적고 보내기. 12마리가 각자 성격대로 반응한다.
+7. **다른 반응 가르치기** — 30감정 그리드 + 강도 4개를 고르면 미리보기 펫이 바로 뜨고,
+   "모모에게 / 모두에게" 중 골라 가르치면 그 자리에서 학습·저장된다.
+8. **칭찬** — 지금 반응을 조금 더 강하게.
+9. **24시간 백그라운드** — 켜면 화면을 꺼도 8초마다 생활 틱. 알림에 월드 요약이 뜨고 탭하면 앱으로 온다.
+10. **초기화** — 가르친 내용과 월드 기록을 지우고 처음으로.
+
+---
+
+## 8. 검증 결과
+
+| 항목 | 결과 |
+|---|---|
+| `cargo test` | **120개 통과** (lib 114 + 규약/정확도 6), 실패 0 |
+| `cargo test --release` | 통과 — 200회 추론 평균 < 1ms (실측 약 0.02ms) |
+| 시드 학습 | 학습 467문장 100%, held-out 30문장 감정 **100%** |
+| `./gradlew testDebugUnitTest` | **48개 통과** (PetMath 16 · MiniJson 8 · Reaction 8 · WorldSnapshot 13 · Talk 3) |
+| PC JVM JNI | 실제 JDK 17 에 `System.load` 후 native 22개 함수 호출, **57개 확인 통과** |
+| APK | `android/app/build/outputs/apk/release/app-release.apk` **1,127,517B (1.13MB)**, v1.3.0(versionCode 6), `apksigner verify` v2 통과 |
+| APK 구성 | `classes.dex` 82,928B · `lib/arm64-v8a/librust_pet.so` 886,096B · `assets/three.min.js` 603,445B · `assets/pet3d.js` 약 120KB |
+| `.so` | JNI 심볼 22개, NEEDED `libdl`·`libm`·`libc` 만, 120상태 이름·`RUSTPET2` 시드 포함 |
+| 상태 | 120개 전부 서로 다른 색·표정·귀/꼬리·움직임 조합임을 테스트가 확인 |
+| 월드 | 10마리 저장/복원, 성향별 다른 반응, 근접 상호작용·친밀도 변화 테스트 통과 |
+| 마을·보금자리 | 집 10채 좌표·반경, 집으로 돌아가 회복·사생활(대화 제외)·복귀, 분수 회피, 10분 생활 시 마을 이탈·집 침범 0 테스트 통과 |
+| 신호 언어 | 8신호 × 4~6음 패턴 검증, 해독(친밀도/성향) 테스트, 마주 봄(yaw)·대화 종료 테스트 통과 |
+| 3D 화면 | 실제 앱 에셋(`pet3d.html`+`pet3d.js`)을 헤드리스 크롬(WebGL/SwiftShader)으로 렌더 — 마을·트랙·상점·로봇 12마리·머리 위 금액·자산표 표시 확인, JS 오류 0 |
+| 경제 순환 | 1,000만 원 시작 · 내기 수락/거절 · 심판 정산(상금·4% 수수료) · 응원 파리뮤추얼 배당 · 상점 장비/집 구매 · 알바 복구 · 30분 시뮬레이션 돈 보존 — Rust 테스트 15개로 확인 |
+| 저장 v3 | 지갑·집·장비·전적·상점 매출 저장/복원, 구 v1·v2 저장 호환(열 마리 유지) 테스트 통과 |
+
+---
+
+## 9. 라이선스
+
+MIT

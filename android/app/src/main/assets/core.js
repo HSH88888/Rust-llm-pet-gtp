@@ -837,16 +837,14 @@
   function buildTerrain() {
     var G = GROUND;
     // 바깥 들판 — 마을 밖 어디까지 걸어가도 바닥이 밋밋한 단색으로 보이지 않게 잔디 결을 크게 깔아 둔다.
-    var streamed = window.GtpTerrain && GtpTerrain.available();
-    var extent = streamed ? 2 * GtpTerrain.CORE : 5200;
-    var outer = new T.Mesh(new T.PlaneGeometry(extent, extent),
+    var outer = new T.Mesh(new T.PlaneGeometry(5200, 5200),
       MV.mat(0x7fb857, { rough: 1 }));
     outer.rotation.x = -Math.PI / 2;
     outer.position.y = -0.06;
     outer.receiveShadow = true;
     try {
       var otex = grassTexture();
-      otex.repeat.set(streamed ? 104 : 420, streamed ? 104 : 420);
+      otex.repeat.set(420, 420);
       outer.material = new T.MeshStandardMaterial({ color: 0xd8f0b8, map: otex, roughness: 1, metalness: 0 });
     } catch (e) {}
     MV.root.add(outer);
@@ -1184,12 +1182,9 @@
     waterLine([170, -330], [430, 190], 52);
 
     // 먼 산맥 — 마을을 한 바퀴 감싸는 능선 세 겹(가까운 산 → 중간 산 → 먼 산)
-    if (!(window.GtpTerrain && GtpTerrain.available())) {
     mountainBand({ radius: 760, count: 26, seg: 14, minH: 30, maxH: 74, sharp: 1.7, rough: 3, lowCol: 0x9ecd7c, highCol: 0x6b9a63, seed: 5 });
     mountainBand({ radius: 990, count: 22, seg: 14, minH: 58, maxH: 128, sharp: 1.75, rough: 4, lowCol: 0xa6c9bd, highCol: 0x567c8b, seed: 19 });
     mountainBand({ radius: 1215, count: 20, seg: 16, minH: 92, maxH: 186, sharp: 1.8, rough: 5, lowCol: 0xb9d5de, highCol: 0x7493a8, seed: 37 });
-
-    }
 
     distantForest();
 

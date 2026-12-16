@@ -8,17 +8,14 @@ android {
 
     defaultConfig {
         // Gemini 판은 Claude 판과 나란히 설치되도록 applicationId 를 따로 둔다(JNI 패키지는 그대로).
-        applicationId = "com.hsh88888.rustpet.gtp"
+        applicationId = "com.hsh88888.rustpet.gemini"
         minSdk = 26
         targetSdk = 36
         // CI 가 -PbuildNumber=<실행 번호> 를 넘기면 빌드마다 버전 코드가 올라가 덮어 설치된다.
-        // 버전 — v4.1.6 (카트 핸들·앞바퀴·팔 연동 · 트랙 위 더미/방해물 제거 · 롤러코스터 정차 ·
-        //              바이킹 진자 · 집 10종 추가(20종) · 동쪽 산림욕장 + 나무 20종·꽃 5종)
-        versionCode = 450
-        versionName = "4.5.0-integrated-village"
-        val nativePreview = providers.gradleProperty("nativePreview").orNull == "true"
-        manifestPlaceholders["nativePreviewEnabled"] = nativePreview.toString()
-        buildConfigField("boolean", "NATIVE_PREVIEW", nativePreview.toString())
+        // 버전 — v4.2.2 (자동차 경주 최고 속도 2배: 12~21 m/s · 바퀴 18~36바퀴로 경기 시간 10~15분 유지 ·
+        //              출발 진입 틱 경로 보간으로 끊김 0)
+        versionCode = 422
+        versionName = "4.2.2"
         // 순수 러스트 두뇌는 arm64-v8a JNI .so 로 들어간다.
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -27,13 +24,23 @@ android {
 
     sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs")
 
-    // GTP alpha uses the local debug signer; production signing must use an independent key.
+    signingConfigs {
+        // 저장소에 들어 있는 고정 키 — 어느 PC·CI 에서 빌드해도 서명이 같아 덮어 설치가 된다.
+        // (개인용 앱이라 공개 저장소에 두었다. 스토어 배포용 키로는 쓰지 말 것.)
+        create("pet") {
+            storeFile = rootProject.file("keystore/rustpet-claude.jks")
+            storePassword = "rustpetclaude"
+            keyAlias = "rustpet"
+            keyPassword = "rustpetclaude"
+        }
+    }
+
     buildTypes {
         release {
-            // 약 1MB 대로 줄이기 위해 R8 + 리소스 축소. GTP 테스트용 디버그 키로 서명한다.
+            // 약 1MB 대로 줄이기 위해 R8 + 리소스 축소. 저장소의 고정 키로 서명한다.
             isMinifyEnabled = true
             isShrinkResources = true
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("pet")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

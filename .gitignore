@@ -12,10 +12,3 @@ android/local.properties
 # 빌드 산출물(CI 가 만든다)
 android/app/src/main/jniLibs/
 *.apk
-
-# Independent GTP signing credentials
-*.jks
-*.keystore
-terrain-preview/target/
-
-native-renderer/target/

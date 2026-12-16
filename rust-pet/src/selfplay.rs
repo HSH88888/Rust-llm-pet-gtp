@@ -153,19 +153,39 @@ fn probes(brain: &Brain, limit: usize) -> Vec<(String, usize)> {
             }
         }
     }
-    // Trusted labels: explicit global lessons and labelled corpus examples.
-    // Robot-specific persona targets are not a label for the shared base model.
-    let mut bases:Vec<(String,usize)>=brain.taught_all().iter().rev().filter(|t|t.robot.is_none()).take(limit/4)
-        .map(|t|(t.text.clone(),t.state as usize/VARIANT_COUNT)).collect();
-    let stride=(SEEDS.len()/(limit/2).max(1)).max(1);
-    for &(text,emotion) in SEEDS.iter().step_by(stride){if bases.len()>=limit/2{break;}bases.push((text.into(),emotion));}
-    for (base,emotion) in bases{
-        if emotion>=EMOTION_COUNT{continue;}
-        // Do not multiply an example whose labelled source the model already
-        // misunderstands: this small self-training pass is conservative.
-        if !ok(brain,&base,emotion){continue;}
-        push(&mut out,&base,emotion,limit);
-        if out.len()>=limit{break;}
+    // 재료 — ① 로봇이 스스로 배운 문장 ② 씨앗 문장.
+    let mut bases: Vec<String> = brain
+        .taught_all()
+        .iter()
+        .rev()
+        .take(limit / 2)
+        .map(|t| t.text.clone())
+        .collect();
+    if bases.len() < limit / 4 {
+        let step = (SEEDS.len() / (limit / 2).max(1)).max(1);
+        let mut k = 0;
+        while k < SEEDS.len() && bases.len() < limit / 2 {
+            bases.push(SEEDS[k].0.to_string());
+            k += step;
+        }
+    }
+    // 라벨은 **지금 뇌가 확신하는 답** — 말투만 흔들어도 같은 답이어야 한다(자기 일관성).
+    for base in bases {
+        let probs = brain.raw(None, &base).probs;
+        if margin(&probs) < 0.15 {
+            continue;
+        }
+        let sums = emotion_sums(&probs);
+        let mut best = 0usize;
+        for i in 1..EMOTION_COUNT {
+            if sums[i] > sums[best] {
+                best = i;
+            }
+        }
+        push(&mut out, &base, best, limit);
+        if out.len() >= limit {
+            break;
+        }
     }
     out.truncate(limit);
     out
@@ -201,7 +221,6 @@ impl Brain {
         let fisher = fisher_from(&anchor);
         let model_before = self.model.clone();
         let taught_before = self.taught_all().clone();
-        let taught_count_before=taught_before.len();
 
         // ---- ① 가장 헷갈리는 감정 쌍 찾기
         let mut pair = (0usize, 1usize, -1.0f32);
@@ -255,11 +274,6 @@ impl Brain {
                 }
                 let state = emo * VARIANT_COUNT + 1;
                 // ① 이 말투를 **기억**한다 — 가중치를 건드리지 않으니 잊을 것이 없다.
-                // Never overwrite a human-taught phrase or evict older lessons.
-                let needle=crate::encoder::normalize(text);
-                if self.taught_all().len()>=crate::brain_v2::TAUGHT_LIMIT ||
-                    self.taught_all().iter().any(|t|t.text==needle) ||
-                    easy.iter().chain(holdout.iter()).any(|(t,_)|crate::encoder::normalize(t)==needle){continue;}
                 self.remember_only(text, state);
                 // ② 가중치도 아주 조금 움직여 본다(EWC 로 옛 기억을 붙잡고). 기초가 흔들리면 되돌린다.
                 let model_before = self.model.clone();
@@ -312,7 +326,7 @@ impl Brain {
         } else if fixed > 0 {
             self.mark_dirty();
         }
-        let learned = if restored { 0 } else { self.taught_all().len().saturating_sub(taught_count_before) };
+        let learned = if restored { 0 } else { fixed };
 
         HybridReport {
             self_play: SelfPlayReport {
@@ -335,7 +349,7 @@ impl Brain {
             ewc_params: fisher.iter().filter(|f| **f > 0.01).count(),
             ewc_lambda: lambda,
             learned,
-            weights:if restored{0}else{weights},
+            weights,
         }
     }
 

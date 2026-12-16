@@ -77,8 +77,6 @@ public class PetHud {
 
         /** 새 버전 확인 → 안내 → 내려받아 설치(v4.2.1). */
         void onUpdateCheck();
-
-        void onNativePreview();
     }
 
     private final Activity ctx;
@@ -333,7 +331,6 @@ public class PetHud {
 
         soundBtn = addIconAuto("🔊", "효과음", iconSize, iconGap, v -> host.onSoundToggle());
         updateBtn = addIconAuto("⬇", "업데이트 확인", iconSize, iconGap, v -> host.onUpdateCheck());
-        addIconAuto("AI", "GTP 의도 학습과 자기개선", iconSize, iconGap, v -> host.onNativePreview());
 
         LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);

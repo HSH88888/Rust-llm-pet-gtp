@@ -14,9 +14,6 @@
 
 pub mod brain;
 pub mod brain_v2;
-pub mod infinite_map;
-pub mod geography;
-pub mod gtp_intents;
 pub mod brainstore;
 pub mod chest;
 pub mod corpus;

@@ -50,9 +50,6 @@ public final class NativePet {
     /** 마을 배치 + 가슴 LED 120상태 프레임 표(화면이 처음 한 번 받는다). */
     public static native String nativeScene();
 
-    /** Deterministic 128 m terrain chunk in signed global chunk coordinates. */
-    public static native String nativeTerrainChunk(long cx, long cz);
-
     public static native String nativeNames();
 
     public static native String nativeStats(long handle);
@@ -62,7 +59,6 @@ public final class NativePet {
     public static native String nativeStateName(int id);
 
     public static native void nativeClose(long handle);
-    public static native void nativeDiscard(long handle);
 
     // ---- 3D 월드
     public static native long nativeWorldOpen(String dir);
@@ -72,8 +68,6 @@ public final class NativePet {
     public static native String nativeWorldTick(long handle, float seconds);
 
     public static native String nativeWorldSay(long handle, String text);
-    public static native String nativeIntentTeach(long handle,int pet,String label,String example,int action);
-    public static native String nativeIntentInfo(long handle,int pet);
 
     public static native String nativeWorldTeach(long handle, String text, int petIndex, int stateId);
 

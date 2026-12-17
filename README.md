@@ -7,6 +7,20 @@
 - 기존 저장 형식 v10은 읽을 수 있습니다. v11로 저장한 뒤 이전 앱에서 열 수 없으므로 업데이트 전 원본을 보관하세요.
 - Rust 좌표와 경로는 `rust-pet/src/east.rs`와 `layout.rs`, 3D 배치는 `pet3d.js`의 `buildHaesol`에서 관리합니다.
 
+## 4.7.0 · 솔빛산 케이블카와 솔빛사
+
+[Android arm64 APK](downloads/Haesol-100-4.7.0-arm64.apk) · [4인승 곤돌라](docs/cable470.png) · [경제와 자기학습 점검](docs/audit470.md)
+
+🧭 → 케이블카 탑승에서 로봇 1~4대를 고릅니다. 정상 도착 시 로봇마다 현금 1,000원을 공동 배당 금고에 내고 기쁨과 활력 8%p(상한 100%)를 얻습니다. 생활비 40만원이 남지 않으면 정산과 보상을 건너뜁니다. 도착 전 집 또는 다른 목적지로 이동하면 취소됩니다. [실제 운행 사진](https://en.wikipedia.org/wiki/Gondola_lift)을 참고해 곡면 유리와 행어, 마주 보는 두 줄의 좌석을 만들었습니다.
+
+### 솔빛사 경내와 솔빛산
+
+[솔빛사](docs/temple469.png) · [솔빛산](docs/mountain469.png) · [지도](docs/map469.png)
+
+나침반에서 솔빛사를 선택하세요. 일주문과 천왕문을 지나 보제루 아래로 들어가면 대웅전과 강당, 요사채가 마당을 둘러쌉니다. 경내에는 선방, 명부전, 산신각, 공양간과 범종각도 있습니다. [유네스코 한국 산사 자료](https://whc.unesco.org/en/list/1562/)와 [사찰 진입 공간 설명](https://en.wikipedia.org/wiki/Korean_Buddhist_temples)을 참고한 가상의 사찰입니다.
+
+4.6.8에서 일괄 확대했던 건물을 원래 축척으로 되돌렸습니다. 절터 반지름은 최초 설계 17의 √10배로, 면적은 최초 설계의 10배입니다. 솔빛산은 4.6.8 대비 높이와 바닥 면적을 각각 5배로 키웠습니다.
+
 ## 4.6.8 · 솔빛산과 솔빛사
 
 [Android arm64 APK](downloads/Haesol-100-4.6.8-arm64.apk) · [전체 지도](docs/map468.png) · [산 전경](docs/mountain468.png) · [은빛성당](docs/cathedral468.png) · [새봄교회](docs/church468.png) · [솔빛사](docs/temple468.png) · [정상](docs/summit468.png)

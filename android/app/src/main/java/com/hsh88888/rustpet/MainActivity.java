@@ -130,6 +130,19 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         petView = new Pet3DView(this);
         petView.setListener(new Pet3DView.Listener() {
             @Override
+            public void onCable(int index) {
+                if (passengers.isEmpty() || index != passengers.get(0) || handle == 0) return;
+                int paid = 0;
+                for (int id : passengers) {
+                    if ("ok".equals(NativePet.nativeCable(handle, id))) paid++;
+                }
+                int count = passengers.size();
+                passengers.clear();
+                hud.toast("정상 도착 · " + paid + "/" + count + "대 정산 · 공동금고 +" + (paid*1000)
+                    + "원" + (paid<count ? " · 미정산 시 보상 없음" : " · 기쁨과 활력 회복"));
+            }
+
+            @Override
             public void onPick(int petIndex) {
                 if (hud != null) hud.onPick(petIndex);
             }
@@ -927,7 +940,44 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
 
     @Override
     public void haesol() { if (petView != null) petView.haesol(); }
-    public void destination(String key) { if (petView != null) petView.destination(key); }
+    public void destination(String key) {
+        if (petView == null) return;
+        if (!"cable".equals(key)) { passengers.clear(); petView.destination(key); return; }
+        if (world == null || world.pets.isEmpty()) return;
+        java.util.ArrayList<Integer> ids = new java.util.ArrayList<>();
+        java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        for (int j=0; j<world.pets.size(); j++) {
+            int i=(world.selected+j)%world.pets.size();
+            WorldPet p=world.pet(i);
+            if (p.money < 401000) continue;
+            ids.add(i);
+            names.add(p.name + (i == world.selected ? " · 선택한 로봇" : ""));
+        }
+        if (ids.isEmpty()) { hud.toast("생활비 40만원을 남겨야 탑승할 수 있어요"); return; }
+        boolean[] checked = new boolean[ids.size()];
+        checked[0] = ids.get(0) == world.selected;
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("케이블카 1~4대 · 각 1,000원\n완주 시 기쁨 · 활력 +8%p · 공동금고 적립")
+            .setMultiChoiceItems(names.toArray(new String[0]), checked, (d,i,on) -> {
+                checked[i] = on;
+                int n = 0;
+                for (boolean v : checked) if (v) n++;
+                if (n>4) {
+                    checked[i]=false;
+                    ((android.app.AlertDialog)d).getListView().setItemChecked(i,false);
+                    hud.toast("최대 4대까지 탑승해요");
+                }
+            })
+            .setPositiveButton("탑승", (d,w) -> {
+                java.util.ArrayList<Integer> next = new java.util.ArrayList<>();
+                for (int i=0;i<checked.length && next.size()<4;i++) if (checked[i]) next.add(ids.get(i));
+                if (next.isEmpty()) { hud.toast("탑승할 로봇을 선택해 주세요"); return; }
+                passengers.clear();
+                passengers.addAll(next);
+                petView.destination("cable:" + android.text.TextUtils.join(",", passengers));
+            }).setNegativeButton("취소", null).show();
+    }
+    private final java.util.ArrayList<Integer> passengers = new java.util.ArrayList<>();
 
     @Override
     public void home() {

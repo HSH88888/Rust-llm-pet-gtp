@@ -1556,7 +1556,7 @@
       }
     });
     // 그랑프리 카메라 — 새 대회(seq)가 열리면 출발선·심판 자리로 초점을 옮긴다.
-    if (!MV.fishing.active && w.focus && w.focus.kind === 'grandprix') {
+    if (!MV.onCable() && !MV.fishing.active && w.focus && w.focus.kind === 'grandprix') {
       if (app.grandFocusSeq !== w.focus.seq) {
         app.grandFocusSeq = w.focus.seq;
         app.camGoal = { tx: (w.focus.x || 0) * MV.S, tz: (w.focus.z || 0) * MV.S, dist: 32, el: 0.40 };
@@ -1567,7 +1567,7 @@
       if (CER.seq !== w.ceremony.seq) {
         startCeremony(w.ceremony);
         // 카메라도 시상식 쪽으로 — 포디움 남쪽에서 바라본다.
-        if (!MV.fishing.active && w.focus && w.focus.kind === 'podium') {
+        if (!MV.onCable() && !MV.fishing.active && w.focus && w.focus.kind === 'podium') {
           app.camGoal = {
             tx: (w.focus.x || 0) * MV.S, tz: ((w.focus.z || 0) - 0.6) * MV.S,
             ty: 1.7, dist: 15, el: 0.26, az: 0.10
@@ -2288,6 +2288,7 @@
     app.vnow = now;
     app.clock += dt;
     animateRides(dt);
+    MV.restoreCableRider();
     animatePets(dt, now);
     animateCeremony(dt);
     animateTalks();
@@ -2300,6 +2301,10 @@
       MV.lakeTex.offset.y = (app.clock * 0.0035) % 1;
     }
     updateCamera(dt);
+    MV.moveCable(dt,app.clock,app.robots,camera,function(id){
+      window.PetApp.look('summit');
+      bridge('cableArrived',id);
+    });
     updateSunShadow();
     audioFrame(dt);
     if (now - app.lastOverlay > 90) { app.lastOverlay = now; postOverlay(); }
@@ -2355,6 +2360,7 @@
     enterBuilding: function (id) { enterBuilding(id | 0); },
     exitInterior: function () { exitInterior(); },
     home: function () {
+      MV.cancelCable();
       MV.fishing.close(); app.camGoal=null; app.cam.ty=0.6; CER.camBack=null;
       app.eye = -1;
       exitInterior();
@@ -2365,6 +2371,8 @@
       exitInterior();
       app.camGoal = null;
       MV.fishing.close(); app.cam.ty=0.6; CER.camBack=null;
+      MV.cancelCable();
+      if (name.indexOf('cable:')===0) { MV.boardCable(name.slice(6).split(',').map(Number)); return; }
       if (MV.ridgeView(name,app.cam,camera.aspect)) return;
       if (MV.northView(name,app.cam,camera.aspect)) return;
       if (name === 'east') { app.cam.az = -0.21; app.cam.el = 0.69; app.cam.dist = 64; app.cam.tx = 122*MV.S; app.cam.tz = 0; }

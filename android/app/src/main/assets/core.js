@@ -1053,8 +1053,8 @@
   }
 
   function farTree(x, z, s, col, force) {
-    if (!force && Math.hypot(x-390,z-243)<178) return null;
-    if (!force && z>131 && z<345 && x>-40 && x<200) return null;
+    if (!force && Math.hypot(x-415,z-380)<60) return null;
+    if (!force && z>175 && z<602 && x>-190 && x<350) return null;
     // 물 위·다리 위에는 나무를 세우지 않는다(v4.2.1). 섬나무처럼 일부러 물 안에 두는 것은 force.
     if (x > 85 && x < 225 && z > -96 && z < 90) return null;
     if (!force && x>-10 && x<218 && z<-117 && z>-201) return null;
@@ -1186,7 +1186,7 @@
     cloudPuff(60, 175, -430, 38);
     cloudPuff(360, 140, -220, 26);
     cloudPuff(-470, 128, 90, 24);
-    cloudPuff(630, 248, 540, 32);
+    cloudPuff(710, 320, 630, 32);
     cloudPuff(-70, 138, 470, 26);
   }
 

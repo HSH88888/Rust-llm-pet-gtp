@@ -74,6 +74,7 @@ public final class NativePet {
     public static native String nativeWorldSelect(long handle, int petIndex);
 
     /** 집 안 보기 — 그 로봇을 골라 집으로 부른다. */
+    public static native String nativeCable(long handle, int index);
     public static native String nativeWorldVisit(long handle, int petIndex);
 
     /**

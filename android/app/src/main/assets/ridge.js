@@ -5,6 +5,8 @@
   const stone=0xe6ceab, white=0xfff7df, slate=0x354861, cedar=0x873b26;
   const gold=0xffbd47, aqua=0x267985, glass=0x286899;
   let root;
+  const span=Math.sqrt(5), rise=5, centerZ=380, court=17*Math.sqrt(10);
+  function naturalScale(g){g.scale.set(1/span,1/rise,1/span);}
   const step=3, size=88, heights=new Float32Array((size+1)**2);
   const trails=[];
   let seed=63;
@@ -36,7 +38,7 @@
     for(let j=0;j<=size;j++)for(let i=0;i<=size;i++){
       let x=(i-size/2)*step,z=(j-size/2)*step,k=j*(size+1)+i;
       let h=heights[k]=hill(x,z);
-      v.push(x,h-0.14,z);
+      v.push(x,h-(h>0?.025:.15),z);
       let color=new T.Color(0x65aa43).lerp(new T.Color(0x246244),smooth(0,26,h))
         .lerp(new T.Color(0x818b82),smooth(28,48,h)).lerp(new T.Color(0xe1ebe6),smooth(49,61,h));
       color.multiplyScalar(.91+.12*rand());colors.push(color.r,color.g,color.b);
@@ -52,7 +54,7 @@
     const k=j*(size+1)+i,a=heights[k],b=heights[k+1],c=heights[k+size+1],d=heights[k+size+2];
     return u+v<=1?a+(b-a)*u+(c-a)*v:d+(b-d)*(1-v)+(c-d)*(1-u);
   }
-  M.ridgeHeight=(x,z)=>ground(80-x,243-z);
+  M.ridgeHeight=(x,z)=>rise*ground((80-x)/span,(centerZ-z)/span);
   function trail(points,w){
     const curve=new T.CatmullRomCurve3(points.map(p=>new T.Vector3(p[0],0,p[1])));
     const v=[],idx=[],n=Math.ceil(curve.getLength()*2.4);
@@ -61,7 +63,7 @@
       trails.push([p.x,p.z]);
       for(let j=0;j<=6;j++){
         let f=(j-3)*w/3,x=p.x+t.z*f,z=p.z-t.x*f,k=v.length/3;
-        v.push(x,ground(x,z)+.19,z);
+        v.push(x,ground(x,z)+.036,z);
         if(i&&j)idx.push(k-8,k-1,k-7,k,k-7,k-1);
       }
     }
@@ -69,6 +71,7 @@
   }
   function garden(x,z,r){
     const g=group(root,x,ground(x,z),z,0);
+    naturalScale(g);
     cyl(g,r,r+.6,.45,0x93b757,0,.09,0,{seg:48});
     cyl(g,r-2,r-1.8,.23,0xdbbc88,0,.26,0,{seg:48});
     for(const s of [-1,1]){
@@ -184,9 +187,109 @@
     }
     box(g,w*1.74,.36,.45,slate,0,y+rise+.12,0);
   }
+  // Sansa courtyard: worship, teaching, communal living and a raised entrance pavilion.
+  function precinct(g){
+    function plaque(p,name,y,z){
+      M.textPlane(p,[name],3.6,0,y,z,{px:96,color:'#ffdc88',bg:'#332721'});
+    }
+    function wing(name,x,z,a,w,d,color,kind){
+      const p=group(g,x,.38,z,a);
+      box(p,w+1,.6,d+1,stone,0,.3,0);
+      box(p,w,3.6,d,color,0,2.4,0);
+      const bays=Math.round(w/3);
+      for(let i=0;i<=bays;i++){
+        const u=w*(i/bays-.5);
+        cyl(p,.17,.23,4,cedar,u,2.45,d/2+.28);
+        if(i===bays)continue;
+        const cx=u+w/bays/2;
+        box(p,w/bays-.37,2.9,.16,kind==='living'?0x694632:0x175b55,cx,2.13,d/2+.12);
+        for(let j=-1;j<2;j++)box(p,.54,kind==='living'?1.45:2.24,.1,0xffdf9d,cx+j*.68,2.38,d/2+.24);
+      }
+      box(p,w+1,.56,d+1,0x267766,0,4.32,0);
+      eaves(p,w/2+1.5,d/2+1.4,4.75,Math.min(3,w*.23));
+      plaque(p,name,3.92,d/2+1.48);
+      box(p,4,.32,1.2,stone,0,.16,d/2+1);
+      if(kind==='living')cyl(p,.43,.53,6.3,0x786d61,-w/2-1,3.15,-d/3);
+    }
+    wing('강당',-19,0,pi/2,16,7,0xa44332);
+    wing('요사채',19,0,-pi/2,18,6,0xe3c597,'living');
+    wing('선방',-27,-23,.52,13,6,0xe6d4ab,'living');
+    wing('산신각',0,-37,0,7,5,cedar);
+    wing('명부전',23,-24,-.5,10,7,0x924138);
+    wing('공양간',35,9,-1.23,12,6,0xead7af,'living');
+    function gate(name,z,w,d,h){
+      const p=group(g,0,.38,z,0);
+      const tower=h>6;
+      for(const x of (z>40?[-3,3]:[-w+1,-3,3,w-1])){
+        for(const v of (z>40?[0]:[-d+.8,d-.8])){
+          cyl(p,.57,.72,.66,stone,x,.33,v);
+          cyl(p,.32,.43,h,cedar,x,h/2,v);
+        }
+      }
+      if(tower){
+        box(p,2*w,.56,d*2,0x825232,0,4.1,0);
+        for(let s of [-1,1]){
+          box(p,w*2,.18,.2,cedar,0,5.47,s*d);
+          for(let i=-w;i<=w;i++)box(p,.11,1.2,.12,cedar,i,4.87,s*d);
+        }
+      }else if(z<40){
+        for(let s of [-1,1]){
+          box(p,3.5,3.9,3,0x924331,s*4.8,2,0);
+          for(let j=-1;j<=1;j++)box(p,.44,2.7,.3,gold,s*4.8+j*.83,2,1.56);
+        }
+      }
+      box(p,w*2,.59,d*2,0x267766,0,h,0);
+      eaves(p,w+1,d+1,h+.36,2.34);
+      plaque(p,name,h-.56,d+1.1);
+    }
+    gate('솔빛사',46,5,1.6,4.9);
+    gate('천왕문',32,7,2.8,5);
+    gate('보제루',17,10,4.1,7.7);
+    // Broad courtyard and narrower processional path through the three gates.
+    box(g,28,.08,29,0xe9d4ac,0,.39,0);
+    for(let j=0;j<28;j++)box(g,4,.09,1.38,stone,0,.425,13+j*1.46);
+    for(const s of [-1,1]){
+      // Join each wall section to its neighbours along the courtyard arc.
+      for(let j=0;j<10;j++){
+        const a=7+j*2.6,b=a+2.6,z=34-.014*a*a,end=34-.014*b*b;
+        const w=Math.hypot(b-a,z-end),rot={ry:s*Math.atan2(z-end,b-a)};
+        box(g,w+.1,1.63,.65,white,s*(a+b)/2,1.17,(z+end)/2,rot);
+        box(g,w+.16,.32,1,slate,s*(a+b)/2,2.08,(z+end)/2,rot);
+      }
+      for(const z of [-7,9,39]){
+        const x=s*4;
+        cyl(g,.31,.55,1.6,stone,x,1.17,z);
+        cyl(g,.46,.46,.69,gold,x,2.26,z);
+        cyl(g,.21,.93,.59,slate,x,2.88,z,{seg:6});
+      }
+      for(const [x,z,r] of [[16,23,5],[12,-30,4],[32,-9,6],[25,32,3]]){
+        cyl(g,r,r+.2,.12,0x8ebc54,s*x,.425,z,{seg:20});
+        pine(g,s*x,.46,z,5);
+        for(let j=0;j<7;j++){
+          const u=s*x+Math.cos(j)*r*.68,v=z+Math.sin(j)*r*.68;
+          M.sph(g,.86,0x408947,u,.84,v);
+          M.sph(g,.43,j%2?0xef8692:0xffce85,u,1.52,v);
+        }
+      }
+    }
+    const pond=group(g,-34,.39,4,.31);
+    pond.scale.z=1.58;
+    cyl(pond,5.7,6,.2,0x778781,0,.11,0,{seg:32});
+    cyl(pond,5.3,5.3,.09,0x40959b,0,.24,0,{seg:32});
+    for(let i=0;i<11;i++){
+      const x=Math.cos(i*2.4)*(2+i*.22),z=Math.sin(i*2.4)*3.6;
+      cyl(pond,.55,.55,.06,0x67a851,x,.32,z);
+      if(i%2)M.sph(pond,.29,0xffb5bb,x,.49,z);
+    }
+    for(let i=0;i<42;i++){
+      const a=.36+i*.136;
+      if(Math.abs(a-pi)<.27)continue;
+      pine(g,Math.sin(a)*46,.36,Math.cos(a)*46,4+rand()*4);
+    }
+  }
   function temple(){
-    const g=garden(-310,0,17),hall=group(g,0,0,-3,0);
-    g.scale.setScalar(10);
+    const g=garden(-150,0,court),hall=group(g,0,0,-16,0);
+    precinct(g);
     g.rotation.y=pi/2;
     box(hall,18,1.1,11,0xb0a893,0,.88,0);
     box(hall,17,.28,10.4,stone,0,1.5,0);
@@ -205,38 +308,166 @@
     for(const s of [-1,1])box(hall,18,.55,1,0x246457,0,6.4,s*5);
     box(hall,16,1.05,7,cedar,0,6.77,0);
     eaves(hall,10.6,6.3,6.68,3.74);
-    M.textPlane(hall,['솔빛사'],4.3,0,5.55,6.38,{px:105,color:'#ffd779',bg:'#332721'});
+    M.textPlane(hall,['대웅전'],4.3,0,5.55,6.38,{px:105,color:'#ffd779',bg:'#332721'});
     for(let i=0;i<5;i++)box(hall,5,.23,.67,stone,0,1.36-i*.22,5.74+i*.65);
     for(const s of [-1,1]){
       for(let i=0;i<4;i++){
-        const x=s*(3.8+i*.54),z=5.3+i*2.1;
+        const x=s*(3.8+i*.54),z=22+i*2.1;
         cyl(g,.07,.1,2.6,cedar,x,1.62,z);
         M.sph(g,.45,i%2?0xffb433:0xf1514e,x,3,z);
         cyl(g,.19,.2,.17,gold,x,3.44,z);
       }
     }
-    const pagoda=group(g,-9,0,6,pi/4);
+    const pagoda=group(g,-6,.08,0,pi/4);
     for(let i=0;i<3;i++){
       const r=2.24-i*.36;
       box(pagoda,r,1.3,r,stone,0,1+i*1.98,0);
       cyl(pagoda,r*.5,r*1.18,.69,0x777b7e,0,1.96+i*1.98,0,{seg:4,ry:pi/4});
     }
     M.cone(pagoda,.5,1.8,gold,0,7,0,{seg:8});
-    const pavilion=group(g,9,0,6,0);
+    const pavilion=group(g,8,.08,4,0);
     for(let x of [-1.6,1.6])for(let z of [-1.5,1.5])cyl(pavilion,.19,.23,3.6,cedar,x,2,z);
     cyl(pavilion,.72,1.05,2.1,0x60795d,0,2.55,0,{seg:16});
     eaves(pavilion,2.8,2.6,3.8,1.53);
   }
+  function gondola(s){
+    const car=group(M.actors,0,0,0,0),paint=s<0?0xe73924:0xffb91d;
+    const trim=0x172935;
+    const shell=M.mat(paint,{rough:.38}),rubber=M.mat(trim);
+    const glazing=new T.MeshStandardMaterial({color:0x539abe,transparent:true,opacity:.36,roughness:.16,depthWrite:false});
+    // Rounded rectangular cross sections bulge around the panoramic windows.
+    function point(a,y,r){
+      const f=v=>Math.sign(v)*Math.pow(Math.abs(v),.56);
+      return new T.Vector3(1.56*r*f(Math.sin(a)),y,1.62*r*f(Math.cos(a)));
+    }
+    function skin(rows,mat){
+      const v=[],idx=[];
+      for(let i=0;i<rows.length;i++)for(let j=0;j<48;j++){
+        const k=i*48+j,n=i*48+(j+1)%48;
+        v.push(...point(tau*j/48,...rows[i]).toArray());
+        if(i)idx.push(k-48,n-48,k,n-48,n,k);
+      }
+      mesh(car,v,idx,mat);
+    }
+    function bar(points,r,c){
+      car.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),16,r,8,false),M.mat(c)));
+    }
+    skin([[-4.52,.01],[-4.5,.69],[-4.34,.85],[-3.81,.97],[-3.65,.98]],shell);
+    skin([[-3.76,.97],[-3.76,0]],M.mat(0x4b535a));
+    skin([[-3.66,.99],[-3.51,1]],rubber);
+    const panes=[[-3.51,1],[-2.83,1.035],[-2.12,1.01],[-1.51,.93]];
+    skin(panes,glazing);
+    skin([[-1.51,.94],[-1.35,.92]],rubber);
+    skin([[-1.35,.92],[-1.08,.83],[-.97,.68],[-.96,.01]],shell);
+    for(let k=0;k<4;k++){
+      const a=k*pi/2;
+      for(const b of [a-.78,a,a+.78])bar(panes.map(([y,r])=>point(b,y,r)),.048,trim);
+    }
+    for(const side of [-1,1]){
+      for(const x of [-.58,.58]){
+        M.rbox(car,1.09,.22,.68,.09,0x355469,x,-3.5,side*.91);
+        M.rbox(car,1.09,.69,.16,.07,trim,x,-3.13,side*1.23);
+      }
+      box(car,.09,.54,.07,white,side*1.61,-2.74,.15);
+      box(car,.07,.77,.06,trim,side*1.45,-4,0,{rz:side*-.22});
+      M.textPlane(car,[s<0?'01':'02'],.76,0,-4,side*1.58,{ry:side<0?pi:0,bg:'#172935',color:'#ffffff'});
+    }
+    cyl(car,.53,.72,.26,trim,0,-.86,0);
+    bar([[0,-.78,0],[0,-.36,0],[.83,.53,0],[.84,1.8,0],[0,2.5,0]].map(v=>new T.Vector3(...v)),.125,slate);
+    const grip=group(car,0,2.5,0,0);
+    box(grip,.51,.38,1.3,trim,0,0,0);
+    for(const z of [-.44,.44])cyl(grip,.24,.24,.67,0x9aa4aa,0,.1,z,{rz:pi/2});
+    car.scale.set(1.38,1,1.34);
+    car.userData.grip=grip;
+    return car;
+  }
+  // Two counterbalanced gondolas. Coordinates here are world metres.
+  function cable(){
+    const base=group(M.far,0,0,0,0);
+    const stops=[[136,132,7],[104,286,205],[87,362,320],[84,371,312]];
+    for(const [i,[x,z,y]] of stops.entries()){
+      const h=M.ridgeHeight(x,z);
+      if(i===0||i===3){
+        const deck=group(base,x,h,z,0);
+        box(deck,15,.55,8,stone,0,.27,0);
+        for(const a of [-6.9,6.9])for(const b of [-3.5,3.5])cyl(deck,.25,.32,10,slate,a,5,b);
+        box(deck,16,.52,8,0xad3b35,0,10.35,0);
+        M.textPlane(deck,[i?'정상역':'솔빛산 케이블카'],6,0,9,-4.05,{ry:pi,bg:'#173b43',color:'#fff8d2'});
+      }else{
+        for(const s of [-1,1])cyl(base,.46,1.2,y-h,slate,x+s*6.4,(y+h)/2,z);
+        box(base,14,.6,1,white,x,y+2.97,z);
+        for(const a of [-1,1]){
+          cyl(base,.46,.46,3,slate,x+a*6.4,y+1.5,z);
+          for(let j=0;j<4;j++)cyl(base,.32,.32,.48,slate,x+a*3.1,y+2.8,z+(j-1.5)*.63,{rz:pi/2});
+        }
+        for(let j=0;j<Math.floor((y-h-9)/10);j++){
+          box(base,.36,16.24,.36,slate,x,h+5+10*j,z,{rz:(j%2?1:-1)*.908});
+        }
+      }
+    }
+    function line(t,s){
+      const k=t<.61?0:t<.95?1:2;
+      const a=stops[k],b=stops[k+1],u=(t-[0,.61,.95][k])/[.61,.34,.05][k];
+      return new T.Vector3(a[0]+(b[0]-a[0])*u+s*3.1,
+        a[2]+(b[2]-a[2])*u-[5,2,.1][k]*4*u*(1-u),a[1]+(b[1]-a[1])*u);
+    }
+    const cars=[-1,1].map(s=>{
+      const pts=Array.from({length:101},(_,i)=>line(i/100,s).add(new T.Vector3(0,2.5,0)));
+      base.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts),160,.09,6,false),M.mat(slate)));
+      return gondola(s);
+    });
+    let trip=null;
+    const saved=Array.from({length:4},()=>({pos:new T.Vector3(),rot:new T.Euler()}));
+    M.restoreCableRider=()=>{
+      for(const seat of saved)if(seat.robot){
+        seat.robot.position.copy(seat.pos);
+        seat.robot.rotation.copy(seat.rot);
+        seat.robot=null;
+      }
+    };
+    M.boardCable=ids=>{trip={ids:[...new Set([].concat(ids))].slice(0,4),elapsed:0};};
+    M.cancelCable=()=>{trip=null;};
+    M.onCable=()=>!!trip;
+    M.moveCable=(dt,time,robots,camera,finish)=>{
+      if(trip)trip.elapsed+=dt;
+      const t=trip?Math.min(1,trip.elapsed/22):.5-.5*Math.cos(time*.11);
+      cars[0].position.copy(line(t,-1));cars[1].position.copy(line(1-t,1));
+      cars.forEach((car,i)=>{
+        const u=i?1-t:t;
+        const dir=line(Math.min(1,u+.002),1).sub(line(Math.max(0,u-.002),1));
+        car.userData.grip.rotation.set(-Math.atan2(dir.y,Math.hypot(dir.x,dir.z)),Math.atan2(dir.x,dir.z),0,'YXZ');
+      });
+      if(!trip)return;
+      const p=cars[0].position;
+      trip.ids.forEach((id,i)=>{
+        const r=robots[id],seat=saved[i];
+        if(!r)return;
+        seat.robot=r.group;seat.pos.copy(r.group.position);seat.rot.copy(r.group.rotation);
+        r.group.visible=true;
+        r.group.position.set(p.x+(i%2?.8:-.8),p.y-3.38,p.z+(i<2?-1.12:1.12));
+        r.group.rotation.set(0,i<2?0:pi,0);
+        if(r.kart)r.kart.visible=false;
+        if(r.proxy)r.proxy.visible=false;
+      });
+      const d=10+Math.sin(pi*t)*7,angle=2.65*Math.sin(pi*t)**2;
+      camera.position.set(p.x-d*Math.sin(angle+.5),p.y+d*.31,p.z-d*Math.cos(angle+.5));
+      camera.position.y=Math.max(camera.position.y,M.ridgeHeight(camera.position.x,camera.position.z)+2);
+      camera.lookAt(p.x,p.y-2,p.z);
+      if(t>=1){const ids=trip.ids;trip=null;finish(ids[0]);}
+    };
+  }
   M.buildRidge=function(){
-    root=group(M.far,80,0,243,pi);
+    root=group(M.far,80,0,centerZ,pi);
+    root.scale.set(span,rise,span);
     terrain();
-    trail([[-56,111],[-60,99],[-59,93],[-34,88],[0,86],[28,89],[54,92],[59,91]],1.6);
+    trail([[-56/span,248/span],[-31,97],[-54,88],[-56,84],[-34,88],[0,86],[28,89],[53,83]],1.6);
     trail([[0,86],[-9,79],[12,72],[3,64],[0,57]],1.12);
-    trail([[0,57],[0,46],[18,54],[29,41],[36,27],[21,25],[11,19],[24,13],[15,7],[0,3]],1);
-    trail([[-71,86],[-103,79],[-121,51],[-128,19],[-140,0]],3.5);
-    for(let i=0;i<16;i++)box(root,1.35,.26+i*.23,21,stone,-140-i*1.3,i*.115,0);
-    cathedral();chapel();temple();
+    trail([[0,57],[0,46],[18,54],[29,41],[36,27],[21,25],[11,19],[24,13],[15,7],[0,1]],1);
+    trail([[-65,81],[-103,79],[-119,51],[-115,15],[-122,1],[-127,0]],1.35);
+
+    cathedral();chapel();temple();cable();
     const top=group(root,0,61,0,0);
+    naturalScale(top);
     cyl(top,4.2,4.5,.58,0xb88858,0,.33,0,{seg:12});
     for(let k=0;k<6;k++){
       let a=tau*k/6;
@@ -253,22 +484,22 @@
       if(h>33||rand()<.18){
         const rock=new T.Mesh(new T.DodecahedronGeometry(1),M.mat(0x818681,{flat:true}));
         rock.scale.set(1+rand()*2,1+rand()*3,1.5);rock.position.set(x,h,z);root.add(rock);
-      }else pine(root,x,h,z,2.6+rand()*4);
+      }else pine(root,x,h,z,1.1+rand()*.85);
     }
   };
   const views={cathedral:[-59,79,10,56,.3,.36],church:[59,79,8,48,-.32,.35],
-    temple:[-310,0,40,393,pi/2+.27,.44],mountain:[0,27,0.6,258,-.14,.58],summit:[0,0,3,28,-.68,.37]};
+    temple:[-150,0,3,148,pi/2+.24,.79],mountain:[0,27,30,675,-.14,.46],summit:[0,0,3,28,-.68,.37]};
   M.ridgeView=function(name,c,aspect){
     if(!Object.hasOwnProperty.call(views,name))return false;
     const [x,z,y,d,a,e]=views[name];
-    c.tx=80-x;c.tz=243-z;c.ty=y;c.az=pi+a;c.el=e;
+    c.tx=80-x*span;c.tz=centerZ-z*span;c.ty=y;c.az=pi+a;c.el=e;
     c.dist=d*Math.max(1,(name==='mountain'?1.25:.86)/aspect);return true;
   };
   M.pickRidge=function(ray){
     if(ray.direction.y>=0)return false;
     for(const name of ['summit','temple','cathedral','church']){
-      const [x,z]=views[name],t=(ground(x,z)-ray.origin.y)/ray.direction.y;
-      if(t>0 && Math.hypot(ray.origin.x+t*ray.direction.x-80+x,ray.origin.z+t*ray.direction.z-243+z)<(name==='summit'?6:name==='temple'?170:18)){
+      const [x,z]=views[name],t=(rise*ground(x,z)-ray.origin.y)/ray.direction.y;
+      if(t>0 && Math.hypot(ray.origin.x+t*ray.direction.x-80+x*span,ray.origin.z+t*ray.direction.z-centerZ+z*span)<(name==='summit'?6:name==='temple'?court:18)){
         window.PetApp.look(name);return true;
       }
     }

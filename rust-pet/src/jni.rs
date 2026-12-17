@@ -528,3 +528,15 @@ fn closed_handles_are_never_reused() {
     assert_ne!(h, next);
     assert!(take_session(next).is_some());
 }
+
+#[no_mangle]
+pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeCable(
+    env: JniEnv, _class: JObject, handle: i64, index: i32,
+) -> JString {
+    json_guard!(env, with_session(handle, |s| {
+        if s.world.finish_cable(index as usize) {
+            let _ = s.world.save();
+            "ok".to_owned()
+        } else { "reserve".to_owned() }
+    }))
+}

@@ -27,6 +27,7 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
 
     public interface Listener {
         void onPick(int petIndex);
+        void onCable(int index);
 
         void onBuilding(int buildingIndex);
 
@@ -261,6 +262,11 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
                 if (!lastJson.isEmpty()) push(lastJson);
                 js("window.PetApp && PetApp.setSound(" + soundOn + ")");
             });
+        }
+
+        @JavascriptInterface
+        public void cableArrived(int index) {
+            post(() -> { if (listener != null) listener.onCable(index); });
         }
 
         @JavascriptInterface

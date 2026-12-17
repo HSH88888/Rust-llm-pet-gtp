@@ -342,8 +342,8 @@ public class PetHud {
             if (glue != null) glue.destination("fish");
         });
         addIconAuto("🧭", "지도와 목적지", iconSize, iconGap, v -> {
-            String[] places = {"전체 지도", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자"};
-            String[] keys = {"map", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit"};
+            String[] places = {"전체 지도", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승"};
+            String[] keys = {"map", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable"};
             new android.app.AlertDialog.Builder(ctx).setTitle("어디로 갈까요?").setItems(places, (dialog, i) -> {
                 villageView();
                 if (glue != null) glue.destination(keys[i]);

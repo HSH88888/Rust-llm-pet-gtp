@@ -3313,8 +3313,22 @@ impl World {
         }
     }
 
-    /// 협동조합 배당 — 금고가 차면 마을 로봇 모두에게 똑같이 나눈다.
-    /// 생산 배당이 모자라는 로봇은 기본 소득으로 채워 준다(마을에 가난한 로봇은 없다).
+    /// 케이블카 완주 시 생활비를 보호하고 운임을 공동 배당 금고로 옮긴다.
+    pub fn finish_cable(&mut self, i: usize) -> bool {
+        const FARE: i64 = 1_000;
+        let Some(p) = self.pets.get_mut(i) else { return false };
+        if p.wallet.money < econ::RESERVE + FARE { return false; }
+        p.wallet.money -= FARE;
+        p.energy = (p.energy + 0.08).min(1.0);
+        set_state(p, 0, 0.85);
+        p.hint = "솔빛산 정상에 도착했어요!".to_string();
+        self.factory_vault += FARE;
+        self.factory_in += FARE;
+        self.record(DealKind::Buy, i, MERCHANT, None, "솔빛산 케이블카 · 공동금고".into(), -FARE);
+        self.push_log(i, i, "케이블카 관광 · 기쁨과 활력 회복 · 공동금고 +1,000원".into());
+        true
+    }
+
     fn pay_dividend(&mut self) {
         let villagers: Vec<usize> = (0..ACTOR_COUNT)
             .filter(|&i| self.pets[i].role == "villager")
@@ -6044,6 +6058,22 @@ mod tests {
         assert_eq!(back.pets[6].wallet.wins, wins);
         assert_eq!(back.shop_revenue, shop_revenue);
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn cable_recycles_fare_and_protects_reserve() {
+        let mut w = World::new();
+        w.pets[0].energy = 0.4;
+        let before = (w.total_money(), w.money_created(), w.factory_vault);
+        assert!(w.finish_cable(0));
+        assert_eq!(w.factory_vault, before.2 + 1000);
+        assert_eq!((w.total_money(), w.money_created()), (before.0, before.1));
+        assert!(w.pets[0].energy > 0.47);
+        assert_eq!(w.pets[0].state_id, 0);
+        w.pets[0].wallet.money = econ::RESERVE + 999;
+        assert!(!w.finish_cable(0));
+        assert!(!w.finish_cable(1000));
+        assert_eq!(w.factory_vault, before.2 + 1000);
     }
 
     #[test]

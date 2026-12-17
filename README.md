@@ -9,7 +9,7 @@
 
 ## 4.7.0 · 솔빛산 케이블카와 솔빛사
 
-[Android arm64 APK](downloads/Haesol-100-4.7.0-arm64.apk) · [4인승 곤돌라](docs/cable470.png) · [경제와 자기학습 점검](docs/audit470.md)
+[Android arm64 APK](downloads/Haesol-100-4.7.0-arm64.apk) · [4인승 곤돌라](docs/cable470.png) · [상하행 교차](docs/passing470.png) · [경제와 자기학습 점검](docs/audit470.md)
 
 🧭 → 케이블카 탑승에서 로봇 1~4대를 고릅니다. 정상 도착 시 로봇마다 현금 1,000원을 공동 배당 금고에 내고 기쁨과 활력 8%p(상한 100%)를 얻습니다. 생활비 40만원이 남지 않으면 정산과 보상을 건너뜁니다. 도착 전 집 또는 다른 목적지로 이동하면 취소됩니다. [실제 운행 사진](https://en.wikipedia.org/wiki/Gondola_lift)을 참고해 곡면 유리와 행어, 마주 보는 두 줄의 좌석을 만들었습니다.
 

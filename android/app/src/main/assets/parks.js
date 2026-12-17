@@ -148,7 +148,7 @@
         for(var key=0;key<4;key++){
           var piano=MV.group(arm,0,0,0,(key-1.5)*tau/48);
           MV.box(piano,1.5,0.045,3.3,cream,0,0.064,13);
-          if((i*4+key)%7!==2&&(i*4+key)%7!==6) MV.box(piano,0.73,0.06,1.9,ink,0.77,0.112,12.2);
+          if((i*4+key)%7!==2&&(i*4+key)%7!==6) MV.box(piano,0.73,0.06,1.9,ink,0.77,0.13,12.2);
         }
         oval(arm,0,0.065,8.5,0.84,0.03,1.55,i%2?p[1]:p[2]);
       }else if(i%2===0){

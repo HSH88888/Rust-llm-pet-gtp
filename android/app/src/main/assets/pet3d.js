@@ -433,7 +433,25 @@
 
   // ------------------------------------------------------------ 카메라
   function eyeHeight(p) { return (p.ride ? 1.0 : 0.0); }
+  // Reserve depth precision for the ground layers at map scale. Keep the
+  // short near plane for interiors, eye view and low passes near buildings.
+  function updateDepthRange() {
+    var near = 0.1;
+    if (!app.freeCam && app.eye < 0 && app.interior < 0) {
+      var height = camera.position.y;
+      near = Math.max(near, Math.min(0.24*height, Math.max(0,height-16)*0.5),
+        Math.min(0.8, height*0.065));
+    }
+    if (camera.near !== near) {
+      camera.near = near;
+      camera.updateProjectionMatrix();
+    }
+  }
   function updateCamera(dt) {
+    positionCamera(dt);
+    updateDepthRange();
+  }
+  function positionCamera(dt) {
     // 검사용 고정 시점(헤드리스 렌더) — 앱 동작에는 쓰지 않는다.
     if (app.freeCam) {
       camera.position.set(app.freeCam.p[0], app.freeCam.p[1], app.freeCam.p[2]);

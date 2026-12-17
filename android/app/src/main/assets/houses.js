@@ -279,7 +279,7 @@
   // ---------------------------------------------------------------- 6 돔 하우스
   function domeHouse(g, o) {
     var base = MV.mat(0xf0e8d6, { rough: 0.85 });
-    MV.cyl(g, 1.62, 1.7, 0.9, null, 0, 0.6, 0, { material: base, seg: 24 });
+    MV.cyl(g, 1.62, 1.7, 0.86, null, 0, 0.58, 0, { material: base, seg: 24 });
     var dome = new T.Mesh(new T.SphereGeometry(1.62, 16, 9, 0, Math.PI * 2, 0, Math.PI / 2),
       MV.mat(ROOF[(o.seed || 0) % ROOF.length], { rough: 0.62 }));
     dome.position.y = 1.02;

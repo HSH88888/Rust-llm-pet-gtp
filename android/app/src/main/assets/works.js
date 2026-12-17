@@ -194,7 +194,7 @@
         for (var i = 0; i < pts.length; i += RUN) {
           var seg = pts.slice(i, Math.min(pts.length, i + RUN + 1));
           if (seg.length < 2) continue;
-          MV.ribbon(MV.root, seg, 0.24, 0.096, null, { material: (k++ % 2) ? MAT_KERB_B : MAT_KERB_A });
+          MV.ribbon(MV.root, seg, 0.24, (k % 2 ? 0.101 : 0.096), null, { material: (k++ % 2) ? MAT_KERB_B : MAT_KERB_A });
         }
       }
     })();
@@ -260,7 +260,7 @@
       MV.box(pg, 5.6, 0.09, 3.4, null, 0, 0.05, 0, { material: MV.mat(0x9aa0a6, { rough: 0.92 }), shadow: false });
       MV.box(pg, 5.6, 2.9, 0.22, null, 0, 1.45, -1.65, { material: MV.mat(0xe6e2d6, { rough: 0.85 }) });
       [-2.75, 2.75].forEach(function (x) { MV.box(pg, 0.2, 2.9, 3.3, null, x, 1.45, 0, { material: MV.mat(0xe6e2d6, { rough: 0.85 }) }); });
-      MV.box(pg, 5.8, 0.18, 3.6, null, 0, 3.02, -0.05, { material: MV.mat(team, { rough: 0.72 }) });
+      MV.box(pg, 5.67, 0.18, 3.6, null, 0, 3.02, -0.05, { material: MV.mat(team, { rough: 0.72 }) });
       MV.box(pg, 5.6, 0.34, 0.3, null, 0, 2.82, 1.66, { material: MV.mat(team, { rough: 0.7 }) });
       MV.box(pg, 2.6, 0.6, 0.7, null, -1.2, 0.35, -0.9, { material: MV.mat(0xcfd3d0, { rough: 0.8 }) });
       MV.textPlane(pg, [['1', '2', '3', '4'][ps] + '번 박스'], 1.5, 1.3, 2.55, 1.83, { px: 90, color: '#fffaf0', pad: 0.26, bg: 'rgba(44,52,56,0.9)' });
@@ -780,7 +780,7 @@
       MV.cyl(g, 0.03, 0.03, 0.26, 0xd8b062, dx - 0.14, 0.9, dz + 0.28, { seg: 6, rx: Math.PI / 2, material: MV.mat(0xd8b062, { metal: 0.6, rough: 0.4 }) });
       // 문턱 · 매트
       MV.box(g, 0.7, 0.06, 1.1, null, dx - 0.34, 0.17, dz, { material: MV.mat(0xe2d6bd, { rough: 0.9 }) });
-      MV.box(g, 0.62, 0.02, 0.9, null, dx - 0.42, 0.19, dz, { material: MV.mat(0x8a5a44, { rough: 0.95 }), shadow: false });
+      MV.box(g, 0.62, 0.02, 0.9, null, dx - 0.42, 0.214, dz, { material: MV.mat(0x8a5a44, { rough: 0.95 }), shadow: false });
 
       // ---- 줄무늬 차양 (서쪽으로 들쭉날쭉)
       var aw = MV.group(g, dx - 0.1, 1.95, 0, 0);
@@ -1031,7 +1031,7 @@
       var m = new T.Mesh(new T.CircleGeometry(7.6, 48), MV.mat(0xf1ddb4, { rough: 0.95 }));
       m.rotation.x = -Math.PI / 2;
       m.scale.set(1.15, 0.48, 1);
-      m.position.set(2, 0.022, -30.2);
+      m.position.set(2, 0.029, -30.2);
       m.receiveShadow = true;
       MV.root.add(m);
       var ring = new T.Mesh(new T.TorusGeometry(7.6, 0.08, 6, 64), MV.mat(0xdfc79a, { rough: 0.92 }));

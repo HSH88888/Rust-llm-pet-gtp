@@ -865,28 +865,7 @@
     plate.receiveShadow = true;
     MV.root.add(plate);
 
-    // 잔디 얼룩 — 큰 판 위에 옅은 초록·노란 반점을 흩어 자연스럽게
-    (function patches() {
-      var seed = 5;
-      function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-      var light = [], dark = [], dry = [];
-      for (var i = 0; i < 120; i++) {
-        var x = G.X0 + rnd() * (G.X1 - G.X0);
-        var z = -G.Z + rnd() * (G.Z * 2);
-        var r = 2.5 + rnd() * 6.5;
-        var item = { x: x, y: 0.014, z: z, rx: -Math.PI / 2, ry: rnd() * 3, sx: 1, sy: 1 };
-        item.sx = 0.75 + rnd() * 0.6;
-        var t = rnd();
-        if (t < 0.36) light.push(item);
-        else if (t < 0.72) dark.push(item);
-        else dry.push(item);
-      }
-      var plane = new T.CircleGeometry(1, 18);
-      MV.inst(MV.root, plane, MV.mat(0xb2d98a, { rough: 1 }), light, { shadow: false });
-      MV.inst(MV.root, plane, MV.mat(0x83bd63, { rough: 1 }), dark, { shadow: false });
-      MV.inst(MV.root, plane, MV.mat(0xc3d194, { rough: 1 }), dry, { shadow: false });
-    })();
-
+    // Keep the grass variation in the texture, without nearly coplanar decals.
     // 공원 잔디(조금 더 진한 초록) — v3.4 부터 **타원**(반축 39.2×0.78 · 22×0.78), 가운데 (22, 1.5)
     var lawn = new T.Mesh(new T.CircleGeometry(1, 128), MV.mat(0x74bb4f, { rough: 0.98 }));
     lawn.rotation.x = -Math.PI / 2;

@@ -688,7 +688,7 @@
     MV.textPlane(g, ['범퍼카'], 3.0, hw - 0.16, 3.5, 0, { px: 130, color: '#fff8e8', pad: 0.24, ry: Math.PI / 2 });
     MV.textPlane(g, ['범퍼카'], 3.0, hw - 0.44, 3.5, 0, { px: 130, color: '#fff8e8', pad: 0.24, ry: -Math.PI / 2 });
     for (var st = 0; st < 4; st++) {
-      MV.box(g, 1.3, 0.07, 1.5, null, hw + 0.9, 3.1, -1.8 + st * 1.2,
+      MV.box(g, 1.3, 0.07, 1.2, null, hw + 0.9, 3.1, -1.8 + st * 1.2,
         { material: MV.mat(st % 2 ? 0xf4fff8 : 0x6fc4a0, { rough: 0.8 }), shadow: false });
     }
     // 깃발 줄

@@ -221,9 +221,9 @@
     g.scale.setScalar(1.28);
     var stone = MV.mat(0xf6ecd8, { rough: 0.8 });
     var stoneDark = MV.mat(0xdcc7a6, { rough: 0.86 });
-    var waterMat = new T.MeshStandardMaterial({ color: 0x7fcbdd, roughness: 0.08, metalness: 0.55 });
+    var waterMat = new T.MeshStandardMaterial({ color: 0x51c5d4, roughness: 0.32, metalness: 0.04 });
     MV.cyl(g, 1.66, 1.74, 0.36, null, 0, 0.18, 0, { material: stone, seg: 44 });
-    MV.cyl(g, 1.5, 1.5, 0.06, null, 0, 0.37, 0, { material: stoneDark, seg: 44 });
+    MV.cyl(g, 1.5, 1.5, 0.04, null, 0, 0.36, 0, { material: stoneDark, seg: 44 });
     var rim = new T.Mesh(new T.TorusGeometry(1.7, 0.11, 10, 48), stoneDark);
     rim.rotation.x = Math.PI / 2; rim.position.y = 0.37; rim.castShadow = true;
     g.add(rim);
@@ -231,15 +231,19 @@
     var water = new T.Mesh(new T.CircleGeometry(1.55, 40), waterMat);
     water.rotation.x = -Math.PI / 2; water.position.y = 0.4;
     g.add(water);
-    var glints = [];
-    for (var s = 0; s < 26; s++) {
-      var sa = s * 2.399, sr = 0.3 + (s % 7) * 0.17;
-      glints.push({ x: Math.cos(sa) * sr, y: 0.405, z: Math.sin(sa) * sr, s: 0.6 + (s % 3) * 0.3 });
+    // Separate water, lily pads and ripples from the stone caps.
+    var foam = MV.mat(0xbef9ff, {rough:0.36, metal:0});
+    function ripple(x,y,z,r) {
+      var ring = new T.Mesh(new T.TorusGeometry(r,0.009,5,32),foam);
+      ring.rotation.x = Math.PI/2;
+      ring.position.set(x,y,z);
+      g.add(ring);
     }
-    MV.inst(g, MV.boxGeo(0.24, 0.006, 0.05), MV.mat(0xdff8ff, { rough: 0.1, metal: 0.4 }), glints, { shadow: false });
+    ripple(0,0.414,0,0.53);
+    ripple(0,0.414,0,0.65);
     // 2단 수반
     MV.cyl(g, 0.24, 0.36, 0.66, null, 0, 0.7, 0, { material: stoneDark, seg: 18 });
-    MV.cyl(g, 0.82, 0.46, 0.2, null, 0, 1.08, 0, { material: stone, seg: 28 });
+    MV.cyl(g, 0.82, 0.46, 0.18, null, 0, 1.07, 0, { material: stone, seg: 28 });
     var bowl = new T.Mesh(new T.CircleGeometry(0.74, 28), waterMat);
     bowl.rotation.x = -Math.PI / 2; bowl.position.y = 1.18;
     g.add(bowl);
@@ -247,16 +251,14 @@
     bowlRim.rotation.x = Math.PI / 2; bowlRim.position.y = 1.17;
     g.add(bowlRim);
     MV.cyl(g, 0.06, 0.08, 0.3, null, 0, 1.33, 0, { material: stoneDark, seg: 10 });
-    var jet = new T.Mesh(MV.cylGeo(0.03, 0.05, 0.5, 8),
-      new T.MeshStandardMaterial({ color: 0xeafaff, roughness: 0.05, metalness: 0.4, transparent: true, opacity: 0.7 }));
-    jet.position.y = 1.72;
-    g.add(jet);
-    var drops = [];
-    for (var d = 0; d < 18; d++) {
-      var da = d / 18 * Math.PI * 2;
-      drops.push({ x: Math.cos(da) * (0.52 + (d % 3) * 0.1), y: 1.5 + (d % 4) * 0.06, z: Math.sin(da) * (0.52 + (d % 3) * 0.1), s: 0.7 + (d % 2) * 0.4 });
+    // Arcing streams meet the upper pool instead of floating metal spheres.
+    for (var d=0; d<8; d++) {
+      var da=d*Math.PI/4, x=Math.cos(da)*0.54, z=Math.sin(da)*0.54;
+      var arc=new T.QuadraticBezierCurve3(new T.Vector3(0,1.47,0),
+        new T.Vector3(x*0.55,2.15+(d%2)*0.18,z*0.55),new T.Vector3(x,1.18,z));
+      g.add(new T.Mesh(new T.TubeGeometry(arc,14,0.017,5,false),foam));
+      ripple(x,1.194,z,0.084);
     }
-    MV.inst(g, MV.sphGeo(0.045, 6, 5), MV.mat(0xf4feff, { rough: 0.1, metal: 0.3 }), drops, { shadow: false });
     // 수반 테두리 타일 · 연꽃
     var tiles = [];
     for (var t2 = 0; t2 < 36; t2++) {
@@ -265,7 +267,7 @@
     }
     MV.inst(g, MV.boxGeo(0.2, 0.03, 0.1), MV.mat(0xf8f0dc, { rough: 0.8 }), tiles, { shadow: false });
     [[0.7, 0.9], [-0.85, 0.5], [0.2, -1.05], [-0.4, -0.75]].forEach(function (p, i) {
-      var lg = MV.group(g, p[0], 0.4, p[1], i);
+      var lg = MV.group(g, p[0], 0.414, p[1], i);
       var pad = new T.Mesh(new T.CircleGeometry(0.17, 12), MV.mat(0x5aa05a, { rough: 0.85 }));
       pad.rotation.x = -Math.PI / 2; pad.scale.set(1, 0.9, 1);
       lg.add(pad);

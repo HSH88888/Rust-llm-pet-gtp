@@ -7,6 +7,12 @@
 - 기존 저장 형식 v10은 읽을 수 있습니다. v11로 저장한 뒤 이전 앱에서 열 수 없으므로 업데이트 전 원본을 보관하세요.
 - Rust 좌표와 경로는 `rust-pet/src/east.rs`와 `layout.rs`, 3D 배치는 `pet3d.js`의 `buildHaesol`에서 관리합니다.
 
+## 4.6.5 · 지도 표면 겹침 수정
+
+[Android arm64 APK](downloads/Haesol-100-4.6.5-arm64.apk) · [분수](docs/fountain465.png) · [마을](docs/village465.png) · [여섯 공원](docs/parks465.png)
+
+지도 카메라 높이에 맞춰 깊이 정밀도를 조절합니다. 분수 수면과 연잎, 광장과 연결로, 상점 발판, 돔 주택, 음악공원 건반, 범퍼카 차양, 서킷 연석과 피트 지붕의 겹침을 줄였습니다.
+
 ## 4.6.4 · 서킷 옆 차고와 수리소
 
 [Android arm64 APK](downloads/Haesol-100-4.6.4-arm64.apk) · [전체 배치](docs/garage-map.png) · [진입로와 주차장](docs/garage.png)

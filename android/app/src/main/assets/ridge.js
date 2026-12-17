@@ -488,12 +488,14 @@
     }
   };
   const views={cathedral:[-59,79,10,56,.3,.36],church:[59,79,8,48,-.32,.35],
-    temple:[-150,0,3,148,pi/2+.24,.79],mountain:[0,27,30,675,-.14,.46],summit:[0,0,3,28,-.68,.37]};
+    temple:[-150,0,3,148,pi/2+.24,.79],mountain:[0,27,65,780,.48,-.12],summit:[0,0,3,32,.78,.12]};
   M.ridgeView=function(name,c,aspect){
     if(!Object.hasOwnProperty.call(views,name))return false;
     const [x,z,y,d,a,e]=views[name];
     c.tx=80-x*span;c.tz=centerZ-z*span;c.ty=y;c.az=pi+a;c.el=e;
-    c.dist=d*Math.max(1,(name==='mountain'?1.25:.86)/aspect);return true;
+    c.dist=Math.min(1450,d*Math.max(1,(name==='mountain'?1.25:.86)/aspect));
+    if(name==='mountain')c.el=Math.asin(Math.sin(e)*d/c.dist);
+    return true;
   };
   M.pickRidge=function(ray){
     if(ray.direction.y>=0)return false;

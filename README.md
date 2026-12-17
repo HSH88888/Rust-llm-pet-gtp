@@ -7,6 +7,12 @@
 - 기존 저장 형식 v10은 읽을 수 있습니다. v11로 저장한 뒤 이전 앱에서 열 수 없으므로 업데이트 전 원본을 보관하세요.
 - Rust 좌표와 경로는 `rust-pet/src/east.rs`와 `layout.rs`, 3D 배치는 `pet3d.js`의 `buildHaesol`에서 관리합니다.
 
+## 4.7.1 · 솔빛산을 올려다보는 시점
+
+[Android arm64 APK](downloads/Haesol-100-4.7.1-arm64.apk) · [솔빛산 전경](docs/mountain471.png) · [세로 화면](docs/portrait471.png) · [정상 정자](docs/summit471.png)
+
+야외에서 두 손가락을 함께 위로 밀면 카메라가 낮아지고 최대 약 49°까지 올려다볼 수 있습니다. 🧭에서 솔빛산 전경 또는 정상 정자를 선택하세요.
+
 ## 4.7.0 · 솔빛산 케이블카와 솔빛사
 
 [Android arm64 APK](downloads/Haesol-100-4.7.0-arm64.apk) · [4인승 곤돌라](docs/cable470.png) · [상하행 교차](docs/passing470.png) · [경제와 자기학습 점검](docs/audit470.md)

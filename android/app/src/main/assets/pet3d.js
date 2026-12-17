@@ -440,14 +440,19 @@
   function updateDepthRange() {
     var near = 0.1;
     if (!app.freeCam && app.eye < 0 && app.interior < 0) {
-      var height = camera.position.y;
+      var height = camera.position.y - MV.ridgeHeight(camera.position.x,camera.position.z);
       near = Math.max(near, Math.min(0.24*height, Math.max(0,height-16)*0.5),
         Math.min(0.8, height*0.065));
+      near = Math.min(near, app.cam.dist * 0.15);
     }
     if (camera.near !== near) {
       camera.near = near;
       camera.updateProjectionMatrix();
     }
+  }
+  // Allow upward views from the valley in both touch and mouse controls.
+  function orbitElevation(angle) {
+    return clamp(angle, app.interior >= 0 ? 0.12 : -0.85, 1.45);
   }
   function updateCamera(dt) {
     positionCamera(dt);
@@ -522,7 +527,7 @@
       }
     }
     c2.dist   = clamp(c2.dist, 2.0, 1450);
-    c2.el = clamp(c2.el, 0.12, 1.45);
+    c2.el = orbitElevation(c2.el);
     var target = new T.Vector3(c2.tx, c2.ty === undefined ? 0.6 : c2.ty, c2.tz);
     camera.position.set(
       target.x + Math.sin(c2.az) * Math.cos(c2.el) * c2.dist,
@@ -532,6 +537,8 @@
     target.y += MV.ridgeHeight(target.x,target.z);
     camera.position.y += MV.ridgeHeight(target.x,target.z);
     camera.position.y = Math.max(camera.position.y,MV.ridgeHeight(camera.position.x,camera.position.z)+1.1);
+    // At ground level, continue tilting the sight line instead of burying the camera.
+    if (c2.el < 0) target.y = camera.position.y - Math.sin(c2.el) * c2.dist;
     camera.lookAt(target);
   }
 
@@ -2079,7 +2086,7 @@
         if (Math.abs(da) > 0.004 && Math.abs(da) < 0.6) app.cam.az += da;
         // 두 손가락을 위아래로 끌면 내려다보는 각도(고도)가 바뀐다 — 손끝 100px 에 23°.
         if (Math.abs(my - touch.my) > 0.5) {
-          app.cam.el = clamp(app.cam.el + (my - touch.my) * 0.004, 0.12, 1.45);
+          app.cam.el = orbitElevation(app.cam.el + (my - touch.my) * 0.004);
         }
       }
       touch.dist = d; touch.ang = a; touch.mx = mx; touch.my = my;
@@ -2119,7 +2126,7 @@
     mouse.x = e.clientX; mouse.y = e.clientY;
     if (Math.abs(e.clientX - mouse.sx) > 6 || Math.abs(e.clientY - mouse.sy) > 6) mouse.moved = true;
     if (app.eye >= 0) { app.eyeLookYaw -= dx * 0.005; app.eyePitch = clamp(app.eyePitch + dy * 0.004, -0.9, 0.7); }
-    else { app.cam.az -= dx * 0.008; app.cam.el = clamp(app.cam.el + dy * 0.006, 0.12, 1.45); }
+    else { app.cam.az -= dx * 0.008; app.cam.el = orbitElevation(app.cam.el + dy * 0.006); }
   });
   canvas.addEventListener('mouseup', function (e) {
     if (mouse.down && !mouse.moved && Date.now() - mouse.at < 340) tapAt(mouse.sx, mouse.sy);

@@ -21,11 +21,11 @@
   }
   var geoCache = {};
   // 가슴 LED 프레임 표 — Java 가 화면을 띄운 뒤 window.__CHEST__ 로 넣어 준다(늦게 와도 된다).
-  var CHEST = window.__CHEST__ || null;
-  function chestTable() {
-    if (!CHEST) CHEST = window.__CHEST__ || null;
-    return CHEST;
-  }
+  // A local pulse keeps the panel live until the native animation table arrives.
+  var pulse = { fps: 2, f: [
+    ['000000000','009909900','099999990','099999990','009999900','000999000','000090000'].join(''),
+    ['000000000','000000000','000909000','009999900','000999000','000090000','000000000'].join('')
+  ] };
 
   function css(rgb) {
     if (!rgb) return '#ffc48c';
@@ -362,13 +362,14 @@
     this.chestCanvas.width = 9 * 8;
     this.chestCanvas.height = 7 * 8;
     this.chestTex = new T.CanvasTexture(this.chestCanvas);
-    this.chestTex.minFilter = T.LinearFilter;
+    this.chestTex.minFilter = T.LinearMipmapLinearFilter;
+    if (T.SRGBColorSpace) this.chestTex.colorSpace = T.SRGBColorSpace;
     // 유리 패널 앞면(0.21 + 0.015 + 베벨 0.012 = 0.237)과 1mm 차이면 먼 거리에서
     // 깊이 정밀도에 밀려 검은 유리가 LED 를 덮는다(가슴 표시창이 사라져 보이던 원인).
     // 9mm 앞으로 두고 깊이 쓰기를 꺼서 어떤 거리에서도 점이 유리에 가리지 않게 한다.
-    var chestScreen = new T.Mesh(new T.PlaneGeometry(0.3, 0.233),
+    var chestScreen = new T.Mesh(new T.PlaneGeometry(0.304, 0.205),
       new T.MeshBasicMaterial({ map: this.chestTex, transparent: true, depthWrite: false }));
-    chestScreen.position.set(0, 0.505, 0.246);
+    chestScreen.position.set(0, 0.535, 0.246);
     chestScreen.renderOrder = 12;
     this.body.add(chestScreen);
     this.chestFrame = -1;
@@ -379,10 +380,10 @@
     //  통째로 가렸다. 가슴 LED 가 켜지면 웃는 입이 사라져 버려서, 입을 LED **앞**(0.252)으로
     //  옮겼다(claude 판과 같은 순서: 유리 → LED → 입).  둘 다 보인다.
     var mouth = new T.Mesh(
-      new T.PlaneGeometry(0.32, 0.11),
+      new T.PlaneGeometry(0.265, 0.076),
       new T.MeshBasicMaterial({ map: this.mouthTex, transparent: true, depthWrite: false })
     );
-    mouth.position.set(0, 0.41, 0.252);
+    mouth.position.set(0, 0.393, 0.252);
     mouth.renderOrder = 13;
     this.body.add(mouth);
 
@@ -692,13 +693,13 @@
   /** 가슴 LED 한 프레임 — 프레임이 바뀔 때만 다시 그린다. */
   Robot.prototype.drawChest = function (now) {
     var ch = this.data && this.data.chest;
-    var CT = chestTable();
-    if (!ch || !CT || !CT.states) return;
-    var entry = CT.states[ch.id] || CT.states[0];
+    var CT = window.__CHEST__ || {};
+    if (!ch) ch = {id:0, color:[110,230,255]};
+    var entry = (CT.states && CT.states[ch.id]) || pulse;
     var fps = (entry.fps || 5) * (ch.speed || 1);
     var n = entry.f.length;
     var fi = Math.floor((now / 1000) * fps + (ch.phase || 0) * n) % n;
-    var key = ch.id + '/' + ch.glow + '/' + ch.color.join(',');
+    var key = (entry === pulse ? 'pulse' : 'led') + ch.id + '/' + ch.glow + '/' + ch.color.join(',');
     if (fi === this.chestFrame && key === this.chestKey) return;
     this.chestFrame = fi;
     this.chestKey = key;
@@ -716,11 +717,11 @@
         var v = frameStr.charCodeAt(y * W + x) - 48;
         if (v > 0) {
           var k = (v / 9) * glow;
-          g.fillStyle = 'rgba(' + Math.min(255, c[0] + 40) + ',' + Math.min(255, c[1] + 40) + ',' + Math.min(255, c[2] + 40) + ',' + (0.25 + 0.75 * k).toFixed(2) + ')';
+          g.fillStyle = 'rgba(' + Math.min(255, c[0] + 40) + ',' + Math.min(255, c[1] + 40) + ',' + Math.min(255, c[2] + 40) + ',' + (0.54 + 0.46 * k).toFixed(2) + ')';
         } else {
           g.fillStyle = 'rgba(255,255,255,0.06)';
         }
-        g.fillRect(x * cell + 1, y * cell + 1, cell - 2, cell - 2);
+        g.fillRect(x * cell + 0.6, y * cell + 0.6, cell - 1.2, cell - 1.2);
       }
     }
     this.chestTex.needsUpdate = true;

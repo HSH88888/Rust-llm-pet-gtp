@@ -47,8 +47,9 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
     private volatile boolean pageReady = false;
     /** 효과음 상태 — 페이지가 늦게 떠도 ready 에서 한 번 더 전한다(v4.2.1). */
     private volatile boolean soundOn = true;
-    /** 가슴 LED 프레임 표를 이미 보냈는가 — ready()·onPageFinished·첫 push 중 먼저 오는 한 곳에서 한 번만. */
-    private volatile boolean sceneSent = false;
+    // Only the UI thread owns the transfer and its WebView generation.
+    private int pageGeneration;
+    private boolean sceneSent, scenePending;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     public Pet3DView(Context context) {
@@ -71,8 +72,14 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
         web.setFocusableInTouchMode(false);
         web.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                pageGeneration++;
+                pageReady = sceneSent = scenePending = false;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
-                // JS 의 ready() 를 기다리지 않고도 한 번 보낸다 — 어떤 타이밍에도 가슴 LED 표가 비지 않게.
+                pageReady = true;
                 sendScene();
             }
         });
@@ -136,22 +143,22 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
         return b.toString();
     }
 
-    /**
-     * 가슴 LED 프레임 표(러스트 chest.rs)를 화면에 한 번 넘긴다.
-     *
-     * <p>v4.1.3 — 예전에는 JS 의 {@code Android.ready()} 만 이 일을 했는데, WebView 가 인자 개수가
-     * 다른 호출을 거부해 ready() 가 아예 불리지 않아 표가 영영 오지 않았다(가슴 창이 꺼져 있었음).
-     * 이제 onPageFinished·ready()·첫 push 세 곳에서 부르고 {@code sceneSent} 로 한 번만 보낸다.</p>
-     */
+    /** Retry on the next world snapshot until the current page accepts the frames. */
     private void sendScene() {
-        if (sceneSent) return;
+        if (!pageReady || sceneSent || scenePending) return;
+        final int generation = pageGeneration;
         try {
             String sc = NativePet.nativeScene();
-            if (sc != null && !sc.isEmpty()) {
-                sceneSent = true;
-                js("window.PetApp && PetApp.chest(" + quote(sc) + ")");
-            }
-        } catch (Throwable ignored) {
+            if (sc == null || sc.isEmpty()) return;
+            scenePending = true;
+            web.evaluateJavascript("!!(window.PetApp && PetApp.chest(" + quote(sc) + "))", result -> {
+                if (generation != pageGeneration) return;
+                scenePending = false;
+                sceneSent = "true".equals(result);
+            });
+        } catch (RuntimeException e) {
+            scenePending = false;
+            Log.w(TAG, "LED frame transfer failed", e);
         }
     }
 
@@ -159,6 +166,7 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
     public void push(String json) {
         if (json == null || json.isEmpty()) return;
         lastJson = json;
+        if (!pageReady) return;
         sendScene();
         js("window.PetApp && PetApp.push(" + quote(json) + ")");
     }
@@ -247,12 +255,12 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
     private class Bridge {
         @JavascriptInterface
         public void ready() {
-            pageReady = true;
-            // 가슴 LED 프레임 표(러스트 chest.rs) — 로봇 가슴 도트매트릭스가 이걸로 움직인다.
-            sendScene();
-            if (!lastJson.isEmpty()) push(lastJson);
-            // 효과음 상태도 함께 — 페이지가 준비되기 전에 누른 🔊/🔇 이 사라지지 않게.
-            js("window.PetApp && PetApp.setSound(" + soundOn + ")");
+            post(() -> {
+                pageReady = true;
+                sendScene();
+                if (!lastJson.isEmpty()) push(lastJson);
+                js("window.PetApp && PetApp.setSound(" + soundOn + ")");
+            });
         }
 
         @JavascriptInterface

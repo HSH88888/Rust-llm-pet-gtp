@@ -2317,8 +2317,15 @@
     chest: function (json) {
       try {
         var sc = JSON.parse(json);
-        if (sc && sc.chest) window.__CHEST__ = sc.chest;
-      } catch (e) {}
+        var table = sc && sc.chest;
+        if (!table || table.w !== 9 || table.h !== 7 || !Array.isArray(table.states) ||
+            table.states.length !== 120 || !table.states.every(function(entry) {
+              return entry && Array.isArray(entry.f) && entry.f.length === 8 &&
+                entry.f.every(function(frame) { return typeof frame === 'string' && /^[0-9]{63}$/.test(frame); });
+            })) return false;
+        window.__CHEST__ = table;
+        return true;
+      } catch (e) { return false; }
     },
     push: function (json) {
       try {

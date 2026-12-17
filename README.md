@@ -7,6 +7,12 @@
 - 기존 저장 형식 v10은 읽을 수 있습니다. v11로 저장한 뒤 이전 앱에서 열 수 없으므로 업데이트 전 원본을 보관하세요.
 - Rust 좌표와 경로는 `rust-pet/src/east.rs`와 `layout.rs`, 3D 배치는 `pet3d.js`의 `buildHaesol`에서 관리합니다.
 
+## 4.6.7 · 가슴 LED 복구
+
+[Android arm64 APK](downloads/Haesol-100-4.6.7-arm64.apk) · [밤](docs/night467.png) · [낮](docs/day467.png)
+
+화면이 표시 데이터를 받을 때까지 기본 하트를 켜고, 수신 확인 후 120가지 감정 애니메이션을 재생합니다.
+
 ## 4.6.6 · 윤슬호와 북쪽 배움길
 
 [Android arm64 APK](downloads/Haesol-100-4.6.6-arm64.apk) · [지도](docs/map466.png) · [호수](docs/lake466.png) · [낚시터](docs/fish466.png) · [학교](docs/school466.png) · [산업단지](docs/tech466.png) · [연구소](docs/fusion466.png)

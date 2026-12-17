@@ -228,7 +228,7 @@
     }
   };
   function destinations(){
-    return {map:[45,-108,790,1.44,0],lake:[10,-263,353,1.15,0],fish:[10,pierZ-11,34,0.61,0.28],
+    return {map:[110,24,1210,1.44,0],lake:[10,-263,353,1.15,0],fish:[10,pierZ-11,34,0.61,0.28],
       school:[82,-148,46,0.54,0.3],tech:[132,-157,64,0.62,-0.38],fusion:[187,-165,64,0.63,0.32]};
   }
   M.northView=function(name,c,aspect){

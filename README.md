@@ -7,6 +7,12 @@
 - 기존 저장 형식 v10은 읽을 수 있습니다. v11로 저장한 뒤 이전 앱에서 열 수 없으므로 업데이트 전 원본을 보관하세요.
 - Rust 좌표와 경로는 `rust-pet/src/east.rs`와 `layout.rs`, 3D 배치는 `pet3d.js`의 `buildHaesol`에서 관리합니다.
 
+## 4.6.8 · 솔빛산과 솔빛사
+
+[Android arm64 APK](downloads/Haesol-100-4.6.8-arm64.apk) · [전체 지도](docs/map468.png) · [산 전경](docs/mountain468.png) · [은빛성당](docs/cathedral468.png) · [새봄교회](docs/church468.png) · [솔빛사](docs/temple468.png) · [정상](docs/summit468.png)
+
+🧭에서 장소를 선택하고 드래그와 확대 동작으로 입체 지형을 둘러보세요. 솔빛사는 초기 설계의 가로·세로·높이를 각각 10배로 키워 산 동쪽에 배치했습니다. 업데이트 확인 버튼은 ⬆입니다.
+
 ## 4.6.7 · 가슴 LED 복구
 
 [Android arm64 APK](downloads/Haesol-100-4.6.7-arm64.apk) · [밤](docs/night467.png) · [낮](docs/day467.png)

@@ -382,6 +382,7 @@
   }
   buildHaesol();
   MV.buildNorth();
+  MV.buildRidge();
   var HOUSES = BUILDINGS.filter(function (b) { return b.kind === 'house'; });
 
   // 문 앞을 건물 id 로 고르는 픽 박스 — 보이지 않지만 레이캐스트는 된다.
@@ -528,6 +529,9 @@
       target.y + Math.sin(c2.el) * c2.dist,
       target.z + Math.cos(c2.az) * Math.cos(c2.el) * c2.dist
     );
+    target.y += MV.ridgeHeight(target.x,target.z);
+    camera.position.y += MV.ridgeHeight(target.x,target.z);
+    camera.position.y = Math.max(camera.position.y,MV.ridgeHeight(camera.position.x,camera.position.z)+1.1);
     camera.lookAt(target);
   }
 
@@ -571,6 +575,7 @@
     }
     c.tx -= rightX * dx * k + inX * dy * kd;
     c.tz -= rightZ * dx * k + inZ * dy * kd;
+    if (c.ty > .6) c.ty = .6 + (c.ty - .6) * Math.exp(-Math.hypot(dx*k,dy*kd)/100);
     // Leave room at the outer edge of the terrain for the whole viewport.
     c.tx = clamp(c.tx, -1450, 1450);
     c.tz = clamp(c.tz, -1450, 1450);
@@ -2131,6 +2136,7 @@
     var nx = ((cx - rect.left) / rect.width) * 2 - 1;
     var ny = -((cy - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(new T.Vector2(nx, ny), camera);
+    if(app.eye<0 && app.interior<0 && MV.pickRidge(raycaster.ray)) return;
     var shoreHit = raycaster.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());
     if(shoreHit && app.eye<0 && app.interior<0 && MV.visitNorth(shoreHit)) return;
     // 로봇 먼저
@@ -2359,6 +2365,7 @@
       exitInterior();
       app.camGoal = null;
       MV.fishing.close(); app.cam.ty=0.6; CER.camBack=null;
+      if (MV.ridgeView(name,app.cam,camera.aspect)) return;
       if (MV.northView(name,app.cam,camera.aspect)) return;
       if (name === 'east') { app.cam.az = -0.21; app.cam.el = 0.69; app.cam.dist = 64; app.cam.tx = 122*MV.S; app.cam.tz = 0; }
       else if (name === 'top') { app.cam.el = 1.38; app.cam.dist = 280; app.cam.tx = -8; app.cam.tz = 0; }

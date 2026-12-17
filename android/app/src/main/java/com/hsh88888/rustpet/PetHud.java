@@ -96,7 +96,7 @@ public class PetHud {
     /** 안전 여백 — 상태 바·펀치홀(컷아웃)을 피한 위쪽, 제스처 바를 피한 아래쪽(px). */
     private int insetTop;
     private int insetBottom;
-    /** 보조 동그라미 줄(🔊 소리 · ⬇️ 업데이트) — 첫 줄 아래에 쌓인다(v4.2.1). */
+    /** 보조 동그라미 줄(🔊 소리 · ⬆️ 업데이트) — 첫 줄 아래에 쌓인다(v4.2.1). */
     private LinearLayout iconRows;
     private LinearLayout iconRowLast;
     private TextView soundBtn;
@@ -250,7 +250,7 @@ public class PetHud {
         //
         // v4.1.0 은 요약 줄(chromeText)을 topBar 밖에 고정 여백으로 얹어 안전 여백이 큰 폰에서
         // 칩·아이콘과 겹쳤다. v4.2.0 에서 세로 LinearLayout 의 둘째 줄로 옮겨 겹침을 없앴고,
-        // v4.2.1 은 그 사이에 **보조 동그라미 줄**(🔊 소리 · ⬇️ 업데이트)을 넣는다 — 세로로
+        // v4.2.1 은 그 사이에 **보조 동그라미 줄**(🔊 소리 · ⬆️ 업데이트)을 넣는다 — 세로로
         // 쌓는 이상 두 줄이 요약 줄과 겹치는 일은 구조적으로 있을 수 없다.
         LinearLayout topWrap = new LinearLayout(ctx);
         topWrap.setOrientation(LinearLayout.VERTICAL);
@@ -342,8 +342,8 @@ public class PetHud {
             if (glue != null) glue.destination("fish");
         });
         addIconAuto("🧭", "지도와 목적지", iconSize, iconGap, v -> {
-            String[] places = {"전체 지도", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을"};
-            String[] keys = {"map", "lake", "fish", "school", "tech", "fusion", "east"};
+            String[] places = {"전체 지도", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자"};
+            String[] keys = {"map", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit"};
             new android.app.AlertDialog.Builder(ctx).setTitle("어디로 갈까요?").setItems(places, (dialog, i) -> {
                 villageView();
                 if (glue != null) glue.destination(keys[i]);
@@ -351,7 +351,7 @@ public class PetHud {
             }).show();
         });
         soundBtn = addIconAuto("🔊", "효과음", iconSize, iconGap, v -> host.onSoundToggle());
-        updateBtn = addIconAuto("⬇", "업데이트 확인", iconSize, iconGap, v -> host.onUpdateCheck());
+        updateBtn = addIconAuto("⬆", "업데이트 확인", iconSize, iconGap, v -> host.onUpdateCheck());
 
         LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -757,7 +757,7 @@ public class PetHud {
     /** 업데이트 확인 중에는 ⏳ 로 바꿔 눌린 것을 알린다. */
     public void setUpdateBusy(boolean busy) {
         if (updateBtn == null) return;
-        updateBtn.setText(busy ? "⏳" : "⬇");
+        updateBtn.setText(busy ? "⏳" : "⬆");
         updateBtn.setAlpha(busy ? 0.6f : 1f);
         updateBtn.setEnabled(!busy);
     }

@@ -375,7 +375,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         hud.toast(soundOn ? "효과음을 켰어요 🔊" : "효과음을 껐어요 🔇");
     }
 
-    /** ⬇ — update-list 의 versions.json 을 읽어 새 버전이면 안내 → 내려받아 설치. */
+    /** ⬆ — update-list 의 versions.json 을 읽어 새 버전이면 안내 → 내려받아 설치. */
     @Override
     public void onUpdateCheck() {
         hud.setUpdateBusy(true);

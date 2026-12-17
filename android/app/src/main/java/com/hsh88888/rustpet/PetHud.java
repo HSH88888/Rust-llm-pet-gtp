@@ -297,7 +297,8 @@ public class PetHud {
         chromeText.setPadding(dp(10), dp(3), dp(10), dp(3));
         chromeText.setBackground(pill(0xD9FFFFFF, dp(10)));
         chromeText.setVisibility(View.GONE);
-        chip.setOnClickListener(v -> host.onToggleService());
+        chip.setContentDescription("로봇마을 달력과 성장 기록");
+        chip.setOnClickListener(v -> { if (world != null) VillageCalendar.show(ctx, world, serviceOn, host::onToggleService); });
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         clp.rightMargin = dp(6);
@@ -1059,7 +1060,7 @@ public class PetHud {
         refreshEyeBar();
         // 건물 실내면 단계·상태가 바뀔 수 있으니 막대도 다시 채운다.
         if (buildingBar != null && buildingBar.getVisibility() == View.VISIBLE) refreshBuilding();
-        chipText.setText("러스트 펫 · " + snapshot.pets.size() + (serviceOn ? " · 24h" : ""));
+        chipText.setText(VillageCalendar.label(snapshot.clock) + (serviceOn ? " · 24h" : ""));
         if (panelAsset.getVisibility() == View.VISIBLE) refreshAsset();
         if (panelLedger.getVisibility() == View.VISIBLE) refreshLedger();
         if (panelInfo.getVisibility() == View.VISIBLE) refreshInfo();
@@ -1229,7 +1230,7 @@ public class PetHud {
     public void setServiceOn(boolean on) {
         serviceOn = on;
         if (world != null) {
-            chipText.setText("러스트 펫 · " + world.pets.size() + (on ? " · 24h" : ""));
+            chipText.setText(VillageCalendar.label(world.clock) + (on ? " · 24h" : ""));
         } else {
             chipText.setText("러스트 펫 · 마을" + (on ? " · 24h" : ""));
         }

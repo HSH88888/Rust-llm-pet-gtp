@@ -60,7 +60,6 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
     private boolean worldParseWarned = false;
 
     private static final String PREFS = "rust_pet_world";
-    private static final String KEY_LAST_TICK = "last_tick_wall";
     /** 효과음 켜짐/꺼짐 — 앱을 다시 열어도 그대로(v4.2.1). */
     private static final String KEY_SOUND = "sound_on";
     private boolean soundOn = true;
@@ -75,7 +74,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         @Override
         public void run() {
             refreshWorld();
-            ticker.postDelayed(this, TICK_MS);
+            ticker.postDelayed(this, VillageLife.catchingUp ? 30 : TICK_MS);
         }
     };
 
@@ -96,7 +95,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
             hud.toast("엔진을 불러오지 못했어요: " + NativePet.loadError());
             return;
         }
-        handle = NativePet.nativeOpen(getFilesDir().getAbsolutePath());
+        handle = VillageLife.acquire(this);
         if (handle == 0) {
             hud.toast("펫을 열지 못했어요.");
             return;
@@ -244,15 +243,15 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
     private void refreshWorld() {
         if (handle == 0) return;
         try {
-            String json = NativePet.nativeWorldTick(handle, TICK_MS / 1000f);
+            String json = VillageLife.advance(this, false);
             WorldSnapshot fresh = parseWorld(json);
             if (fresh == null) return;
             world = fresh;
             petView.push(json);
             hud.update(world);
-            if (world != null) hud.setChrome(world.summary);
+            if (world != null) hud.setChrome(VillageLife.catchingUp ? "지난 마을 생활을 불러오는 중…" : world.summary);
             // 사고로 꺼져도 생활이 남게 — 10초에 한 번 마지막 틱 시각을 적어 둔다.
-            if (++tickCount % 20 == 0) rememberTick(System.currentTimeMillis());
+            if (++tickCount % 20 == 0 || VillageLife.catchingUp && tickCount % 4 == 0) VillageLife.save(this, world);
         } catch (RuntimeException e) {
             hud.toast("생활 갱신 오류: " + e.getMessage());
         }
@@ -277,9 +276,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         }
     }
 
-    private void rememberTick(long wallMillis) {
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putLong(KEY_LAST_TICK, wallMillis).apply();
-    }
+
 
     /** 로봇들에게 말을 건다 — 12마리가 각자 성격대로 반응한다. */
     @Override
@@ -652,7 +649,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
                 requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
             }
             PetWorldService.setEnabled(this, true);
-            startWorldService(PetWorldService.ACTION_START);
+            startWorldService(PetWorldService.ACTION_PAUSE);
             hud.toast("24시간 생활을 켰어요. 알림에서도 볼 수 있어요.");
         } else {
             PetWorldService.setEnabled(this, false);
@@ -829,24 +826,21 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
     @Override
     protected void onResume() {
         super.onResume();
+        VillageLife.visible = true;
         petView.onResume();
         hud.setServiceOn(PetWorldService.isEnabled(this));
         // 설치 권한을 켜고 돌아왔으면 받아 둔 APK 로 이어서 설치한다(v4.2.1).
         String pendingInstall = Updater.resumePending(this);
         if (pendingInstall != null) hud.toast(pendingInstall);
+        if (PetWorldService.isEnabled(this) && Build.VERSION.SDK_INT >= 33
+                && !getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean("calendar_notify_asked", false)
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putBoolean("calendar_notify_asked", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
+        }
         if (PetWorldService.isEnabled(this)) startWorldService(PetWorldService.ACTION_PAUSE);
         if (handle != 0) {
-            long last = getSharedPreferences(PREFS, MODE_PRIVATE).getLong(KEY_LAST_TICK, 0L);
-            long gap = last == 0L ? 0L : (System.currentTimeMillis() - last) / 1000L;
-            String json;
-            if (gap >= 10L) {
-                // 백그라운드 서비스가 저장해 둔 최신 상태를 먼저 읽어 온다 —
-                // 메모리 상태로 그 사이 진행을 덮어쓰지 않는다.
-                NativePet.nativeWorldReload(handle);
-                json = NativePet.nativeWorldTick(handle, Math.min((float) gap, 86_400f));
-            } else {
-                json = NativePet.nativeWorld(handle);
-            }
+            String json = VillageLife.advance(this, true);
             WorldSnapshot fresh = parseWorld(json);
             if (fresh != null) {
                 world = fresh;
@@ -854,7 +848,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
                 hud.update(world);
                 hud.setChrome(world.summary);
             }
-            rememberTick(System.currentTimeMillis());
+            VillageLife.save(this, world);
         }
         ticker.removeCallbacks(tickTask);
         ticker.postDelayed(tickTask, TICK_MS);
@@ -862,9 +856,10 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
 
     @Override
     protected void onPause() {
+        VillageLife.visible = false;
         ticker.removeCallbacks(tickTask);
         if (listening) stopListening();
-        if (handle != 0) NativePet.nativeWorldSave(handle);
+        if (handle != 0) VillageLife.save(this, world);
         if (PetWorldService.isEnabled(this)) startWorldService(PetWorldService.ACTION_RESUME);
         petView.onPause();
         super.onPause();
@@ -882,7 +877,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         }
         if (hud != null) hud.destroy();
         if (handle != 0) {
-            NativePet.nativeClose(handle);
+            VillageLife.release();
             handle = 0;
         }
         super.onDestroy();

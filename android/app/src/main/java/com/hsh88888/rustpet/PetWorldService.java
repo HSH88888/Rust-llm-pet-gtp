@@ -35,8 +35,7 @@ public class PetWorldService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long handle;
-    private long lastAt;
-    private String summary = "30마리 생활 중";
+    private String summary = "100마리 생활 중";
     private boolean ticking;
 
     private final Runnable tick = new Runnable() {
@@ -44,12 +43,12 @@ public class PetWorldService extends Service {
         public void run() {
             if (!ticking) return;
             step();
-            handler.postDelayed(this, TICK_MS);
+            handler.postDelayed(this, VillageLife.catchingUp ? 50 : TICK_MS);
         }
     };
 
     public static boolean isEnabled(Context context) {
-        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ENABLED, false);
+        return context.getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_ENABLED, true);
     }
 
     public static void setEnabled(Context context, boolean enabled) {
@@ -73,7 +72,7 @@ public class PetWorldService extends Service {
         }
         // startForegroundService 로 띄운 경우 5초 안에 포그라운드를 알려야 한다 — PAUSE 도 포함.
         startForeground(NOTIFICATION_ID, buildNotification());
-        if (ACTION_PAUSE.equals(action)) {
+        if (ACTION_PAUSE.equals(action) || VillageLife.visible) {
             // 앱이 화면에 보이는 동안은 앱이 직접 굴린다. 알림은 유지.
             ticking = false;
             handler.removeCallbacks(tick);
@@ -83,14 +82,11 @@ public class PetWorldService extends Service {
             if (!NativePet.load()) {
                 return START_NOT_STICKY;
             }
-            handle = NativePet.nativeWorldOpen(getFilesDir().getAbsolutePath());
-        } else {
-            // 앱이 마지막으로 저장한 상태를 먼저 읽어 온다 — 서비스의 옛 메모리로 덮어쓰지 않게.
-            NativePet.nativeWorldReload(handle);
+            handle = VillageLife.acquire(this);
         }
+        if (handle == 0) return START_NOT_STICKY;
         if (!ticking) {
             ticking = true;
-            lastAt = System.currentTimeMillis();
             handler.removeCallbacks(tick);
             handler.postDelayed(tick, TICK_MS);
         }
@@ -100,17 +96,14 @@ public class PetWorldService extends Service {
     private void step() {
         if (handle == 0) return;
         long now = System.currentTimeMillis();
-        float dt = Math.max(1f, Math.min(120f, (now - lastAt) / 1000f));
-        lastAt = now;
+        if (VillageLife.visible || !isEnabled(this)) return;
         try {
-            String json = NativePet.nativeWorldTick(handle, dt);
+            String json = VillageLife.advance(this, false);
             WorldSnapshot w = WorldSnapshot.parse(json);
             if (w.ok && !w.summary.isEmpty()) {
-                summary = w.summary;
+                summary = VillageCalendar.label(w.clock) + " · " + w.summary;
             }
-            NativePet.nativeWorldSave(handle);
-            getSharedPreferences("rust_pet_world", MODE_PRIVATE).edit()
-                    .putLong("last_tick_wall", now).apply();
+            VillageLife.save(this, w);
             // 두뇌 자기개선 — 4시간에 한 번, 화면 틱을 막지 않도록 따로 스레드에서.
             long lastImprove = getSharedPreferences("rust_pet_world", MODE_PRIVATE)
                     .getLong("last_self_improve_wall", 0L);
@@ -137,7 +130,7 @@ public class PetWorldService extends Service {
         if (nm == null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, "펫 24시간 생활",
                 NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("로봇 30마리가 3D 마을에서 계속 생활해요");
+        ch.setDescription("로봇 100마리가 3D 마을에서 계속 생활해요");
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
     }
@@ -175,8 +168,7 @@ public class PetWorldService extends Service {
         ticking = false;
         handler.removeCallbacks(tick);
         if (handle != 0) {
-            NativePet.nativeWorldSave(handle);
-            NativePet.nativeClose(handle);
+            VillageLife.release();
             handle = 0;
         }
         super.onDestroy();

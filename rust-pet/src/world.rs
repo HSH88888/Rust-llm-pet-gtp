@@ -1089,12 +1089,15 @@ pub fn kst_hour_now() -> f32 {
     ((secs + KST_OFFSET_SECS) % 86_400) as f32 / 3600.0
 }
 
-/// 로봇 마을에는 밤이 없다 — 로봇은 시각이 아니라 자기 기운(배터리)을 보고 쉰다.
-pub fn is_night(_hour: f32) -> bool {
-    false
+/// A new village opens at 06:00. Five real minutes per village hour.
+pub fn village_hour(clock: f32) -> f32 {
+    (6.0 + clock.rem_euclid(7200.0) / 300.0) % 24.0
 }
 
-/// 하늘 밝기(0.78 = 새벽·저녁, 1 = 한낮) — 색만 은은하게 바뀌고 화면은 늘 밝고 화사하다.
+pub fn is_night(hour: f32) -> bool {
+    !(6.0..20.0).contains(&hour)
+}
+
 pub fn daylight(hour: f32) -> f32 {
     let smooth = |t: f32| {
         let t = t.clamp(0.0, 1.0);
@@ -1105,8 +1108,7 @@ pub fn daylight(hour: f32) -> f32 {
     } else {
         1.0 - smooth((hour - 17.5) / 2.5)
     };
-    // 바닥을 0.78 로 올려 새벽·저녁에도 마을이 어둡게 죽지 않는다.
-    0.78 + 0.22 * raw
+    0.16 + 0.84 * raw
 }
 
 /// 하늘 빛깔 이름 — 화면이 색을 고른다.
@@ -1384,10 +1386,10 @@ impl World {
 
     /// 지금 시각(0..24시) — 고정 시각이 있으면 그것을.
     pub fn hour(&self) -> f32 {
-        self.time_override.unwrap_or_else(kst_hour_now)
+        self.time_override.unwrap_or_else(|| village_hour(self.clock))
     }
 
-    /// 로봇 마을에는 밤이 없다(하늘색만 바뀐다).
+    /// 밤에는 새 일거리와 경기를 쉬고 집에서는 잠을 잔다.
     pub fn night(&self) -> bool {
         is_night(self.hour())
     }
@@ -1601,7 +1603,7 @@ impl World {
                 format!(" · 방금 {} 승", self.pets[r.racer(r.winner.unwrap_or(0) as usize)].name)
             }
             Some(r) => format!(" · {} 중", r.kind.label()),
-            None if self.night() => " · 밤이라 모두 자는 중".to_string(),
+            None if self.night() => " · 밤 · 새 일과 경기는 아침에 시작해요".to_string(),
             None => String::new(),
         };
         let solar = if self.solar_enabled {
@@ -4814,9 +4816,11 @@ impl World {
         }
         // 하루까지도 한 번에 보정한다. 10초 단위로 쪼개되 최대 3000스텝.
         let steps = ((seconds / 10.0).ceil() as usize).clamp(1, 3000);
-        let dt = (seconds / steps as f32).clamp(0.05, 60.0);
-        for _ in 0..steps {
+        let dt = seconds / steps as f32;
+        let start = self.clock as f64;
+        for step in 1..=steps {
             self.tick(dt);
+            self.clock = (start + seconds as f64 * step as f64 / steps as f64) as f32;
         }
     }
 }
@@ -5011,10 +5015,12 @@ mod tests {
     #[test]
     fn catch_up_covers_a_long_absence() {
         let mut w = World::new();
+        w.time_override = None;
         w.catch_up(3600.0);
         assert!((w.clock - 3600.0).abs() < 120.0, "clock {}", w.clock);
         w.catch_up(86_400.0);
-        assert!(w.clock > 80_000.0, "clock {}", w.clock);
+        assert_eq!(w.clock, 90000.0);
+        assert_eq!(w.hour(), 18.0);
     }
 
     #[test]
@@ -5820,16 +5826,16 @@ mod tests {
     }
 
     #[test]
-    fn there_is_no_night_robots_stay_out_at_any_hour() {
+    fn village_days_follow_saved_simulation_time() {
         let mut w = World::new();
-        w.time_override = Some(23.5);
-        for _ in 0..240 {
-            w.tick(1.0);
+        w.time_override = None;
+        for (clock, hour, night) in [(0.,6.,false),(4199.,19.996666,false),
+            (4200.,20.,true),(5400.,0.,true),(7200.,6.,false),(86400.,6.,false)] {
+            w.clock = clock;
+            assert!((w.hour()-hour).abs() < 0.001);
+            assert_eq!(w.night(), night);
         }
-        let out = w.pets.iter().take(PET_COUNT).filter(|p| !p.at_home).count();
-        assert!(out >= 5, "밤 11시 반에도 마을에 나와 논다: {out}");
-        assert!(!w.night());
-        assert!(!w.summary().contains("자는"));
+        assert!(daylight(0.) < daylight(6.) && daylight(6.) < daylight(12.));
     }
 
     #[test]

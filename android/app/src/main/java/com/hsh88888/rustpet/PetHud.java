@@ -53,6 +53,7 @@ public class PetHud {
 
         void home();
         void haesol();
+        void destination(String key);
     }
 
     public interface Host {
@@ -335,6 +336,19 @@ public class PetHud {
             villageView();
             if (glue != null) glue.haesol();
             toast("해솔마을 · 67명의 이웃");
+        });
+        addIconAuto("🎣", "윤슬호 낚시터", iconSize, iconGap, v -> {
+            villageView();
+            if (glue != null) glue.destination("fish");
+        });
+        addIconAuto("🧭", "지도와 목적지", iconSize, iconGap, v -> {
+            String[] places = {"전체 지도", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을"};
+            String[] keys = {"map", "lake", "fish", "school", "tech", "fusion", "east"};
+            new android.app.AlertDialog.Builder(ctx).setTitle("어디로 갈까요?").setItems(places, (dialog, i) -> {
+                villageView();
+                if (glue != null) glue.destination(keys[i]);
+                toast(places[i]);
+            }).show();
         });
         soundBtn = addIconAuto("🔊", "효과음", iconSize, iconGap, v -> host.onSoundToggle());
         updateBtn = addIconAuto("⬇", "업데이트 확인", iconSize, iconGap, v -> host.onUpdateCheck());

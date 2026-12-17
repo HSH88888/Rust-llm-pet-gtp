@@ -199,7 +199,7 @@
   try { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); renderer.shadowMap.type = T.PCFSoftShadowMap; } catch (e) {}
   camera.fov = 42;
   camera.near = 0.1;
-  camera.far = 2000;
+  camera.far = 5000;
   function resize() {
     var w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false);
@@ -381,6 +381,7 @@
     }
   }
   buildHaesol();
+  MV.buildNorth();
   var HOUSES = BUILDINGS.filter(function (b) { return b.kind === 'house'; });
 
   // 문 앞을 건물 id 로 고르는 픽 박스 — 보이지 않지만 레이캐스트는 된다.
@@ -450,6 +451,12 @@
   function updateCamera(dt) {
     positionCamera(dt);
     updateDepthRange();
+    if (scene.fog) {
+      var span = app.eye<0 && app.interior<0 ? app.cam.dist : 0;
+      scene.fog.near=Math.max(460,span*1.05);
+      scene.fog.far=Math.max(1400,span+950);
+    }
+    if(MV.dome) MV.dome.position.copy(camera.position);
   }
   function positionCamera(dt) {
     // 검사용 고정 시점(헤드리스 렌더) — 앱 동작에는 쓰지 않는다.
@@ -513,7 +520,7 @@
         app.camGoal = null;
       }
     }
-    c2.dist   = clamp(c2.dist, 2.0, 620);
+    c2.dist   = clamp(c2.dist, 2.0, 1450);
     c2.el = clamp(c2.el, 0.12, 1.45);
     var target = new T.Vector3(c2.tx, c2.ty === undefined ? 0.6 : c2.ty, c2.tz);
     camera.position.set(
@@ -564,11 +571,9 @@
     }
     c.tx -= rightX * dx * k + inX * dy * kd;
     c.tz -= rightZ * dx * k + inZ * dy * kd;
-    // v4.2.1 — 호수 건너편까지 넓게(사용자 요청: "저쪽으로 이동 못하게 했는데 가능하게, 거기에
-    //  또 이 정도 크기의 마을을 만들려고"). 예전에는 ±210/±180 에서 막혀 호수·북쪽 들판을
-    //  볼 수 없었다. ±520 이면 호수 건너와 북서 들판 전체를 자유롭게 돌아볼 수 있다.
-    c.tx = clamp(c.tx, -520, 520);
-    c.tz = clamp(c.tz, -520, 520);
+    // Leave room at the outer edge of the terrain for the whole viewport.
+    c.tx = clamp(c.tx, -1450, 1450);
+    c.tz = clamp(c.tz, -1450, 1450);
   }
 
   // ------------------------------------------------------------ 로봇
@@ -1546,7 +1551,7 @@
       }
     });
     // 그랑프리 카메라 — 새 대회(seq)가 열리면 출발선·심판 자리로 초점을 옮긴다.
-    if (w.focus && w.focus.kind === 'grandprix') {
+    if (!MV.fishing.active && w.focus && w.focus.kind === 'grandprix') {
       if (app.grandFocusSeq !== w.focus.seq) {
         app.grandFocusSeq = w.focus.seq;
         app.camGoal = { tx: (w.focus.x || 0) * MV.S, tz: (w.focus.z || 0) * MV.S, dist: 32, el: 0.40 };
@@ -1557,7 +1562,7 @@
       if (CER.seq !== w.ceremony.seq) {
         startCeremony(w.ceremony);
         // 카메라도 시상식 쪽으로 — 포디움 남쪽에서 바라본다.
-        if (w.focus && w.focus.kind === 'podium') {
+        if (!MV.fishing.active && w.focus && w.focus.kind === 'podium') {
           app.camGoal = {
             tx: (w.focus.x || 0) * MV.S, tz: ((w.focus.z || 0) - 0.6) * MV.S,
             ty: 1.7, dist: 15, el: 0.26, az: 0.10
@@ -2062,7 +2067,7 @@
         }
       } else {
         if (touch.dist > 4 && d > 4) {
-          app.cam.dist = clamp(app.cam.dist / (d / touch.dist), 2.0, 420);
+          app.cam.dist = clamp(app.cam.dist / (d / touch.dist), 2.0, 1450);
         }
         // 두 손가락을 비틀면 마을이 그 방향으로 돌아간다.
         var da = wrapPi(a - touch.ang);
@@ -2117,7 +2122,7 @@
   });
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
-    if (app.eye < 0) app.cam.dist = clamp(app.cam.dist * (1 + Math.sign(e.deltaY) * 0.1), 2.0, 420);
+    if (app.eye < 0) app.cam.dist = clamp(app.cam.dist * (1 + Math.sign(e.deltaY) * 0.1), 2.0, 1450);
   }, { passive: false });
 
   var raycaster = new T.Raycaster();
@@ -2126,6 +2131,8 @@
     var nx = ((cx - rect.left) / rect.width) * 2 - 1;
     var ny = -((cy - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(new T.Vector2(nx, ny), camera);
+    var shoreHit = raycaster.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());
+    if(shoreHit && app.eye<0 && app.interior<0 && MV.visitNorth(shoreHit)) return;
     // 로봇 먼저
     var robotGroups = app.robots.filter(function (r) { return r && r.group && r.group.visible; }).map(function (r) { return r.group; });
     var hits = raycaster.intersectObjects(robotGroups, true);
@@ -2281,6 +2288,7 @@
     spawnEmotionEffects(dt);
     updateEffects(dt);
     // 호수 물결 — 텍스처를 아주 천천히 흘려 수면이 반짝이게 한다(그리기 호출은 그대로).
+    MV.fishing.tick(app.clock);
     if (MV.lakeTex) {
       MV.lakeTex.offset.x = (app.clock * 0.006) % 1;
       MV.lakeTex.offset.y = (app.clock * 0.0035) % 1;
@@ -2334,6 +2342,7 @@
     enterBuilding: function (id) { enterBuilding(id | 0); },
     exitInterior: function () { exitInterior(); },
     home: function () {
+      MV.fishing.close(); app.camGoal=null; app.cam.ty=0.6; CER.camBack=null;
       app.eye = -1;
       exitInterior();
       app.cam.az = -0.35; app.cam.el = 0.60; app.cam.dist = 70; app.cam.tx = 22; app.cam.tz = 2;
@@ -2342,6 +2351,8 @@
       app.eye = -1;
       exitInterior();
       app.camGoal = null;
+      MV.fishing.close(); app.cam.ty=0.6; CER.camBack=null;
+      if (MV.northView(name,app.cam,camera.aspect)) return;
       if (name === 'east') { app.cam.az = -0.21; app.cam.el = 0.69; app.cam.dist = 64; app.cam.tx = 122*MV.S; app.cam.tz = 0; }
       else if (name === 'top') { app.cam.el = 1.38; app.cam.dist = 280; app.cam.tx = -8; app.cam.tz = 0; }
       else if (name === 'park') { app.cam.el = 0.55; app.cam.dist = 110; app.cam.tx = 33; app.cam.tz = -81; }
@@ -2647,7 +2658,7 @@
     },
     pan: function (dx, dy) { panCamera(dx, dy); updateCamera(0.016); },
     twist: function (da) { app.cam.az += da; updateCamera(0.016); },
-    pinch: function (scale) { app.cam.dist = clamp(app.cam.dist / scale, 2.0, 420); updateCamera(0.016); },
+    pinch: function (scale) { app.cam.dist = clamp(app.cam.dist / scale, 2.0, 1450); updateCamera(0.016); },
     stats: function () {
       // 한 프레임을 그린 직후의 그리기 호출·삼각형 수(헤드리스 검사용)
       renderer.render(scene, camera);

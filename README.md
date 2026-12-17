@@ -7,6 +7,12 @@
 - 기존 저장 형식 v10은 읽을 수 있습니다. v11로 저장한 뒤 이전 앱에서 열 수 없으므로 업데이트 전 원본을 보관하세요.
 - Rust 좌표와 경로는 `rust-pet/src/east.rs`와 `layout.rs`, 3D 배치는 `pet3d.js`의 `buildHaesol`에서 관리합니다.
 
+## 4.6.6 · 윤슬호와 북쪽 배움길
+
+[Android arm64 APK](downloads/Haesol-100-4.6.6-arm64.apk) · [지도](docs/map466.png) · [호수](docs/lake466.png) · [낚시터](docs/fish466.png) · [학교](docs/school466.png) · [산업단지](docs/tech466.png) · [연구소](docs/fusion466.png)
+
+🧭에서 목적지를 고르거나 🎣를 눌러 낚시터로 이동합니다. 낚싯대를 던지고 찌가 잠기면 2.2초 안에 낚으세요. 마릿수와 최대 길이는 기기에 기록합니다. 학교와 산업단지, 연구소는 외관과 조형물을 둘러볼 수 있는 장소입니다.
+
 ## 4.6.5 · 지도 표면 겹침 수정
 
 [Android arm64 APK](downloads/Haesol-100-4.6.5-arm64.apk) · [분수](docs/fountain465.png) · [마을](docs/village465.png) · [여섯 공원](docs/parks465.png)

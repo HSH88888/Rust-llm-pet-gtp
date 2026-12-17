@@ -927,6 +927,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
 
     @Override
     public void haesol() { if (petView != null) petView.haesol(); }
+    public void destination(String key) { if (petView != null) petView.destination(key); }
 
     @Override
     public void home() {

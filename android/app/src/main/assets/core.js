@@ -742,11 +742,12 @@
   // **물 위에** 서 있었다(사용자 스크린샷). 좌표는 아래 buildLake / buildNature / distantForest 가
   // 실제로 그리는 값과 같아야 한다.
   MV.WATER = {
-    lake: { x: 10, z: -250, rx: 118, rz: 62 },
+    lake: { x: 10, z: -270, rx: 150, rz: 90 },
     lines: [
-      { a: [-520, 300], b: [-105, -248], half: 33 },   // 서쪽 강
-      { a: [170, -330], b: [430, 190], half: 26 },     // 동쪽 강
-      { a: [-30, -190], b: [-6, -118], half: 8 }       // 호수로 흘러드는 개울
+      {a:[-128,-220],b:[-135,-70],half:20},
+      {a:[-135,-70],b:[-142,20],half:20},
+      {a:[-142,20],b:[-172,106],half:22},
+      {a:[-172,106],b:[-238,220],half:22}
     ],
     bridges: [
       { x: -129, z: -188, halfW: 22, halfD: 2.5, rot: 0.02 }   // 서쪽 강을 가로지르는 다리
@@ -759,7 +760,7 @@
     var W = MV.WATER;
     var L = W.lake;
     var ex = (x - L.x) / (L.rx + m), ez = (z - L.z) / (L.rz + m);
-    if (ex * ex + ez * ez <= 1) return true;
+    if (ex * ex + ez * ez <= 1.29) return true;
     for (var i = 0; i < W.lines.length; i++) {
       var r = W.lines[i];
       var dx = r.b[0] - r.a[0], dz = r.b[1] - r.a[1];
@@ -881,16 +882,11 @@
   }
 
   // ---------------------------------------------------------------- 강·산·호수·구름
-  function waterLine(a, b, width, parent) {
-    parent = parent || MV.root;
-    var dx = b[0] - a[0], dz = b[1] - a[1];
-    var len = Math.hypot(dx, dz);
-    var steps = Math.max(2, Math.ceil(len / 26));
-    var pts = [];
-    for (var i = 0; i <= steps; i++) {
-      var t = i / steps;
-      pts.push([a[0] + dx * t + Math.sin(t * 5.2) * len * 0.012, a[1] + dz * t + Math.cos(t * 4.1) * len * 0.012]);
-    }
+  function waterLine(control,width) {
+    var parent = MV.root;
+    var curve = new T.CatmullRomCurve3(control.map(function(p){return new T.Vector3(p[0],0,p[1]);}));
+    var pts = curve.getPoints(control.length*16).map(function(p){return [p.x,p.z];});
+    for(var i=1;i<pts.length;i++) MV.WATER.lines.push({a:pts[i-1],b:pts[i],half:width/2});
     var water = MV.ribbon(parent, pts, width / 2, 0.02, 0x5fb2d4, { rough: 0.22, metal: 0.28 });
     water.material.transparent = true;
     water.material.opacity = 0.96;
@@ -970,14 +966,15 @@
    * 나룻배·부두를 두어 크기 감을 준다. 수면 메시만 굽지 않고 따로 둔다(텍스처를 움직여야 해서).
    */
   function buildLake(cx, cz, rx, rz) {
-    var N = 72, ring = [];
+    var N = 160, ring = [];
     for (var i = 0; i < N; i++) {
       var a = (i / N) * Math.PI * 2;
       // 물가를 조금씩 흔든다 — 완전한 타원은 인공적으로 보인다.
       var wob = 1 + Math.sin(a * 3 + 0.7) * 0.05 + Math.sin(a * 5 + 2.1) * 0.03;
       ring.push([cx + Math.cos(a) * rx * wob, cz + Math.sin(a) * rz * wob]);
     }
-    MV.ribbon(MV.far, ring, 6.5, 0.02, 0xdccb98, { closed: true, rough: 1 });       // 모래 물가
+    MV.shore = ring;
+    MV.ribbon(MV.far, ring, 6.5, 0.027, 0xdccb98, { closed: true, rough: 1 });       // 모래 물가
     MV.ribbon(MV.far, ring, 4.0, 0.034, 0xa6e0ee, { closed: true, rough: 0.4 });  // 얕은 물
 
     var c = document.createElement('canvas');
@@ -1000,13 +997,19 @@
     tex.repeat.set(5, 3.2);
     if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
     MV.lakeTex = tex;
-    var water = new T.Mesh(new T.CircleGeometry(1, 72), new T.MeshStandardMaterial({
-      color: 0xffffff, map: tex, roughness: 0.13, metalness: 0.42,
+    // One outline for the deep pool and the two shallows.
+    var bed = new T.ShapeGeometry(new T.Shape(ring.map(function(p) {
+      return new T.Vector2((p[0]-cx)*0.987,(cz-p[1])*0.987);
+    })));
+    var uv=bed.attributes.uv;
+    for(var q=0;q<uv.count;q++) uv.setXY(q,uv.getX(q)/(2*rx)+0.5,uv.getY(q)/(2*rz)+0.5);
+    var water = new T.Mesh(bed, new T.MeshStandardMaterial({
+      color: 0xffffff, map: tex, roughness: 0.58, metalness: 0.04,
       transparent: true, opacity: 0.97
     }));
     water.rotation.x = -Math.PI / 2;
     water.position.set(cx, 0.05, cz);
-    water.scale.set(rx - 3, rz - 3, 1);
+
     MV.scene.add(water);
     MV.lake = water;
 
@@ -1021,7 +1024,7 @@
     farTree(icx + rx * 0.05, icz - rz * 0.06, 2.0, 0x6aa85e, true);
 
     // 부두 — 물가에서 호수로
-    var dockX = cx - rx * 0.52, dockZ = cz + rz * 0.72;
+    var dockX = ring[54][0], dockZ = ring[54][1];
     var dock = MV.group(MV.far, dockX, 0, dockZ, 0.4);
     MV.box(dock, 2.0, 0.14, 16, null, 0, 0.28, -3, { material: MV.mat(0xb98f5e, { rough: 0.9 }) });
     for (var d = 0; d < 5; d++) {
@@ -1052,6 +1055,7 @@
   function farTree(x, z, s, col, force) {
     // 물 위·다리 위에는 나무를 세우지 않는다(v4.2.1). 섬나무처럼 일부러 물 안에 두는 것은 force.
     if (x > 85 && x < 225 && z > -96 && z < 90) return null;
+    if (!force && x>-10 && x<218 && z<-117 && z>-201) return null;
     if (!force && MV.inWater(x, z, 2.0)) return null;
     var g = new T.Group();
     g.position.set(x, 0, z);
@@ -1094,6 +1098,7 @@
 
     // 밭 — 이랑 무늬 원판 대신 줄무늬 판
     function farmPlot(cx, cz, w, d, rot, colA, colB) {
+      if (MV.inWater(cx,cz,Math.hypot(w,d)/2)) return;
       var g = MV.group(MV.far, cx, 0, cz, rot);
       MV.box(g, w, 0.06, d, null, 0, 0.03, 0, { material: MV.mat(colA, { rough: 1 }), shadow: false });
       var n = Math.floor(w / 1.6);
@@ -1141,7 +1146,7 @@
     belt(-120, 135, 150, 145, 18, 3.0, 4.8);
     // v4.2.1 — 호수 건너편(북·북서)까지 카메라가 갈 수 있게 되어, 그 너머에도 숲 띠를 둔다.
     //  제2의 마을을 지을 자리(호수 북쪽 ±400~500)는 비워 두고, 그 바깥 가장자리에만 심는다.
-    belt(-330, -360, 330, -372, 30, 3.4, 6.0);
+
     belt(-320, -470, 300, -486, 26, 3.6, 6.4);
     belt(-420, -230, -430, 150, 14, 3.4, 5.6);
     belt(420, -180, 430, 190, 14, 3.4, 5.6);
@@ -1158,8 +1163,9 @@
   function buildNature() {
     // 강 — 서쪽 대각선(호수로 흘러든다) · 동쪽 대각선 (v4.1.1: 더 넓고 진한 물빛으로 —
     //  안개에 묻혀 실오라기처럼 보이던 것을 화면에서 강으로 읽히게)
-    waterLine([-520, 300], [-105, -248], 66);
-    waterLine([170, -330], [430, 190], 52);
+    waterLine([[-850,580],[-552,361],[-414,230],[-319,141],[-271,-12],[-226,-133],[-169,-239],[-89,-268]], 46);
+    waterLine([[-230,208],[-278,277],[-383,305],[-540,352]],34);
+    waterLine([[101,-294],[172,-285],[233,-239],[266,-121],[332,12],[364,162],[492,313],[671,622]], 48);
 
     // 먼 산맥 — 마을을 한 바퀴 감싸는 능선 세 겹(가까운 산 → 중간 산 → 먼 산)
     mountainBand({ radius: 760, count: 26, seg: 14, minH: 30, maxH: 74, sharp: 1.7, rough: 3, lowCol: 0x9ecd7c, highCol: 0x6b9a63, seed: 5 });
@@ -1169,8 +1175,9 @@
     distantForest();
 
     // 호수 — 마을 북쪽 들판. 기본 시점에서 마을 바로 위로 보이고, 서쪽 강이 이 호수로 흘러든다.
-    buildLake(10, -250, 118, 62);
-    waterLine([-30, -190], [-6, -118], 16);
+    var L=MV.WATER.lake;
+    buildLake(L.x,L.z,L.rx,L.rz);
+    waterLine([[-30,-211],[-21,-170],[-26,-145],[-6,-118]],16);
 
     // 구름
     cloudPuff(-330, 150, -320, 30);

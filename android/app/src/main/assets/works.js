@@ -5,8 +5,8 @@
   var MV = window.MV;
 
   var TRACK = { cx: -33, cz: 0, ax: 11, az: 19, hw: 1.35 };
-  var GARAGE = { cx: -47.6, cz: 9.8, hw: 3.4, hd: 2.6 };
-  var REPAIR = { cx: -47.6, cz: -9.4, hw: 3.6, hd: 3.0 };
+  var GARAGE = { cx: 3, cz: 37.5, hw: 2.6, hd: 3.4 };
+  var REPAIR = { cx: 20, cz: 37.5, hw: 3.0, hd: 3.6 };
   var FACTORY = { cx: -76, cz: -48, hw: 6.4, hd: 5.2 };   // 북서쪽 — 태양광 단지 바로 위
   var BANK = { cx: 55.0, cz: 35.5, hw: 4.2, hd: 3.2 };
 
@@ -477,7 +477,7 @@
 
   // ---------------------------------------------------------------- 차고 · 수리소
   function buildGarage() {
-    var g = MV.group(MV.root, GARAGE.cx, 0, GARAGE.cz, 0);
+    var g = MV.group(MV.root, GARAGE.cx, 0, GARAGE.cz, -Math.PI / 2);
     var wall = MV.mat(0xe6ddc9, { rough: 0.88 });
     var roofMat = MV.mat(0xd9694f, { rough: 0.7 });
     MV.box(g, GARAGE.hw * 2, 3.0, GARAGE.hd * 2, null, 0, 1.5, 0, { material: wall });
@@ -490,14 +490,12 @@
     }
     // 간판
     MV.textPlane(g, ['차고 · 자동차 판매'], 4.4, -GARAGE.hw - 0.1, 2.75, 0, { px: 96, ry: -Math.PI / 2, color: '#fff9ec', pad: 0.26, bg: 'rgba(150,74,54,0.95)' });
-    // 주차 자리 6칸 (앞)
-    for (var b = 0; b < 5; b++) {
-      var bz = GARAGE.cz - 2.6 + b * 1.05;
-      MV.box(MV.root, 1.9, 0.02, 0.06, null, GARAGE.cx - 4.2, 0.04, bz + 0.52, { material: MV.mat(0xfff6e2, { rough: 0.8 }), shadow: false });
+    for (var b = 0; b <= 6; b++) {
+      MV.box(MV.root, 0.055, 0.02, 2, null, GARAGE.cx - 4.08 + b * 1.36, 0.052, GARAGE.cz - 4.6,
+        {material: MV.mat(0xfff6e2), shadow:false});
     }
-    [[0, 0xffd166], [1, 0x6fa8f0], [2, 0xf4826a]].forEach(function (p) {
-      var bz = GARAGE.cz - 2.6 + p[0] * 1.05 + 0.5;
-      MV.makeCar(GARAGE.cx - 4.6, bz, -Math.PI / 2, p[1]);
+    [0xffd166, 0x6fa8f0, 0xf4826a].forEach(function (color,i) {
+      MV.makeCar(GARAGE.cx - 3.4 + i*1.36, GARAGE.cz - 4.6, Math.PI/2, color);
     });
     // 유리 (동쪽 위) — 실내 작업장
     for (var w = 0; w < 3; w++) {
@@ -508,7 +506,7 @@
   }
 
   function buildRepair() {
-    var g = MV.group(MV.root, REPAIR.cx, 0, REPAIR.cz, 0);
+    var g = MV.group(MV.root, REPAIR.cx, 0, REPAIR.cz, -Math.PI / 2);
     MV.box(g, REPAIR.hw * 2, 2.9, REPAIR.hd * 2, null, 0, 1.45, 0, { material: MV.mat(0xdfe3e0, { rough: 0.85 }) });
     MV.box(g, REPAIR.hw * 2 + 0.4, 0.28, REPAIR.hd * 2 + 0.4, null, 0, 3.06, 0, { material: MV.mat(0x5f8f9c, { rough: 0.7 }) });
     // 서쪽 큰 문
@@ -519,7 +517,7 @@
     MV.cyl(g, 0.36, 0.36, 0.5, 0xb9c4c8, 1.6, 3.3, -1.4, { seg: 10, rough: 0.7 });
     // 앞 리프트 위 로봇 (정비 중)
     (function repBot() {
-      var rb = MV.group(MV.root, REPAIR.cx - 4.7, 0.62, REPAIR.cz + 1.9, Math.PI / 2);
+      var rb = MV.group(MV.root, REPAIR.cx - 1.9, 0.62, REPAIR.cz - 4.7, 0);
       MV.rbox(rb, 0.68, 0.42, 0.46, 0.08, null, 0, 0.2, 0, { material: MV.mat(0x9aa6c4, { metal: 0.35, rough: 0.5 }) });
       MV.box(rb, 0.5, 0.1, 0.4, null, 0, 0.44, 0, { material: MV.mat(0x2b2b33, { metal: 0.6, rough: 0.4 }) });
       MV.rbox(rb, 0.46, 0.26, 0.34, 0.06, null, 0, 0.62, 0.02, { material: MV.mat(0x9aa6c4, { metal: 0.35, rough: 0.5 }) });
@@ -1439,12 +1437,25 @@
     MV.ribbon(MV.root, [[54.0, -22.4], [58.0, -20.4], [62.0, -18.2], [65.4, -16.4], [66.3, -15.2]], 1.5, 0.019, 0xe0c795, { rough: 0.97 });
     // 둘레 길 → 협동조합 공장 (북서쪽)
     MV.ribbon(MV.root, [[-74, -23.6], [-74, -32], [-74, -41.0]], 2.0, 0.019, 0xe0c795, { rough: 0.97 });
-    // 차고·수리소 ↔ 타원 트랙
+    // 공장 ↔ 타원 트랙
     MV.ribbon(MV.root, [[-44.2, 0], [-51.0, 0], [-56.0, 2.6], [-58.2, 5.2]], 1.6, 0.019, 0xe0c795, { rough: 0.97 });
     MV.ribbon(MV.root, [[-52.4, -14.5], [-52.4, 0], [-52.4, 14.0]], 1.5, 0.019, 0xe0c795, { rough: 0.97 });
-    // 차고 → 서킷 피트 레인 (피트 로드)
+    // 타원 트랙 → 서킷 피트 레인 (피트 로드)
     MV.ribbon(MV.root, [[-47.6, 13.2], [-47.6, 26], [-47.6, 35], [-47.6, 39.2]], 1.95, 0.019, 0xe0c795, { rough: 0.97 });
     MV.textPlane(MV.root, ['→ 피트 레인'], 3.2, -52.4, 2.3, 30.0, { px: 100, color: '#fffaf0', pad: 0.24, bg: 'rgba(70,78,88,0.9)', ry: -Math.PI / 2 });
+    // Two rounded forecourts, opening onto the village promenade.
+    [GARAGE, REPAIR].forEach(function (lot) {
+      var x = lot.cx;
+      MV.ribbon(MV.root, [[x-3,33.9],[x+3,33.9]], 2.8, 0.028, 0xd8bc93, {rough:0.96});
+      [-1,1].forEach(function (side) {
+        MV.cyl(MV.root,2.8,2.8,0.026,0xd8bc93,x+side*3,0.014,33.9,{seg:32});
+      });
+      var path = [];
+      for (var i=0;i<=24;i++) path.push([x,29.96+2.2*(1-Math.cos(Math.PI*i/48))]);
+      MV.ribbon(MV.root,path,function(t){return 4.6-2.2*Math.sin(Math.PI*t/2);},
+        0.032,0xead29f,{rough:0.98});
+    });
+    MV.ribbon(MV.root,[[7,33.3],[11,33.05],[16,33]],0.95,0.033,0xead29f,{rough:0.98});
     // 대지 둘레 길
     MV.ribbon(MV.root, MV.roundedRectPoints(-86, 89, -24, 28.5, 9, 3), 1.5, 0.016, 0xead29f, { closed: true, rough: 0.98 });
 

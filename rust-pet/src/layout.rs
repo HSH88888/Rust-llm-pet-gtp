@@ -848,20 +848,20 @@ pub fn car_stand_point(k: usize) -> (f32, f32) {
 
 // ---------------------------------------------------------------- 차고 · 수리소(두 트랙 사이)
 
-/// 차고(개러지 · 자동차 판매) 중심 — 타원 트랙과 자동차 서킷 사이, 마을 쪽 입구.
-pub const GARAGE_CX: f32 = -47.6;
-pub const GARAGE_CZ: f32 = 9.8;
+/// 차고(개러지 · 자동차 판매) 중심 — 서킷 옆, 마을 쪽 입구.
+pub const GARAGE_CX: f32 = 3.0;
+pub const GARAGE_CZ: f32 = 37.5;
 pub const GARAGE_HALF_W: f32 = 3.4;
 pub const GARAGE_HALF_D: f32 = 2.6;
-/// 차고 정면(출입구)은 서쪽 — 자동차 서킷을 본다.
-pub const GARAGE_FACING: f32 = PI / 2.0;
+/// 차고 정면(출입구)은 북쪽 — 마을을 본다.
+pub const GARAGE_FACING: f32 = 0.0;
 /// 차고 앞 주차 자리 수.
 pub const GARAGE_BAYS: usize = 6;
 
-/// 차고 앞 주차 자리 k 의 좌표와 차가 바라보는 yaw(서쪽).
+/// 차고 앞 주차 자리 k 의 좌표와 차가 바라보는 yaw(북쪽).
 pub fn garage_bay(k: usize) -> (f32, f32, f32) {
-    let z = GARAGE_CZ - 2.6 + (k.min(GARAGE_BAYS - 1)) as f32 * 1.05;
-    (GARAGE_CX - GARAGE_HALF_D - 1.4, z, -PI / 2.0)
+    let x = GARAGE_CX - 3.4 + (k.min(GARAGE_BAYS - 1)) as f32 * 1.36;
+    (x, GARAGE_CZ - GARAGE_HALF_D - 2.0, PI / 2.0)
 }
 
 /// 차고 안(주차 공간) 좌표인가.
@@ -869,49 +869,49 @@ pub fn garage_inside(x: f32, z: f32) -> bool {
     (x - GARAGE_CX).abs() < GARAGE_HALF_W && (z - GARAGE_CZ).abs() < GARAGE_HALF_D
 }
 
-/// 차고 문 앞(서쪽).
+/// 차고 문 앞(북쪽).
 pub fn garage_door() -> (f32, f32) {
-    (GARAGE_CX - GARAGE_HALF_D - 0.4, GARAGE_CZ)
+    (GARAGE_CX, GARAGE_CZ - GARAGE_HALF_D - 0.6)
 }
 
 /// 손님(로봇)이 서는 자리 — 차고 문 앞.
 pub fn garage_stand() -> (f32, f32) {
-    (GARAGE_CX - GARAGE_HALF_D - 1.3, GARAGE_CZ + 2.4)
+    (GARAGE_CX, GARAGE_CZ - GARAGE_HALF_D - 1.6)
 }
 
 /// 차고 앞 줄서는 자리 수 — v4.1.0 에 30마리가 몰려도 한 자리에 겹치지 않게.
 pub const GARAGE_QUEUE: usize = 3;
 
-/// 차고 앞 줄 k번 자리(문 앞에서 남쪽으로 한 걸음씩).
+/// 차고 앞 줄 k번 자리(문 앞에서 동쪽으로 한 걸음씩).
 pub fn garage_stand_k(k: usize) -> (f32, f32) {
     let (x, z) = garage_stand();
-    (x, z + k.min(GARAGE_QUEUE - 1) as f32 * 0.9)
+    (x + k.min(GARAGE_QUEUE - 1) as f32 * 0.9, z)
 }
 
-/// 수리소(로봇 수리 · 부품 · 차량 튜닝) 중심 — 차고 남쪽.
-pub const SHOP_CX: f32 = -47.6;
-pub const SHOP_CZ: f32 = -9.4;
+/// 수리소(로봇 수리 · 부품 · 차량 튜닝) 중심 — 차고 동쪽.
+pub const SHOP_CX: f32 = 20.0;
+pub const SHOP_CZ: f32 = 37.5;
 pub const SHOP_W: f32 = 3.6;
 pub const SHOP_D: f32 = 3.0;
-pub const TUNE_FACING: f32 = PI / 2.0;
+pub const TUNE_FACING: f32 = 0.0;
 
-/// 수리소 문 앞(서쪽).
+/// 수리소 문 앞(북쪽).
 pub fn shop_door() -> (f32, f32) {
-    (SHOP_CX - SHOP_D - 0.4, SHOP_CZ)
+    (SHOP_CX, SHOP_CZ - SHOP_D - 0.6)
 }
 
 /// 손님(로봇)이 서는 자리 — 수리소 문 앞.
 pub fn shop_stand() -> (f32, f32) {
-    (SHOP_CX - SHOP_D - 1.3, SHOP_CZ + 2.2)
+    (SHOP_CX, SHOP_CZ - SHOP_D - 1.6)
 }
 
 /// 수리소 앞 줄서는 자리 수.
 pub const TUNE_QUEUE: usize = 3;
 
-/// 수리소 앞 줄 k번 자리 — 문 앞에서 남쪽으로 한 걸음씩.
+/// 수리소 앞 줄 k번 자리 — 문 앞에서 동쪽으로 한 걸음씩.
 pub fn shop_stand_k(k: usize) -> (f32, f32) {
     let (x, z) = shop_stand();
-    (x, z + k.min(TUNE_QUEUE - 1) as f32 * 0.9)
+    (x + k.min(TUNE_QUEUE - 1) as f32 * 0.9, z)
 }
 
 /// 수리소 안(리프트 위) 좌표인가.
@@ -1850,19 +1850,19 @@ pub fn scenery() -> &'static Scenery {
         }
         shell_walls(FACTORY_CX, FACTORY_CZ, FACTORY_HALF_W, FACTORY_HALF_D, FACTORY_DOOR, FACTORY_FACING, &mut rects);
         shell_walls(BANK_CX, BANK_CZ, BANK_HALF_W, BANK_HALF_D, BANK_DOOR, BANK_FACING, &mut rects);
-        // 차고 — 옆벽과 뒤벽만. 앞(서쪽)은 활짝 열어 차가 드나든다.
+        // 차고 — 옆벽과 뒤벽만. 앞(북쪽)은 활짝 열어 차가 드나든다.
         for s in [-1.0f32, 1.0] {
             rects.push(Rect {
-                cx: GARAGE_CX,
-                cz: GARAGE_CZ + s * (GARAGE_HALF_W + WALL_T * 0.5),
+                cx: GARAGE_CX + s * (GARAGE_HALF_W + WALL_T * 0.5),
+                cz: GARAGE_CZ,
                 angle: GARAGE_FACING,
                 half_w: WALL_T * 0.5,
                 half_d: GARAGE_HALF_D,
             });
         }
         rects.push(Rect {
-            cx: GARAGE_CX + GARAGE_HALF_D + WALL_T * 0.5,
-            cz: GARAGE_CZ,
+            cx: GARAGE_CX,
+            cz: GARAGE_CZ + GARAGE_HALF_D + WALL_T * 0.5,
             angle: GARAGE_FACING,
             half_w: GARAGE_HALF_W + WALL_T,
             half_d: WALL_T * 0.5,
@@ -2197,10 +2197,10 @@ pub fn road_lines() -> Vec<Vec<(f32, f32)>> {
         finish_point(),
     ]);
     lines.push(vec![finish_point(), referee_post()]);
-    lines.push(vec![finish_point(), (-26.0, 5.0), (-32.0, 7.0), (-40.0, 9.5), garage_stand()]);
-    lines.push(vec![(-40.0, 9.5), (-44.0, 1.0), shop_stand(), garage_stand()]);
+    lines.push(vec![finish_point(), (-26.0, 5.0), (-32.0, 7.0), (-40.0, 9.5), (-52.4, 0.0)]);
+    lines.push(vec![(3.0, 28.5), garage_stand(), shop_stand(), (20.0, 28.5)]);
     // 9) 차고 → 공장 문 → 태양광 단지
-    lines.push(vec![garage_stand(), (-56.0, -14.0), (-66.0, -28.0), factory_door()]);
+    lines.push(vec![(-52.4, 0.0), (-56.0, -14.0), (-66.0, -28.0), factory_door()]);
     lines.push(vec![(-66.0, -28.0), (-74.0, -20.0), (-82.0, -8.0), (-84.0, 4.0), (-80.0, 16.0), (-70.0, 20.0), (-62.0, 18.0)]);
     lines.push(vec![factory_door(), (-84.0, -34.0), (SOLAR_SUB.0 + 2.5, SOLAR_SUB.1 + 1.5)]);
     lines.push(vec![
@@ -2211,7 +2211,7 @@ pub fn road_lines() -> Vec<Vec<(f32, f32)>> {
         (SOLAR_X1 - 4.4, 26.0),
     ]);
     // 10) 남쪽 그랑프리 서킷 — 차고에서 남쪽으로
-    lines.push(vec![garage_stand(), (-54.0, 22.0), (-56.0, 32.0), (-50.0, 40.0), car_finish_point()]);
+    lines.push(vec![garage_stand(), (3.0, 28.5), (-47.6, 28.5), (-47.6, 39.2), car_finish_point()]);
     lines.push(vec![(-32.0, 7.0), (-30.0, 22.0), (-36.0, 34.0), (-42.0, 42.0), car_finish_point()]);
     // 11) 놀이터 — 순환 오솔길에서 모래판 가장자리로(짧은 가지길)
     lines.push(vec![
@@ -3083,23 +3083,22 @@ mod tests {
     }
 
     #[test]
-    fn the_garage_and_tuning_shop_sit_between_the_two_tracks() {
+    fn garages_clear_the_circuit_and_face_the_village() {
         for (cx, cz) in [(GARAGE_CX, GARAGE_CZ), (SHOP_CX, SHOP_CZ)] {
-            // 타원 트랙보다 서쪽, 자동차 서킷보다 동쪽.
-            assert!(cx < TRACK_CX - TRACK_AX, "차고가 타원 트랙 안쪽: {cx}");
+            assert!(cz - SHOP_D > 30.0 && cx > TRACK_CX + TRACK_AX);
             let mut near = f32::MAX;
             for i in 0..300 {
                 let (x, z) = circuit_point(i as f32 / 300.0);
                 near = near.min(((x - cx).powi(2) + (z - cz).powi(2)).sqrt());
             }
-            assert!(near > CAR_HALF_WIDTH + 1.0, "서킷과 겹친다: {near}");
+            assert!(near > CAR_HALF_WIDTH + 5.0, "서킷과 겹친다: {near}");
         }
         let mut prev = f32::MIN;
         for k in 0..GARAGE_BAYS {
             let (x, z, _) = garage_bay(k);
-            assert!((x - (GARAGE_CX - GARAGE_HALF_D - 1.4)).abs() < 1e-3);
-            assert!(z > prev);
-            prev = z;
+            assert!((z - (GARAGE_CZ - GARAGE_HALF_D - 2.0)).abs() < 1e-3);
+            assert!(x > prev);
+            prev = x;
         }
         for (x, z) in [garage_door(), shop_door(), garage_stand(), shop_stand()] {
             assert!(scenery().rects.iter().all(|r| !inside_rect(x, z, r)), "({x},{z})");

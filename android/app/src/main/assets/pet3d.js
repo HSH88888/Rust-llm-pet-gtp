@@ -251,8 +251,8 @@
         w: 3.6, d: 4.9, yaw: spot.yaw, color: 0xead9b8
       });
     }
-    BUILDINGS.push({ id: BUILDINGS.length, kind: 'garage', name: '차고 · 자동차 판매', x: -47.6, z: 9.8, w: 6.8, d: 5.6, yaw: Math.PI / 2, color: 0xcfd6dc });
-    BUILDINGS.push({ id: BUILDINGS.length, kind: 'repair', name: '수리소 · 튜닝', x: -47.6, z: -9.4, w: 7.2, d: 6.4, yaw: Math.PI / 2, color: 0xd8d0c0 });
+    BUILDINGS.push({ id: BUILDINGS.length, kind: 'garage', name: '차고 · 자동차 판매', x: 3, z: 37.5, w: 6.8, d: 5.2, yaw: 0, color: 0xcfd6dc });
+    BUILDINGS.push({ id: BUILDINGS.length, kind: 'repair', name: '수리소 · 튜닝', x: 20, z: 37.5, w: 7.2, d: 6, yaw: 0, color: 0xd8d0c0 });
     BUILDINGS.push({ id: BUILDINGS.length, kind: 'factory', name: '협동조합 공장', x: -76, z: -48, w: 12.8, d: 10.4, yaw: Math.PI, color: 0xd9c8a4 });
     BUILDINGS.push({ id: BUILDINGS.length, kind: 'bank', name: '마을 은행', x: 55.0, z: 35.5, w: 8.4, d: 6.4, yaw: 0, color: 0xe8e2d0 });
     BUILDINGS.push({ id: BUILDINGS.length, kind: 'ticket', name: '놀이공원 매표소', x: 8.6, z: -37.6, w: 3.2, d: 2.6, yaw: 0, color: 0xffd7b0 });

@@ -157,6 +157,14 @@ impl PetBrain {
         self.map(r)
     }
 
+    /// 이 말을 들은 로봇의 기분 — 좋은 감정 확률 − 싫은 감정 확률(−1..1). 선거 유세에 쓴다.
+    pub fn valence(&self, robot: usize, text: &str) -> f32 {
+        let sums = crate::model::emotion_sums(&self.inner.raw(Some(robot), text).probs);
+        let good: f32 = [0usize, 1, 3, 4, 5, 6, 7, 20].iter().map(|&e| sums[e]).sum();
+        let bad: f32 = [23usize, 24, 25, 26, 27, 28, 29].iter().map(|&e| sums[e]).sum();
+        (good - bad).clamp(-1.0, 1.0)
+    }
+
     /// 마을 채점 — 로봇 `listener` 가 로봇 `speaker` 의 말을 듣고 감정을 맞혔는가(가중치는 그대로).
     pub fn grade(&mut self, listener: usize, speaker: usize, text: &str, emotion: usize) -> bool {
         self.inner.grade(listener, speaker, text, emotion)

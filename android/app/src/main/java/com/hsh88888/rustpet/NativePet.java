@@ -92,6 +92,9 @@ public final class NativePet {
      */
     public static native String nativeWorldSelfImprove(long handle);
 
+    /** 데이터 내보내기(v4.8) — outDir 에 CSV 다섯 개를 쓰고 {"ok","dir","files":[...]} 를 돌려준다. */
+    public static native String nativeWorldExport(long handle, String outDir);
+
     /** 디스크의 world_state.bin 을 다시 읽는다 — 앱·서비스가 번갈아 굴릴 때. */
     public static native String nativeWorldReload(long handle);
 

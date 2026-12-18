@@ -333,6 +333,10 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldTick(
         s.world.catch_up(seconds);
         s.world.apply_absorbs(&mut s.brain);
         s.world.grade_village(&mut s.brain);
+        if s.world.election_due() {
+            s.world.hold_election(Some(&s.brain));
+        }
+        crate::export::log_tick(&mut s.world, Some(&s.brain));
         if s.world.tick % 8 == 0 {
             let session = &mut *s;
             let Session { world, brain, .. } = session;
@@ -358,6 +362,9 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldSay(
         world.hear(brain, &text);
         world.apply_absorbs(brain);
         world.grade_village(brain);
+        if world.election_due() {
+            world.hold_election(Some(brain));
+        }
         world.sync_brain_affinity(brain);
         let _ = brain.save_if_dirty();
         let _ = world.save();
@@ -401,11 +408,38 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldSelfImprov
         let r = s.brain.self_improve(2, 40, 0.18);
         let line = crate::brain_v2::Brain::describe_self_improve(&r);
         s.world.note_self_improve(&line);
+        if let Some(dir) = s.world.data_dir() {
+            let _ = crate::export::append_brain(dir, &line);
+        }
         if r.learned > 0 {
             let _ = s.brain.save_if_dirty();
         }
         let _ = s.world.save();
         json::world_json(&s.world)
+    }))
+}
+
+/// 데이터 내보내기(v4.8) — `out_dir` 에 CSV 다섯 개를 쓰고 파일 이름 목록을 돌려준다.
+#[no_mangle]
+pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldExport(
+    env: JniEnv,
+    _class: JObject,
+    handle: i64,
+    out_dir: JString,
+) -> JString {
+    let dir = unsafe { get_string(env, out_dir) }.unwrap_or_default();
+    json_guard!(env, with_session(handle, |s| {
+        if dir.is_empty() {
+            return json::error_json("내보낼 폴더가 없어요");
+        }
+        let out = std::path::PathBuf::from(&dir);
+        match crate::export::export_world(&out, &mut s.world, Some(&s.brain)) {
+            Ok(names) => {
+                let list: Vec<String> = names.iter().map(|n| format!("\"{}\"", json::esc(n))).collect();
+                format!("{{\"ok\":true,\"dir\":\"{}\",\"files\":[{}]}}", json::esc(&dir), list.join(","))
+            }
+            Err(e) => json::error_json(&format!("내보내기 실패: {e}")),
+        }
     }))
 }
 

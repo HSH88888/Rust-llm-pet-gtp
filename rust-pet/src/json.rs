@@ -742,10 +742,105 @@ pub fn world_json(w: &World) -> String {
     j.replacen(
         "\"shop\":{",
         &format!(
-            "\"grand\":{},\"focus\":{},\"ceremony\":{},{}",
-            grand, focus, ceremony, "\"shop\":{"
+            "\"grand\":{},\"focus\":{},\"ceremony\":{},\"town\":{},{}",
+            grand, focus, ceremony, town_json(w), "\"shop\":{"
         ),
         1,
+    )
+}
+
+/// 마을 살림(v4.8) — 대통령·선거·건설 로봇·공사 의뢰·도로. 화면(civic.js)과 HUD 가 읽는다.
+pub fn town_json(w: &World) -> String {
+    use crate::town::OrderKind;
+    let t = &w.town;
+    let name = |i: usize| w.pets.get(i).map(|p| p.name).unwrap_or("");
+    let id = |v: Option<usize>| v.map(|v| v as i64).unwrap_or(-1);
+    let f = |v: f32| if v.is_finite() { (v * 100.0).round() / 100.0 } else { 0.0 };
+    let builders: Vec<String> = t.builders.iter().map(|b| b.to_string()).collect();
+    let votes: Vec<String> = t
+        .last_vote
+        .iter()
+        .map(|c| {
+            format!(
+                "{{\"id\":{},\"name\":\"{}\",\"policy\":\"{}\",\"policyLabel\":\"{}\",\"votes\":{}}}",
+                c.who,
+                esc(name(c.who)),
+                c.policy.key(),
+                c.policy.label(),
+                c.votes
+            )
+        })
+        .collect();
+    let orders: Vec<String> = t
+        .orders
+        .iter()
+        .map(|o| {
+            let (kind, x, z, level, road, label) = match o.kind {
+                OrderKind::House { level } => {
+                    let c = o.client.unwrap_or(0);
+                    let p = &w.pets[c];
+                    ("house", p.home_x, p.home_z, level as i64, -1i64, crate::econ::HOUSE_NAMES[(level.clamp(1, 10) - 1) as usize].to_string())
+                }
+                OrderKind::Road { road } => {
+                    let r = &t.roads[road.min(t.roads.len().saturating_sub(1))];
+                    let (x, z) = r.work_point();
+                    ("road", x, z, 0, road as i64, r.name.to_string())
+                }
+            };
+            format!(
+                "{{\"id\":{},\"kind\":\"{}\",\"client\":{},\"clientName\":\"{}\",\"builder\":{},\"builderName\":\"{}\",\"progress\":{},\"x\":{},\"z\":{},\"level\":{},\"road\":{},\"label\":\"{}\",\"price\":{}}}",
+                o.id,
+                kind,
+                id(o.client),
+                esc(o.client.map(name).unwrap_or("마을")),
+                id(o.builder),
+                esc(o.builder.map(name).unwrap_or("")),
+                f(o.progress),
+                f(x),
+                f(z),
+                level,
+                road,
+                esc(&label),
+                o.price
+            )
+        })
+        .collect();
+    let roads: Vec<String> = t
+        .roads
+        .iter()
+        .enumerate()
+        .map(|(k, r)| {
+            let pts: Vec<String> = r.pts.iter().map(|p| format!("[{},{}]", f(p.0), f(p.1))).collect();
+            format!(
+                "{{\"id\":{},\"pts\":[{}],\"built\":{},\"ordered\":{},\"name\":\"{}\"}}",
+                k,
+                pts.join(","),
+                f(r.built),
+                r.ordered,
+                esc(r.name)
+            )
+        })
+        .collect();
+    format!(
+        "{{\"vault\":{},\"president\":{},\"presidentName\":\"{}\",\"policy\":\"{}\",\"policyLabel\":\"{}\",\"term\":{},\"nextElection\":{},\"builders\":[{}],\"housesBuilt\":{},\"roadsBuilt\":{},\"builderIncome\":{},\"tax\":{},\"welfare\":{},\"depositDayBps\":{},\"loanDayBps\":{},\"votes\":[{}],\"orders\":[{}],\"roads\":[{}]}}",
+        t.vault,
+        id(t.president),
+        esc(t.president.map(name).unwrap_or("")),
+        t.policy.key(),
+        t.policy.label(),
+        t.term,
+        f((t.next_election - w.clock).max(0.0)),
+        builders.join(","),
+        t.houses_built,
+        t.roads_built,
+        t.builder_income,
+        t.tax_total,
+        t.welfare_total,
+        t.policy.deposit_day_bps(),
+        t.policy.loan_day_bps(),
+        votes.join(","),
+        orders.join(","),
+        roads.join(",")
     )
 }
 

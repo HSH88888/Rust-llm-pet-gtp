@@ -1433,6 +1433,10 @@
     applyTime(hour, w.time ? w.time.night : false, w.time && w.time.daylight !== undefined ? w.time.daylight : 1);
     // 운동장 HUD 정보
     app.summary = w.summary || '';
+    // 마을 살림(v4.8) — 도로·공사 현장·대통령 왕관·건설 로봇 안전모
+    if (window.Civic) {
+      try { window.Civic.apply(w, app.robots); } catch (e) { /* 그리기 실패해도 마을은 돈다 */ }
+    }
   }
 
   function applyTime(hour, night, daylight) {
@@ -2138,6 +2142,7 @@
     animateTalks();
     spawnEmotionEffects(dt);
     updateEffects(dt);
+    if (window.Civic) window.Civic.tick(dt);
     // 호수 물결 — 텍스처를 아주 천천히 흘려 수면이 반짝이게 한다(그리기 호출은 그대로).
     if (MV.lakeTex) {
       MV.lakeTex.offset.x = (app.clock * 0.006) % 1;

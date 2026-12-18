@@ -38,6 +38,8 @@ public class ApkFileProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
+        String n = uri.getLastPathSegment();
+        if (n != null && n.endsWith(".csv")) return "text/csv";
         return "application/vnd.android.package-archive";
     }
 
@@ -50,12 +52,13 @@ public class ApkFileProvider extends ContentProvider {
     private File resolve(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
         if (name == null || name.isEmpty() || name.contains("/") || name.contains("..")
-                || !name.endsWith(".apk")) {
+                || !(name.endsWith(".apk") || (name.startsWith("rustpet_") && name.endsWith(".csv")))) {
             throw new FileNotFoundException("허용되지 않는 이름: " + name);
         }
         Context c = getContext();
         if (c == null) throw new FileNotFoundException("컨텍스트 없음");
-        File base = new File(c.getCacheDir(), "apk");
+        // .apk 는 업데이트 폴더, 내보내기 CSV(v4.8)는 export 폴더에서만 꺼낸다.
+        File base = new File(c.getCacheDir(), name.endsWith(".csv") ? "export" : "apk");
         File f = new File(base, name);
         if (!f.exists()) throw new FileNotFoundException(name);
         try {

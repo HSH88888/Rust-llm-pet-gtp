@@ -122,6 +122,8 @@ public final class WorldPet {
             case "tune": return "튜닝";
             case "repair": return "수리";
             case "park": return "놀이공원";
+            case "build": return "건설";
+            case "town": return "마을 금고";
             default: return kind;
         }
     }

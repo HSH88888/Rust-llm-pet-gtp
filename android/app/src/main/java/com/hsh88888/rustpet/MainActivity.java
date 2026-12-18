@@ -378,6 +378,57 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         hud.toast(soundOn ? "효과음을 켰어요 🔊" : "효과음을 껐어요 🔇");
     }
 
+    /** 📤 데이터 내보내기(v4.8) — 러스트가 CSV 를 만들고, 여기서는 공유 창만 띄운다. */
+    @Override
+    public void onExport() {
+        if (handle == 0) return;
+        hud.toast("데이터를 정리하는 중…");
+        final long h = handle;
+        final java.io.File out = new java.io.File(getCacheDir(), "export");
+        new Thread(() -> {
+            String json;
+            try {
+                json = NativePet.nativeWorldExport(h, out.getAbsolutePath());
+            } catch (RuntimeException e) {
+                json = null;
+            }
+            final String result = json;
+            runOnUiThread(() -> shareExport(out, result));
+        }, "rustpet-export").start();
+    }
+
+    private void shareExport(java.io.File dir, String json) {
+        java.util.Map<String, Object> m = MiniJson.asObject(json == null ? null : MiniJson.parse(json));
+        if (!MiniJson.bool(m.get("ok"), false)) {
+            hud.toast("내보내기 실패: " + MiniJson.str(m.get("error"), "알 수 없는 오류"));
+            return;
+        }
+        ArrayList<android.net.Uri> uris = new ArrayList<>();
+        for (Object o : MiniJson.asArray(m.get("files"))) {
+            String name = MiniJson.str(o, "");
+            if (name.isEmpty()) continue;
+            uris.add(ApkFileProvider.uriFor(this, new java.io.File(dir, name)));
+        }
+        if (uris.isEmpty()) {
+            hud.toast("내보낼 데이터가 없어요");
+            return;
+        }
+        Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+        send.setType("text/csv");
+        send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+        send.putExtra(Intent.EXTRA_SUBJECT, "러스트 펫 마을 데이터");
+        send.putExtra(Intent.EXTRA_TEXT, "장부·지갑·경제 기록·마을 살림·두뇌 기록 CSV " + uris.size() + "개");
+        send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        android.content.ClipData clip = android.content.ClipData.newRawUri("rustpet", uris.get(0));
+        for (int k = 1; k < uris.size(); k++) clip.addItem(new android.content.ClipData.Item(uris.get(k)));
+        send.setClipData(clip);
+        try {
+            startActivity(Intent.createChooser(send, "마을 데이터 보내기"));
+        } catch (RuntimeException e) {
+            hud.toast("공유할 앱이 없어요: " + e.getMessage());
+        }
+    }
+
     /** ⬇ — update-list 의 versions.json 을 읽어 새 버전이면 안내 → 내려받아 설치. */
     @Override
     public void onUpdateCheck() {

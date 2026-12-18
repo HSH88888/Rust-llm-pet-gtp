@@ -82,6 +82,14 @@ pub const FACTORY_FEE_BPS: i64 = 1_800;
 pub const FACTORY_VAULT_GOAL: i64 = 1_200_000;
 /// 은행 — 예금 이자율(지급 주기마다 0.35%) · 대출 이자율(상환 시 0.9%).
 pub const DEPOSIT_RATE_BPS: i64 = 350;
+/// v4.8: 이자는 **하루 기준**으로 시간에 비례해 붙는다(예전엔 150초마다 3.5% — 하루 576번).
+/// 예금 하루 0.5%, 대출 하루 1.2%. 대출 이자는 빌린 기간만큼만 낸다(갚을 때 떼는 수수료 없음).
+pub const DEPOSIT_DAY_BPS: i64 = 50;
+pub const LOAN_DAY_BPS: i64 = 120;
+/// 이자 계산 주기(초)
+pub const INTEREST_PERIOD: f32 = 150.0;
+/// 공장 금고가 알바 품삯을 낼 수 있게 남겨 두는 돈 — 이 위로만 배당한다.
+pub const WAGE_BUFFER: i64 = 1_500_000;
 pub const LOAN_RATE_BPS: i64 = 900;
 /// 예금·대출의 최소 단위.
 pub const DEPOSIT_MIN: i64 = 300_000;
@@ -2157,13 +2165,41 @@ pub fn loan_due_share(loan: i64, principal: i64) -> i64 {
     p + p * LOAN_RATE_BPS / 10_000
 }
 
-/// 은행에 예금할 만한가 — 현금이 넉넉하고 예금이 현금의 절반보다 적을 때.
+/// `seconds` 동안 붙는 이자 — 하루 이율(만분율) 기준.
+pub fn interest_for(balance: i64, day_bps: i64, seconds: f32) -> i64 {
+    let ms = (seconds.max(0.0) * 1000.0) as i128;
+    (balance.max(0) as i128 * day_bps.max(0) as i128 * ms / (10_000i128 * 86_400_000)) as i64
+}
+
+/// 은행에 예금할 만한가 — 쓸 돈(준비금 6배)을 남기고도 넉넉할 때, 남는 돈의 절반.
 pub fn plan_deposit(w: &Wallet) -> Option<i64> {
-    let spare = w.money - RESERVE * 3;
-    if spare < DEPOSIT_MIN || w.deposit * 2 >= w.money {
+    if w.loan > 0 {
+        return None; // 빚이 있으면 맡기지 않고 갚는다
+    }
+    let spare = w.money - RESERVE * 6;
+    if spare < DEPOSIT_MIN {
         return None;
     }
-    Some((spare * 45 / 100).max(DEPOSIT_MIN).min(spare))
+    Some((spare / 2).max(DEPOSIT_MIN).min(spare))
+}
+
+/// 예금에서 꺼낼 돈 — 현금이 바닥이거나, 사고 싶은 것 값이 모자라면 예금부터 쓴다(v4.8).
+pub fn plan_withdraw(w: &Wallet) -> Option<i64> {
+    if w.deposit <= 0 {
+        return None;
+    }
+    let mut want = 0i64;
+    if w.money < RESERVE * 2 {
+        want = RESERVE * 4 - w.money;
+    }
+    if let Some(goal) = next_goal(w) {
+        let short = goal + RESERVE - w.money;
+        if short > 0 && short <= w.deposit {
+            want = want.max(short);
+        }
+    }
+    let want = want.min(w.deposit);
+    (want >= 10_000).then_some(want)
 }
 
 /// 다음에 사고 싶은 큰 살림의 값 — 돈이 모자라도 계획은 세운다(대출 판단용).
@@ -2186,7 +2222,8 @@ pub fn plan_loan(w: &Wallet, reserve: i64) -> Option<i64> {
         return None;
     }
     let need = next_goal(w)?;
-    let short = need + reserve - w.money;
+    // 예금으로 살 수 있으면 빌리지 않는다(v4.8).
+    let short = need + reserve - w.money - w.deposit.max(0);
     if short < LOAN_MIN {
         return None;
     }
@@ -2198,8 +2235,9 @@ pub fn plan_repay(w: &Wallet) -> Option<i64> {
     if w.loan <= 0 {
         return None;
     }
-    let spare = w.money - RESERVE * 4;
-    if spare < LOAN_MIN / 2 {
+    // 현금(준비금 3배는 남기고) + 예금으로 갚는다(v4.8).
+    let spare = w.money - RESERVE * 3 + w.deposit.max(0);
+    if spare < 100_000 {
         return None;
     }
     Some(spare.min(w.loan))
@@ -2301,6 +2339,10 @@ pub enum DealKind {
     Repair,
     /// 놀이공원 입장
     Park,
+    /// 건설 의뢰(공사비를 맡김) · 건설 로봇 공사비 수입
+    Build,
+    /// 마을 금고(세금·복지·대통령 수당)
+    Town,
 }
 
 impl DealKind {
@@ -2320,6 +2362,8 @@ impl DealKind {
             DealKind::Tune => "tune",
             DealKind::Repair => "repair",
             DealKind::Park => "park",
+            DealKind::Build => "build",
+            DealKind::Town => "town",
         }
     }
 
@@ -2338,6 +2382,8 @@ impl DealKind {
             10 => DealKind::Vehicle,
             11 => DealKind::Tune,
             12 => DealKind::Repair,
+            14 => DealKind::Build,
+            15 => DealKind::Town,
             _ => DealKind::Park,
         }
     }
@@ -2358,6 +2404,8 @@ impl DealKind {
             DealKind::Tune => 11,
             DealKind::Repair => 12,
             DealKind::Park => 13,
+            DealKind::Build => 14,
+            DealKind::Town => 15,
         }
     }
 

@@ -39,6 +39,22 @@ public final class WorldSnapshot {
     public long bankCapital;
     public long bankDeposits;
     public long bankLoans;
+    /** 마을 살림(v4.8) — 대통령·선거·건설·도로. */
+    public long townVault;
+    public String presidentName = "";
+    public String policyLabel = "";
+    public int term;
+    public float nextElection;
+    public int housesBuilt;
+    public int roadsBuilt;
+    public int roadsTotal;
+    public long builderIncome;
+    public long welfareTotal;
+    public int depositDayBps;
+    public int loanDayBps;
+    public final List<String> builderNames = new ArrayList<>();
+    public final List<String> voteLines = new ArrayList<>();
+    public final List<String> orderLines = new ArrayList<>();
     public int parkVisits;
     public long parkRevenue;
     public float happiness;
@@ -97,6 +113,40 @@ public final class WorldSnapshot {
         w.bankCapital = MiniJson.l(bank.get("capital"), 0L);
         w.bankDeposits = MiniJson.l(bank.get("deposits"), 0L);
         w.bankLoans = MiniJson.l(bank.get("loans"), 0L);
+        Map<String, Object> town = MiniJson.asObject(m.get("town"));
+        w.townVault = MiniJson.l(town.get("vault"), 0L);
+        w.presidentName = MiniJson.str(town.get("presidentName"), "");
+        w.policyLabel = MiniJson.str(town.get("policyLabel"), "");
+        w.term = MiniJson.i(town.get("term"), 0);
+        w.nextElection = MiniJson.f(town.get("nextElection"), 0f);
+        w.housesBuilt = MiniJson.i(town.get("housesBuilt"), 0);
+        w.roadsBuilt = MiniJson.i(town.get("roadsBuilt"), 0);
+        w.builderIncome = MiniJson.l(town.get("builderIncome"), 0L);
+        w.welfareTotal = MiniJson.l(town.get("welfare"), 0L);
+        w.depositDayBps = MiniJson.i(town.get("depositDayBps"), 0);
+        w.loanDayBps = MiniJson.i(town.get("loanDayBps"), 0);
+        List<Object> roads = MiniJson.asArray(town.get("roads"));
+        w.roadsTotal = roads.size();
+        int opened = 0;
+        for (Object o : roads) if (MiniJson.f(MiniJson.asObject(o).get("built"), 0f) >= 1f) opened++;
+        w.roadsBuilt = opened;
+        for (Object o : MiniJson.asArray(town.get("builders"))) {
+            int id = MiniJson.i(o, -1);
+            for (WorldPet p : w.pets) if (p.id == id) w.builderNames.add(p.name);
+        }
+        for (Object o : MiniJson.asArray(town.get("votes"))) {
+            Map<String, Object> v = MiniJson.asObject(o);
+            w.voteLines.add(MiniJson.str(v.get("name"), "") + "(" + MiniJson.str(v.get("policyLabel"), "") + ") "
+                    + MiniJson.i(v.get("votes"), 0) + "표");
+        }
+        for (Object o : MiniJson.asArray(town.get("orders"))) {
+            Map<String, Object> v = MiniJson.asObject(o);
+            boolean road = "road".equals(MiniJson.str(v.get("kind"), ""));
+            String who = MiniJson.str(v.get("builderName"), "");
+            w.orderLines.add((road ? "🛣 " : "🏠 ") + MiniJson.str(v.get("label"), "") + " · "
+                    + (road ? "" : MiniJson.str(v.get("clientName"), "") + " 의뢰 · ")
+                    + (who.isEmpty() ? "건설 로봇 기다리는 중" : who + " 공사 " + Math.round(MiniJson.f(v.get("progress"), 0f) * 100) + "%"));
+        }
         Map<String, Object> park = MiniJson.asObject(m.get("park"));
         w.parkVisits = MiniJson.i(park.get("visits"), 0);
         w.parkRevenue = MiniJson.l(park.get("revenue"), 0L);
@@ -160,6 +210,21 @@ public final class WorldSnapshot {
         out.add("🛒 상가 방문 " + shopVisits + "회 · 매출 " + WorldPet.won(shopRevenue));
         out.add("🎡 놀이공원 " + parkVisits + "회 · 입장료 " + WorldPet.won(parkRevenue));
         out.add("🏁 경기 " + racesRun + "회 · 일하는 중 " + workCount + " / 노는 중 " + playCount);
+        // ---- 마을 살림(v4.8)
+        int mins = Math.max(0, Math.round(nextElection / 60f));
+        String next = mins >= 60 ? (mins / 60) + "시간 " + (mins % 60) + "분" : mins + "분";
+        if (term > 0) {
+            out.add("🏛 대통령 " + presidentName + " (제" + term + "대 · 공약 '" + policyLabel + "') · 다음 선거 " + next + " 뒤");
+        } else {
+            out.add("🏛 아직 대통령이 없어요 · 첫 선거 " + next + " 뒤");
+        }
+        if (!voteLines.isEmpty()) out.add("🗳 지난 선거: " + android.text.TextUtils.join(" · ", voteLines));
+        out.add("🏦 마을 금고 " + WorldPet.won(townVault) + " · 예금 하루 " + (depositDayBps / 100f) + "% · 대출 하루 "
+                + (loanDayBps / 100f) + "% · 복지 누계 " + WorldPet.won(welfareTotal));
+        out.add("🏗 건설 로봇 " + android.text.TextUtils.join("·", builderNames) + " · 완성한 집 " + housesBuilt + "채 · 도로 "
+                + roadsBuilt + "/" + roadsTotal + " 개통 · 건설 수입 " + WorldPet.won(builderIncome));
+        for (int k = 0; k < Math.min(6, orderLines.size()); k++) out.add("   " + orderLines.get(k));
+        if (orderLines.size() > 6) out.add("   … 공사 의뢰 " + (orderLines.size() - 6) + "건 더");
         return out;
     }
 

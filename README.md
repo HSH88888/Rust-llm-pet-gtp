@@ -11,6 +11,31 @@ The entire active source tree was rebuilt from [Gemini main at 1a51b69](https://
 - Self-play uses corpus labels and global human lessons, prioritizes the most confused emotion pair among seed phrases, and excludes personal lessons from global labels and checks. Existing emotion network remains fixed at 120 outputs.
 - Separate Android app ID com.hsh88888.rustpet.gtp. The upstream signing key is not copied. CI produces a debug-signed APK artifact; no stable signing key or GTP update-list entry has been configured here. Existing installations may have an incompatible signer or save; preserve data before installing. No physical-device validation is claimed.
 
+## GTP 4.8.0 — 경제 수리 · 데이터 내보내기 · 건설 로봇 · 도로 · 대통령 선거
+
+**왜 로봇들이 돈이 없었나**(4.7.0, 사흘 시뮬레이션 `cargo run --release --example money_audit -- 3`):
+예금은 넣기만 하고 **꺼낼 수 없었다**(출금 기능 없음). 이자는 150초마다 3.5%(하루 576번)였고, 예금이 수억이어도
+대출 판단은 예금을 보지 않았으며, 갚을 때마다 9%를 정액으로 뗐다(사흘에 빌리고 갚기 12,207번). 그 수수료가 은행을
+거쳐 예금 이자로 갇혀 사흘 뒤 예금 44.5억 · 현금 중앙값 400~1,100만이었다.
+
+- **경제**(`econ.rs`, `world.rs`): 출금(`BankOp::Withdraw`, 현금이 모자라거나 살 것 값이 모자라면 예금부터), 대출은 예금으로 안 될 때만,
+  빚은 예금으로도 갚는다. 이자는 하루 기준(예금 0.5%, 대출 1.2% — 빌린 기간만큼, 갚을 때 수수료 없음). 공장은 품삯 낼 150만을 남기고 그 위만 배당.
+  상가 매출의 공장 몫에서 마을 세금 2%가 마을 금고로.
+- **건설 로봇**(`town.rs`): 주민 3명(4·15·26번)이 건설 로봇(안전모). 집을 올리려는 로봇은 바로 바뀌지 않고 공사비를 맡겨 의뢰하고,
+  건설 로봇이 현장에 가서 240초 + 단계×90초 동안 짓는다. 공사비는 건설 로봇 55% · 공장 자재 35% · 마을 금고 10%. 첫 건설 로봇은 도로 전담.
+- **도로**: 마을에 이미 있는 오솔길(`layout::road_lines`)을 30m 안팎 구간으로 나눠, 많이 다니는 구간부터 마을 금고로 포장한다
+  (1m 6만 원 · 8초). 포장된 길 위에서는 1.35배 빨리 걷는다. 화면(`civic.js`)은 포장한 만큼 아스팔트 띠를 그린다(그리기 호출 3번).
+- **대통령 선거**: 10분 뒤 첫 선거, 이후 6시간마다. 인기(다른 로봇의 친밀도 합) 상위 3명이 공약(복지 · 도로 건설 · 저금리 대출 · 저축 이자)을 내고,
+  주민은 친밀도 × 2 + 형편에 맞는 공약 + 유세 문장을 들은 기분(러스트 뇌의 감정 확률, `PetBrain::valence`)으로 한 표. 당선 공약이 이율·도로 예산·복지를 바꾼다.
+  대통령 머리 위에 왕관.
+- **데이터 내보내기**(`export.rs`, 자산 패널 아래 📤 단추): 거래는 10초마다 `ledger.csv`, 경제는 한 시간마다 `economy.csv`, 자기개선은 `brain.csv` 에 쌓인다.
+  누르면 장부 · 지갑 · 경제 기록 · 마을 살림 · 두뇌 기록 CSV 5개(UTF-8 BOM — 엑셀에서 한글이 안 깨짐)를 만들어 공유 창을 띄운다.
+- 저장 v11 — 마을 금고·대통령·의뢰·도로·선거 결과. v10 저장은 그대로 읽고 마을 살림만 새로 시작.
+
+사흘 시뮬레이션(4.7.0 → 4.8.0): 예금 44.5억(대부분 이자) → 24.4억(꺼내 쓸 수 있는 저축), 대출 1.1억 → 0.24억,
+빌리고 갚기 12,207번 → 1,330번, 순재산 중앙값 5,640만, 집 평균 단계는 12시간 만에 7.7 → 사흘에 걸쳐 7.0(건설 로봇이 지어서),
+건설 로봇 수입 5.6억, 도로 49/51 구간 포장. 쓸 돈(현금+예금) 50만 미만 0명.
+
 ## GTP 4.7.0 — 바깥 채점자가 있는 자기개선
 
 자기 답을 정답 삼아 연습만 하면 첫 회차 뒤로 멈춘다(제미나이 판 실측: 42회 중 2회차부터 변화 없음).

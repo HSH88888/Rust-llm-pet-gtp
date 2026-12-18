@@ -28,6 +28,8 @@ pub mod mentor;
 pub mod model;
 pub mod persona;
 pub mod tokens;
+pub mod town;
+pub mod export;
 pub mod json;
 pub mod layout;
 pub mod lexicon;

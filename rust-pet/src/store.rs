@@ -424,6 +424,152 @@ fn encode_v4_tail(w: &World, out: &mut Vec<u8>, version: u32) {
             out.extend_from_slice(&h.to_le_bytes());
         }
     }
+    // v11: 마을 살림 — 금고·대통령·의뢰·도로·선거 결과(v4.8)
+    if version >= 11 {
+        encode_town(w, out);
+    }
+}
+
+fn encode_town(w: &World, out: &mut Vec<u8>) {
+    let t = &w.town;
+    out.extend_from_slice(&t.vault.to_le_bytes());
+    out.push(t.president.map(|p| p as u8).unwrap_or(255));
+    out.push(t.policy.as_u8());
+    out.extend_from_slice(&t.term.to_le_bytes());
+    out.extend_from_slice(&t.next_election.to_le_bytes());
+    out.extend_from_slice(&t.order_seq.to_le_bytes());
+    out.extend_from_slice(&t.houses_built.to_le_bytes());
+    out.extend_from_slice(&t.roads_built.to_le_bytes());
+    for v in [t.builder_income, t.tax_total, t.welfare_total] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&w.next_welfare_at.to_le_bytes());
+    out.extend_from_slice(&w.interest_paid_total.to_le_bytes());
+    out.extend_from_slice(&w.loan_interest_total.to_le_bytes());
+    out.extend_from_slice(&(t.orders.len() as u32).to_le_bytes());
+    for o in &t.orders {
+        out.extend_from_slice(&o.id.to_le_bytes());
+        out.push(o.client.map(|c| c as u8).unwrap_or(255));
+        let (kind, param) = match o.kind {
+            crate::town::OrderKind::House { level } => (0u8, level as u16),
+            crate::town::OrderKind::Road { road } => (1u8, road as u16),
+        };
+        out.push(kind);
+        out.extend_from_slice(&param.to_le_bytes());
+        out.extend_from_slice(&o.price.to_le_bytes());
+        out.extend_from_slice(&o.progress.to_le_bytes());
+        out.extend_from_slice(&o.since.to_le_bytes());
+    }
+    out.extend_from_slice(&(t.roads.len() as u32).to_le_bytes());
+    for r in &t.roads {
+        out.extend_from_slice(&r.built.to_le_bytes());
+        out.extend_from_slice(&r.traffic.to_le_bytes());
+    }
+    out.extend_from_slice(&(t.last_vote.len() as u32).to_le_bytes());
+    for c in &t.last_vote {
+        out.push(c.who as u8);
+        out.push(c.policy.as_u8());
+        out.extend_from_slice(&c.votes.to_le_bytes());
+    }
+}
+
+/// v11 마을 살림 꼬리를 읽는다. 도로 개수가 지금 마을과 다르면 도로 진척은 버린다.
+fn decode_town(b: &[u8], at: &mut usize, w: &mut World) -> Option<()> {
+    use crate::town::{Candidate, Order, OrderKind, Policy};
+    fn take<'a>(b: &'a [u8], at: &mut usize, n: usize) -> Option<&'a [u8]> {
+        let s = b.get(*at..*at + n)?;
+        *at += n;
+        Some(s)
+    }
+    let i64v = |b: &[u8], at: &mut usize| -> Option<i64> { Some(i64::from_le_bytes(take(b, at, 8)?.try_into().ok()?)) };
+    let u32v = |b: &[u8], at: &mut usize| -> Option<u32> { Some(u32::from_le_bytes(take(b, at, 4)?.try_into().ok()?)) };
+    let f32v = |b: &[u8], at: &mut usize| -> Option<f32> {
+        let v = f32::from_le_bytes(take(b, at, 4)?.try_into().ok()?);
+        v.is_finite().then_some(v)
+    };
+    let u8v = |b: &[u8], at: &mut usize| -> Option<u8> { Some(take(b, at, 1)?[0]) };
+    let actor = |v: u8| -> Option<usize> { ((v as usize) < ACTOR_COUNT).then_some(v as usize) };
+    let t = &mut w.town;
+    t.vault = i64v(b, at)?.max(0);
+    t.president = actor(u8v(b, at)?);
+    t.policy = Policy::from_u8(u8v(b, at)?);
+    t.term = u32v(b, at)?;
+    t.next_election = f32v(b, at)?;
+    t.order_seq = u32v(b, at)?;
+    t.houses_built = u32v(b, at)?;
+    t.roads_built = u32v(b, at)?;
+    t.builder_income = i64v(b, at)?.max(0);
+    t.tax_total = i64v(b, at)?.max(0);
+    t.welfare_total = i64v(b, at)?.max(0);
+    w.next_welfare_at = f32v(b, at)?;
+    w.interest_paid_total = i64v(b, at)?.max(0);
+    w.loan_interest_total = i64v(b, at)?.max(0);
+    let n = u32v(b, at)? as usize;
+    if n > 500 {
+        return None;
+    }
+    let road_count = w.town.roads.len();
+    let mut orders = Vec::with_capacity(n);
+    for _ in 0..n {
+        let id = u32v(b, at)?;
+        let client = actor(u8v(b, at)?);
+        let kind = u8v(b, at)?;
+        let param = u16::from_le_bytes(take(b, at, 2)?.try_into().ok()?);
+        let price = i64v(b, at)?.max(0);
+        let progress = f32v(b, at)?.clamp(0.0, 1.0);
+        let since = f32v(b, at)?;
+        let kind = match kind {
+            0 => OrderKind::House { level: (param as u8).clamp(2, 10) },
+            _ => OrderKind::Road { road: param as usize },
+        };
+        if let OrderKind::Road { road } = kind {
+            if road >= road_count {
+                continue;
+            }
+        }
+        orders.push(Order { id, client, kind, price, builder: None, progress, since, walk: 0.0 });
+    }
+    let rn = u32v(b, at)? as usize;
+    if rn > 500 {
+        return None;
+    }
+    let mut roads = Vec::with_capacity(rn);
+    for _ in 0..rn {
+        roads.push((f32v(b, at)?.clamp(0.0, 1.0), f32v(b, at)?.max(0.0)));
+    }
+    let vn = u32v(b, at)? as usize;
+    if vn > 16 {
+        return None;
+    }
+    let mut votes = Vec::with_capacity(vn);
+    for _ in 0..vn {
+        let who = u8v(b, at)?;
+        let policy = Policy::from_u8(u8v(b, at)?);
+        let v = u32v(b, at)?;
+        if let Some(who) = actor(who) {
+            votes.push(Candidate { who, policy, votes: v });
+        }
+    }
+    let t = &mut w.town;
+    if rn == t.roads.len() {
+        for (r, (built, traffic)) in t.roads.iter_mut().zip(roads) {
+            r.built = built;
+            r.traffic = traffic;
+        }
+    }
+    for o in &orders {
+        if let OrderKind::Road { road } = o.kind {
+            if rn == t.roads.len() {
+                t.roads[road].ordered = true;
+            }
+        }
+    }
+    if rn != t.roads.len() {
+        orders.retain(|o| matches!(o.kind, OrderKind::House { .. }));
+    }
+    t.orders = orders;
+    t.last_vote = votes;
+    Some(())
 }
 
 pub fn decode_world(bytes: &[u8]) -> Option<World> {
@@ -530,7 +676,7 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
         // 마을 배치가 바뀐 버전(v4: 큰 고리 마을, v5: 가운데 마을·서쪽 트랙·동쪽 상가) 이전 저장의
         // 좌표는 새 마을과 맞지 않으므로 위치·보금자리는 새 마을의 시작 자리로 두고,
         // 기분·살림·전적·가구·장부만 이어받는다.
-        if version >= WORLD_VERSION {
+        if version >= 10 {
             p.pos = pos;
             p.vel = vel;
             p.yaw = yaw;
@@ -723,6 +869,9 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
         for h in world.solar_hours.iter_mut() {
             *h = read_f32(bytes, &mut at)?.max(0.0);
         }
+    }
+    if version >= 11 {
+        decode_town(bytes, &mut at, &mut world)?;
     }
     // 남는 바이트가 있으면(옛 저장에 없는 꼬리) 무시하지 않고 손상으로 본다.
     if at != body_end {

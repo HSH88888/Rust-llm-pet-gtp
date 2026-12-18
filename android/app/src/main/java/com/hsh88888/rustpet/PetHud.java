@@ -77,6 +77,9 @@ public class PetHud {
 
         /** 새 버전 확인 → 안내 → 내려받아 설치(v4.2.1). */
         void onUpdateCheck();
+
+        /** 데이터 내보내기 — 장부·지갑·경제·마을·두뇌 CSV 를 만들어 공유 창을 띄운다(v4.8). */
+        void onExport();
     }
 
     private final Activity ctx;
@@ -440,7 +443,9 @@ public class PetHud {
         root.addView(buildingBar, blp2);
 
         // ---- 패널들
-        panelAsset = buildPanel("💰 마을 자산", body -> assetBody = body);
+        TextView exportBtn = barButton("📤 데이터 내보내기 (CSV · 엑셀)", 0xFF2E9D6B, 0xFFFFFFFF, 12);
+        exportBtn.setOnClickListener(v -> host.onExport());
+        panelAsset = buildPanel("💰 마을 자산 · 🏛 마을 살림", body -> assetBody = body, exportBtn);
         panelLedger = buildLedgerPanel();
         panelInfo = buildPanel("🤖 로봇 정보", body -> infoBody = body);
         panelTune = buildTunePanel();

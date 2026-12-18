@@ -30,7 +30,7 @@ public class UpdateCheckTest {
                     + "   \"apk_url\": \"https://example.com/mdir.apk\"\n"
                     + "  },\n"
                     + "  {\n"
-                    + "   \"id\": \"rust-llm-pet\",\n"
+                    + "   \"id\": \"rust-llm-pet-gtp\",\n"
                     + "   \"name\": \"러스트 펫 (GTP 판)\",\n"
                     + "   \"package\": \"com.hsh88888.rustpet.gtp\",\n"
                     + "   \"latest_version\": \"4.2.1\",\n"
@@ -48,7 +48,7 @@ public class UpdateCheckTest {
     public void finds_this_app_by_package() {
         UpdateCheck.Info info = UpdateCheck.parse(SAMPLE, UpdateCheck.PACKAGE);
         assertNotNull(info);
-        assertEquals("rust-llm-pet", info.id);
+        assertEquals("rust-llm-pet-gtp", info.id);
         assertEquals(421, info.versionCode);
         assertEquals("4.2.1", info.latestVersion);
         assertEquals("소리·인앱 업데이트·2줄 UI", info.notes);
@@ -62,7 +62,7 @@ public class UpdateCheckTest {
         // 패키지명이 바뀌어도 id 로 찾아낸다(업데이트를 놓치지 않게).
         UpdateCheck.Info info = UpdateCheck.parse(SAMPLE, "com.hsh88888.old.package");
         assertNotNull(info);
-        assertEquals("rust-llm-pet", info.id);
+        assertEquals("rust-llm-pet-gtp", info.id);
     }
 
     @Test

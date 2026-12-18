@@ -4,7 +4,7 @@ on:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: gtp-apk-${{ github.ref }}
   cancel-in-progress: true
@@ -25,8 +25,21 @@ jobs:
           rustup target add aarch64-linux-android
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           ./android/build-native.sh
+      - name: Signing key (optional secret)
+        env:
+          KEY_B64: ${{ secrets.GTP_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEY_B64" ]; then
+            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/gtp.keystore"
+            echo "GTP_KEYSTORE=$RUNNER_TEMP/gtp.keystore" >> "$GITHUB_ENV"
+            echo "고정 서명 키 사용"
+          else
+            echo "고정 서명 키 없음 — 디버그 키로 서명(다음 업데이트가 덮어 설치되지 않을 수 있음)"
+          fi
       - name: Android tests and debug APK
         working-directory: android
+        env:
+          GTP_KEYSTORE_PASSWORD: ${{ secrets.GTP_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleDebug
@@ -36,3 +49,18 @@ jobs:
           name: rust-pet-gtp-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - name: Release for the update list
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VER=$(grep -oP 'versionName = "\K[^"]+' android/app/build.gradle.kts)
+          CODE=$(grep -oP 'versionCode = \K[0-9]+' android/app/build.gradle.kts)
+          TAG="v${VER}-build${{ github.run_number }}"
+          APK="Rust-llm-pet-gtp-${VER}-build${{ github.run_number }}.apk"
+          cp android/app/build/outputs/apk/debug/app-debug.apk "$APK"
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          SIZE=$(stat -c %s "$APK")
+          gh release create "$TAG" "$APK" --title "러스트 펫 GTP ${VER} (build ${{ github.run_number }})" \
+            --notes "version_code ${CODE} · apk_size ${SIZE} · apk_sha256 ${SHA}"
+          echo "RELEASE tag=${TAG} apk=${APK} code=${CODE} size=${SIZE} sha256=${SHA}"

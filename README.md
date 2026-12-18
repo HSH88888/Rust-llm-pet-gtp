@@ -1,4 +1,4 @@
-# Rust-llm-pet-gtp — clean Gemini rebuild (GTP 4.6.0)
+# Rust-llm-pet-gtp — clean Gemini rebuild (GTP 4.7.0)
 
 The entire active source tree was rebuilt from [Gemini main at 1a51b69](https://github.com/HSH88888/Rust-llm-pet-gemini/tree/1a51b695a614a7f1dde4a1334903ea24debef835) (Android v4.2.2). The prior GTP experimental renderer and code are not part of this tree. Original upstream history/documentation follows below. The Gemini repository itself was not edited.
 
@@ -10,6 +10,31 @@ The entire active source tree was rebuilt from [Gemini main at 1a51b69](https://
 - Native handles now use monotonic IDs and reference-counted synchronized sessions; a closed handle cannot access freed memory.
 - Self-play uses corpus labels and global human lessons, prioritizes the most confused emotion pair among seed phrases, and excludes personal lessons from global labels and checks. Existing emotion network remains fixed at 120 outputs.
 - Separate Android app ID com.hsh88888.rustpet.gtp. The upstream signing key is not copied. CI produces a debug-signed APK artifact; no stable signing key or GTP update-list entry has been configured here. Existing installations may have an incompatible signer or save; preserve data before installing. No physical-device validation is claimed.
+
+## GTP 4.7.0 — 바깥 채점자가 있는 자기개선
+
+자기 답을 정답 삼아 연습만 하면 첫 회차 뒤로 멈춘다(제미나이 판 실측: 42회 중 2회차부터 변화 없음).
+4.7.0 은 **정답을 언제나 뇌 바깥에서** 받는다.
+
+- **마을 채점자** (`world.rs` `speak`·`grade_village`, `brain_v2.rs` `grade`): 로봇이 한 말을 대화 상대(없으면 15m 안 가장 가까운 로봇)가 듣고 감정을 맞힌다. 정답은 그 문장을 쓴 사람이 정해 둔 감정 꼬리말(`voice.rs` `TAILS`·`ALLOWED`)이다. 맞히면 친밀도가 오르고(듣는 쪽 +0.006, 말한 쪽 +0.003), 틀리면 그 문장이 듣는 로봇의 공부 재료(최대 512개, 저장 안 함)가 된다.
+- **자기개선 다시 짜기** (`selfplay.rs`): 재료는 마을 → 사람이 모두에게 가르친 문장 → 선생님 표 → 가장 헷갈리는 감정 쌍 3개의 씨앗 순. 회차마다 씨앗(회차 + 시각)이 바뀌어 고르는 문장·말투가 달라진다. 뇌의 현재 답을 정답으로 쓰지 않고, 경계 문장을 기억 칸에 암기시키지 않는다. 마을 재료는 그 로봇의 귀(성격 기울기)로 배운다.
+- **평가 세트 분리**: 게이트 = 쉬운 문장 + 어려운 문장 짝수 번 + 사람이 가르친 문장(한 걸음마다 재서 하나라도 잃으면 되돌림, 최종 게이트는 한 문장도 줄면 통째 되돌림). 성적표 = 어려운 문장 홀수 번 + 상황 문장 + 처음 보는 말투 — 결정에 쓰지 않고 전/후만 잰다.
+- **진짜 EWC**: 중요도를 가중치 크기가 아니라 정답 문장들의 기울기 제곱 평균(경험적 Fisher, 상위 1%로 0..1 정규화)으로 잰다.
+- **선생님 자리** (`mentor.rs`, `assets/mentor_lessons.tsv`): 뇌가 틀리거나 자신 없을 때만 선생님 표를 본다(확신 0.8 이상 줄만). 표는 PC 의 로컬 LLM 으로 `tools/make_mentor_lessons.py` 를 돌려 만든다(생성 후 감정을 숨기고 다시 분류해 일치한 문장만). 지금은 비어 있다.
+- **정직한 기록**: 배운 걸음이 없으면 "변화 없음", 되돌렸으면 "되돌림(게이트)"로 적는다. 로그에 마을 채점 성적도 함께 적는다.
+- 고친 회귀: 4.6.0 의 두 변경이 기존 시험 2개를 깨뜨려 CI 가 실패하고 있었다. 집으로 가는 중(`homebound`)인 로봇의 알바 금지를 빼고(기운 0.38 조건은 유지), 이웃 방문 거리를 0.95~1.4m 로 되돌렸다(0.70~0.95m 는 서로 막혀 멈춤).
+
+일주일 시뮬레이션(`cargo run --release --example village_week -- 42 10`, 회차 사이 마을 10분, 사람이 가르친 문장 5개):
+
+| 회차 | 마을 채점 정답률(구간) | 처음 보는 말투 | 쉬운 문장 | 성적표(어려운 절반+상황) |
+|---|---|---|---|---|
+| 1 | 36% | 55%→54% | 83% | 65%→62% |
+| 6 | 99% | 63% | 83% | 67% |
+| 24 | 98% | 70% | 87% | 68% |
+| 42 | 100% | 69% | 90% | 67% |
+
+사람이 가르친 문장 5/5 유지, 기억 칸은 늘지 않음. 자기개선 한 번 약 0.2~0.5초(PC).
+마을 문장은 꼬리말 60가지라 이틀 안에 다 배우고, 그 뒤로는 "변화 없음"이 늘어난다 — 다음 발전은 선생님 표(실제 한국어 문장)에서 온다.
 
 ## Verification
 

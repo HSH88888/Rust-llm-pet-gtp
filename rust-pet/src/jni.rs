@@ -332,6 +332,7 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldTick(
     json_guard!(env, with_session(handle, |s| {
         s.world.catch_up(seconds);
         s.world.apply_absorbs(&mut s.brain);
+        s.world.grade_village(&mut s.brain);
         if s.world.tick % 8 == 0 {
             let session = &mut *s;
             let Session { world, brain, .. } = session;
@@ -356,6 +357,7 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeWorldSay(
         let Session { world, brain, .. } = session;
         world.hear(brain, &text);
         world.apply_absorbs(brain);
+        world.grade_village(brain);
         world.sync_brain_affinity(brain);
         let _ = brain.save_if_dirty();
         let _ = world.save();

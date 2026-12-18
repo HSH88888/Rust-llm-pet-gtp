@@ -781,11 +781,30 @@ pub struct World {
     pub time_override: Option<f32>,
     /// 교감(성격이 닮아 가는 것) 대기열 — jni 가 틱 끝에 뇌에 적용한다.
     pub pending_absorb: Vec<(usize, usize, f32)>,
+    /// 마을 채점자 대기열 — 로봇이 한 말(누가, 문장, 그 문장을 쓴 사람이 정한 감정).
+    /// jni 가 틱 끝에 다른 로봇에게 들려주고 채점한다(저장하지 않음).
+    pub overheard: Vec<Utterance>,
     /// 마지막으로 들은 말과 그 이유(저장하지 않음)
     pub heard: Option<Heard>,
     /// 방금 사용자가 시킨 일(차량 튜닝 등)의 결과 한 줄 — 화면이 한 번 띄운다(v4.1.4).
     pub toast_note: Option<String>,
 }
+
+/// 로봇이 한 말 한 줄 — 마을 채점자의 문제.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Utterance {
+    pub speaker: usize,
+    pub text: String,
+    /// 이 문장의 감정 — 문장을 쓴 사람이 정해 둔 꼬리말의 감정(뇌가 정한 것이 아니다).
+    pub emotion: usize,
+}
+
+/// 채점 대기열 길이(넘으면 오래된 말부터 버린다).
+pub const OVERHEARD_LIMIT: usize = 32;
+/// 맞히면 듣는 로봇 → 말한 로봇 친밀도가 이만큼 오른다(말한 로봇 쪽은 절반).
+pub const EMPATHY_BONUS: f32 = 0.006;
+/// 이 거리(m) 안의 로봇만 엿듣는다.
+pub const HEARING_RANGE: f32 = 15.0;
 
 /// [`Race`] 가 걸치지 않은지 확인하기 위한 도우미.
 fn invited(race: &Race, id: usize) -> bool {
@@ -1355,6 +1374,7 @@ impl World {
             // 시험은 늘 한낮에 돌린다(밤이면 모두 잠들어 경제가 멈춘다).
             time_override: if cfg!(test) { Some(13.0) } else { None },
             pending_absorb: Vec::new(),
+            overheard: Vec::new(),
             heard: None,
             toast_note: None,
         }
@@ -2441,7 +2461,7 @@ impl World {
             if let Some((other, _)) = best {
                 let base = self.pets[other].pos;
                 let a = self.rng.range(0.0, std::f32::consts::TAU);
-                let r = self.rng.range(0.70, 0.95);
+                let r = self.rng.range(0.95, 1.4);
                 return [base[0] + a.cos() * r, 0.0, base[2] + a.sin() * r];
             }
         }
@@ -2538,10 +2558,64 @@ impl World {
         let roll = self.rng.f32();
         let mood = self.pets[i].mood;
         let mut v = self.pets[i].voice.clone();
-        let line = v.speak(i, sit, &mood, roll);
+        let phrase = *v.pick(i, sit, &mood, roll);
+        v.said(&phrase);
+        let line = phrase.text();
         self.pets[i].voice = v;
         self.pets[i].say = line.clone();
+        // 마을 채점자 — 이 말을 다른 로봇이 듣고 감정을 맞혀 본다.
+        self.overheard.push(Utterance { speaker: i, text: line.clone(), emotion: phrase.emo as usize });
+        if self.overheard.len() > OVERHEARD_LIMIT {
+            let extra = self.overheard.len() - OVERHEARD_LIMIT;
+            self.overheard.drain(0..extra);
+        }
         line
+    }
+
+    /// 이 말을 누가 듣는가 — 대화 상대가 있으면 그 로봇, 없으면 가장 가까운 로봇(15m 안).
+    pub fn listener_for(&self, speaker: usize) -> Option<usize> {
+        if let Some(t) = self.talk_of(speaker) {
+            let other = if t.from == speaker { t.to } else { t.from };
+            if other != speaker && other < self.pets.len() {
+                return Some(other);
+            }
+        }
+        let me = self.pets.get(speaker)?.pos;
+        let mut best: Option<(usize, f32)> = None;
+        for (k, p) in self.pets.iter().enumerate() {
+            if k == speaker || p.at_home {
+                continue;
+            }
+            let d = (p.pos[0] - me[0]).hypot(p.pos[2] - me[2]);
+            if d <= HEARING_RANGE && best.map_or(true, |(_, bd)| d < bd) {
+                best = Some((k, d));
+            }
+        }
+        best.map(|(k, _)| k)
+    }
+
+    /// 마을 채점자 — 대기열의 말을 들을 로봇에게 들려주고 채점한다.
+    ///
+    /// 맞히면 두 로봇의 친밀도가 오른다(공감을 잘하는 로봇이 친구가 많아진다).
+    /// 틀리면 뇌가 그 문장을 공부 재료로 모아 두고, 다음 자기개선 때 게이트를 지나는 만큼만 배운다.
+    /// 돌려주는 값: (채점한 수, 맞힌 수).
+    pub fn grade_village(&mut self, brain: &mut PetBrain) -> (usize, usize) {
+        let list = std::mem::take(&mut self.overheard);
+        let mut graded = 0;
+        let mut correct = 0;
+        for u in list {
+            let Some(l) = self.listener_for(u.speaker) else { continue };
+            graded += 1;
+            if brain.grade(l, u.speaker, &u.text, u.emotion) {
+                correct += 1;
+                let s = u.speaker;
+                if s < ACTOR_COUNT && l < ACTOR_COUNT {
+                    self.pets[l].affinity[s] = (self.pets[l].affinity[s] + EMPATHY_BONUS).min(1.0);
+                    self.pets[s].affinity[l] = (self.pets[s].affinity[l] + EMPATHY_BONUS * 0.5).min(1.0);
+                }
+            }
+        }
+        (graded, correct)
     }
 
     /// 지금 기분의 표현에 취향을 더한다 — 말을 걸고 가르친 만큼 그 로봇의 말투가 굳는다.
@@ -3128,8 +3202,7 @@ impl World {
             if busy || self.racing(i) || self.talking(i) || self.cheer_slot(i).is_some() {
                 continue;
             }
-            if econ::needs_job(money) && self.clock >= job_ready && !at_home
-                && !self.pets[i].homebound && energy >= 0.38 {
+            if econ::needs_job(money) && self.clock >= job_ready && !at_home && energy >= 0.38 {
                 self.start_job(i);
                 continue;
             }
@@ -6592,6 +6665,40 @@ mod solar_tests {
 
 
 
+
+#[cfg(test)]
+#[test]
+fn village_grader_hears_a_robot_and_scores_the_listener() {
+    let mut w = World::new();
+    let mut brain = PetBrain::in_memory();
+    for p in w.pets.iter_mut() {
+        p.at_home = true;
+    }
+    w.pets[0].at_home = false;
+    w.pets[1].at_home = false;
+    w.pets[1].pos = [w.pets[0].pos[0] + 2.0, 0.0, w.pets[0].pos[2]];
+    let line = w.speak(0, voice::SIT_RACE_LOSE);
+    assert_eq!(w.overheard.len(), 1);
+    let u = w.overheard[0].clone();
+    assert_eq!(u.text, line);
+    assert!([23, 25, 28, 29].contains(&u.emotion), "경주에서 진 상황의 감정만 붙는다: {}", u.emotion);
+    assert_eq!(w.listener_for(0), Some(1));
+    let before = w.pets[1].affinity[0];
+    let (graded, correct) = w.grade_village(&mut brain);
+    assert_eq!(graded, 1);
+    assert!(w.overheard.is_empty());
+    assert_eq!(brain.village_score().0, 1);
+    if correct == 1 {
+        assert!(w.pets[1].affinity[0] > before, "맞히면 친밀도가 오른다");
+        assert_eq!(brain.village_backlog(), 0);
+    } else {
+        assert_eq!(brain.village_backlog(), 1, "틀리면 공부 재료로 모인다");
+    }
+    // 아무도 듣지 못하면 채점하지 않는다.
+    w.pets[1].at_home = true;
+    w.speak(0, voice::SIT_RACE_LOSE);
+    assert_eq!(w.grade_village(&mut brain).0, 0);
+}
 
 #[cfg(test)]
 #[test]

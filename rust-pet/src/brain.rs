@@ -157,6 +157,21 @@ impl PetBrain {
         self.map(r)
     }
 
+    /// 마을 채점 — 로봇 `listener` 가 로봇 `speaker` 의 말을 듣고 감정을 맞혔는가(가중치는 그대로).
+    pub fn grade(&mut self, listener: usize, speaker: usize, text: &str, emotion: usize) -> bool {
+        self.inner.grade(listener, speaker, text, emotion)
+    }
+
+    /// 마을 채점 성적(들은 횟수, 맞힌 비율).
+    pub fn village_score(&self) -> (u64, Option<f32>) {
+        (self.inner.village_stats.heard, self.inner.village_stats.accuracy())
+    }
+
+    /// 마을 채점자가 모아 둔 공부 재료 수.
+    pub fn village_backlog(&self) -> usize {
+        self.inner.village_lessons().len()
+    }
+
     /// 한 로봇에게 가르친다 — 공유 뇌는 살짝, 그 로봇의 성격·전문가는 크게 배운다.
     pub fn teach_pet(&mut self, pet: usize, text: &str, target: usize) -> Reaction {
         let r = self.inner.teach(Some(pet), text, target);

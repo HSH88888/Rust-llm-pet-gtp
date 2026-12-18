@@ -24,6 +24,7 @@ pub mod econ;
 pub mod encoder;
 pub mod engram;
 pub mod eval;
+pub mod mentor;
 pub mod model;
 pub mod persona;
 pub mod tokens;

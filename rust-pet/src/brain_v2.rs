@@ -64,6 +64,48 @@ pub struct Brain {
     dir: Option<PathBuf>,
     /// 마지막 저장 뒤로 바뀐 것이 있는가(저장은 몇 걸음에 한 번·앱을 닫을 때만).
     dirty: bool,
+    /// 마을 채점자가 모은 "틀리게 알아들은 말" — 자기개선의 공부 재료(저장하지 않는다).
+    village: Vec<VillageLesson>,
+    /// 마을 채점 성적(저장하지 않는다).
+    pub village_stats: VillageStats,
+    /// 자기개선을 몇 번 돌렸는가 — 회차마다 다른 공부 재료를 고르는 씨앗.
+    pub(crate) cycle: u64,
+}
+
+/// 마을 채점자가 모은 공부 재료 한 줄 — 듣는 로봇이 말한 로봇의 감정을 틀리게 알아들은 문장.
+/// 정답(`emotion`)은 뇌가 아니라 **그 문장을 쓴 사람**이 정해 둔 것이다(목소리 문장의 감정 꼬리말).
+#[derive(Clone, Debug, PartialEq)]
+pub struct VillageLesson {
+    pub listener: usize,
+    pub speaker: usize,
+    pub text: String,
+    pub emotion: usize,
+}
+
+/// 마을 채점 성적표.
+#[derive(Clone, Debug, Default)]
+pub struct VillageStats {
+    pub heard: u64,
+    pub correct: u64,
+}
+
+impl VillageStats {
+    pub fn accuracy(&self) -> Option<f32> {
+        (self.heard > 0).then(|| self.correct as f32 / self.heard as f32)
+    }
+}
+
+/// 마을 공부 재료를 몇 개까지 모아 두는가.
+pub const VILLAGE_LIMIT: usize = 512;
+
+fn argmax(v: &[f32]) -> usize {
+    let mut best = 0;
+    for i in 1..v.len() {
+        if v[i] > v[best] {
+            best = i;
+        }
+    }
+    best
 }
 
 fn default_mood() -> [f32; OUT] {
@@ -121,7 +163,18 @@ impl Brain {
         let personas = roster();
         let moods = vec![default_mood(); personas.len() + 1];
         let n = personas.len();
-        Brain { model, personas, moods, taught: Vec::new(), affinity: vec![vec![0.0; n]; n], dir, dirty: false }
+        Brain {
+            model,
+            personas,
+            moods,
+            taught: Vec::new(),
+            affinity: vec![vec![0.0; n]; n],
+            dir,
+            dirty: false,
+            village: Vec::new(),
+            village_stats: VillageStats::default(),
+            cycle: 0,
+        }
     }
 
     /// 새 뇌(n-gram 표 + Sparse Attention + 로봇별 MoE), 메모리에만
@@ -229,8 +282,58 @@ impl Brain {
         self.dirty = true;
     }
 
+    /// 마을 채점 — 듣는 로봇(`listener`)이 말한 로봇의 문장을 듣고 감정을 맞혔는가.
+    ///
+    /// 정답은 문장을 쓴 사람이 정해 둔 감정이다. 틀리면 그 문장을 공부 재료로 모아 두고,
+    /// 다음 자기개선 때 평가 게이트를 지나는 만큼만 배운다. 여기서는 가중치를 건드리지 않는다.
+    pub fn grade(&mut self, listener: usize, speaker: usize, text: &str, emotion: usize) -> bool {
+        if emotion >= EMOTION_COUNT || listener == speaker {
+            return false;
+        }
+        let sums = emotion_sums(&self.raw(Some(listener), text).probs);
+        let guess = argmax(&sums);
+        let ok = guess == emotion;
+        self.village_stats.heard += 1;
+        if ok {
+            self.village_stats.correct += 1;
+        } else {
+            let text = normalize(text);
+            if !self.village.iter().any(|l| l.listener == listener && l.text == text) {
+                self.village.push(VillageLesson { listener, speaker, text, emotion });
+                if self.village.len() > VILLAGE_LIMIT {
+                    let extra = self.village.len() - VILLAGE_LIMIT;
+                    self.village.drain(0..extra);
+                }
+            }
+        }
+        ok
+    }
+
+    /// 마을 채점자가 모은 공부 재료.
+    pub fn village_lessons(&self) -> &[VillageLesson] {
+        &self.village
+    }
+
+    /// 다 배운 마을 재료를 걷어 낸다(지금 맞히는 문장).
+    pub(crate) fn drop_learned_village(&mut self) -> usize {
+        let before = self.village.len();
+        let keep: Vec<VillageLesson> = self
+            .village
+            .iter()
+            .filter(|l| argmax(&emotion_sums(&self.raw(Some(l.listener), &l.text).probs)) != l.emotion)
+            .cloned()
+            .collect();
+        self.village = keep;
+        before - self.village.len()
+    }
+
     /// 가중치만 아주 조금 움직인다(기억은 건드리지 않는다) — 자기개선의 EWC 대상.
     pub(crate) fn light_step(&mut self, text: &str, state: usize, lr: f32) {
+        self.light_step_for(None, text, state, lr);
+    }
+
+    /// 한 로봇의 귀로 가중치를 아주 조금 움직인다 — 그 로봇의 전문가가 함께 배운다.
+    pub(crate) fn light_step_for(&mut self, robot: Option<usize>, text: &str, state: usize, lr: f32) {
         let state = state.min(STATE_COUNT - 1);
         let x = encode(text);
         let toks = tokenize(text);
@@ -240,7 +343,8 @@ impl Brain {
             goal[i] = 0.92 * if i == state { 1.0 } else { 0.0 } + 0.08 * te[i];
         }
         let lr = Lr { out: lr, hidden: lr * 0.15, emb: lr * 0.8, attn: lr * 0.1, expert: lr * 0.5, router: 0.0 };
-        self.model.train_step(&x, &toks, None, &goal, lr);
+        let pb = self.bias(robot);
+        self.model.train_step(&x, &toks, pb.as_ref(), &goal, lr);
         self.dirty = true;
     }
 

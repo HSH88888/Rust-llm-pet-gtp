@@ -33,8 +33,7 @@ The entire active source tree was rebuilt from [Gemini main at 1a51b69](https://
 - 저장 v11 — 마을 금고·대통령·의뢰·도로·선거 결과. v10 저장은 그대로 읽고 마을 살림만 새로 시작.
 - 배포: 앱 버전 4.8.0(480). `main` 에 올리면 CI 가 APK 를 이 저장소 릴리스(`v4.8.0-build<번호>`)로 올리고, 업데이트 목록(`update-list`)의
   `rust-llm-pet-gtp` 칸이 그 릴리스를 가리킨다. 앱 안 업데이트는 패키지(`com.hsh88888.rustpet.gtp`) 또는 `rust-llm-pet-gtp` 칸을 본다.
-  고정 서명 키는 저장소에 두지 않는다 — 저장소 비밀값 `GTP_KEYSTORE_B64`(키스토어 base64)·`GTP_KEYSTORE_PASSWORD`(별칭 `gtp`)가 있으면
-  그 키로, 없으면 CI 디버그 키로 서명한다(디버그 키는 빌드마다 달라 덮어 설치가 안 될 수 있다).
+  서명은 저장소의 GTP 전용 고정 키(`android/app/gtp-signing.keystore`)로 한다 — 빌드마다 같은 키라 앱 안 업데이트가 덮어 설치된다.
 
 사흘 시뮬레이션(4.7.0 → 4.8.0): 예금 44.5억(대부분 이자) → 24.4억(꺼내 쓸 수 있는 저축), 대출 1.1억 → 0.24억,
 빌리고 갚기 12,207번 → 1,330번, 순재산 중앙값 5,640만, 집 평균 단계는 12시간 만에 7.7 → 사흘에 걸쳐 7.0(건설 로봇이 지어서),

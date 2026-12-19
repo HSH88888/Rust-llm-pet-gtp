@@ -23,31 +23,27 @@ android {
 
     sourceSets["main"].jniLibs.srcDirs("src/main/jniLibs")
 
-    // v4.8: 고정 서명 키 — 저장소에는 두지 않는다. CI 가 GitHub 비밀값(GTP_KEYSTORE_B64·GTP_KEYSTORE_PASSWORD)이
-    // 있으면 그 키를 풀어 GTP_KEYSTORE 경로로 넘긴다. 없으면 보통 디버그 키로 서명한다.
-    val gtpKeystore = System.getenv("GTP_KEYSTORE")
-    val gtpPassword = System.getenv("GTP_KEYSTORE_PASSWORD")
-    val hasGtpKey = !gtpKeystore.isNullOrEmpty() && !gtpPassword.isNullOrEmpty() && file(gtpKeystore).exists()
-    if (hasGtpKey) {
-        signingConfigs {
-            create("gtp") {
-                storeFile = file(gtpKeystore!!)
-                storePassword = gtpPassword
-                keyAlias = "gtp"
-                keyPassword = gtpPassword
-            }
+    // v4.8: GTP 전용 고정 서명 키(개인 앱 — 사용자 요청으로 저장소에 둔다).
+    // 빌드마다 같은 키로 서명되므로 앱 안 업데이트가 덮어 설치된다.
+    signingConfigs {
+        create("gtp") {
+            storeFile = file("gtp-signing.keystore")
+            storePassword = "rustpetgtp"
+            keyAlias = "gtp"
+            keyPassword = "rustpetgtp"
         }
     }
 
     buildTypes {
         debug {
-            if (hasGtpKey) signingConfig = signingConfigs.getByName("gtp")
+            signingConfig = signingConfigs.getByName("gtp")
         }
         release {
             // 약 1MB 대로 줄이기 위해 R8 + 리소스 축소. 저장소의 고정 키로 서명한다.
             isMinifyEnabled = true
             isShrinkResources = true
             // Release signing is configured separately by the owner.
+            signingConfig = signingConfigs.getByName("gtp")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

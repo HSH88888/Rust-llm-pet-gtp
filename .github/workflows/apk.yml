@@ -25,21 +25,8 @@ jobs:
           rustup target add aarch64-linux-android
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           ./android/build-native.sh
-      - name: Signing key (optional secret)
-        env:
-          KEY_B64: ${{ secrets.GTP_KEYSTORE_B64 }}
-        run: |
-          if [ -n "$KEY_B64" ]; then
-            echo "$KEY_B64" | base64 -d > "$RUNNER_TEMP/gtp.keystore"
-            echo "GTP_KEYSTORE=$RUNNER_TEMP/gtp.keystore" >> "$GITHUB_ENV"
-            echo "고정 서명 키 사용"
-          else
-            echo "고정 서명 키 없음 — 디버그 키로 서명(다음 업데이트가 덮어 설치되지 않을 수 있음)"
-          fi
       - name: Android tests and debug APK
         working-directory: android
-        env:
-          GTP_KEYSTORE_PASSWORD: ${{ secrets.GTP_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest assembleDebug

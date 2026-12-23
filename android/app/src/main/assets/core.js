@@ -887,7 +887,7 @@
     var curve = new T.CatmullRomCurve3(control.map(function(p){return new T.Vector3(p[0],0,p[1]);}));
     var pts = curve.getPoints(control.length*16).map(function(p){return [p.x,p.z];});
     for(var i=1;i<pts.length;i++) MV.WATER.lines.push({a:pts[i-1],b:pts[i],half:width/2});
-    var water = MV.ribbon(parent, pts, width / 2, 0.02, 0x5fb2d4, { rough: 0.22, metal: 0.28 });
+    var water = MV.ribbon(parent, pts, width / 2, 0.09, 0x5fb2d4, { rough: 0.22, metal: 0.28 });
     water.material.transparent = true;
     water.material.opacity = 0.96;
     // 둑
@@ -1053,6 +1053,7 @@
   }
 
   function farTree(x, z, s, col, force) {
+    if (!force && x>214 && x<860 && z>-245 && z<12) return null;
     if (!force && Math.hypot(x-415,z-380)<60) return null;
     if (!force && z>175 && z<602 && x>-190 && x<350) return null;
     // 물 위·다리 위에는 나무를 세우지 않는다(v4.2.1). 섬나무처럼 일부러 물 안에 두는 것은 force.
@@ -1167,12 +1168,12 @@
     //  안개에 묻혀 실오라기처럼 보이던 것을 화면에서 강으로 읽히게)
     waterLine([[-850,580],[-552,361],[-414,230],[-319,141],[-271,-12],[-226,-133],[-169,-239],[-89,-268]], 46);
     waterLine([[-230,208],[-278,277],[-383,305],[-540,352]],34);
-    waterLine([[101,-294],[172,-285],[233,-239],[266,-121],[419,-12],[560,88],[610,237],[594,416],[671,622]], 48);
+    waterLine([[101,-294],[172,-285],[233,-239],[344,-123],[381,-45],[461,22],[560,88],[610,237],[594,416],[671,622]], 62);
 
     // 먼 산맥 — 마을을 한 바퀴 감싸는 능선 세 겹(가까운 산 → 중간 산 → 먼 산)
-    mountainBand({ radius: 760, count: 26, seg: 14, minH: 30, maxH: 74, sharp: 1.7, rough: 3, lowCol: 0x9ecd7c, highCol: 0x6b9a63, seed: 5 });
-    mountainBand({ radius: 990, count: 22, seg: 14, minH: 58, maxH: 128, sharp: 1.75, rough: 4, lowCol: 0xa6c9bd, highCol: 0x567c8b, seed: 19 });
-    mountainBand({ radius: 1215, count: 20, seg: 16, minH: 92, maxH: 186, sharp: 1.8, rough: 5, lowCol: 0xb9d5de, highCol: 0x7493a8, seed: 37 });
+    mountainBand({ radius: 1100, count: 26, seg: 14, minH: 30, maxH: 74, sharp: 1.7, rough: 3, lowCol: 0x9ecd7c, highCol: 0x6b9a63, seed: 5 });
+    mountainBand({ radius: 1310, count: 22, seg: 14, minH: 58, maxH: 128, sharp: 1.75, rough: 4, lowCol: 0xa6c9bd, highCol: 0x567c8b, seed: 19 });
+    mountainBand({ radius: 1560, count: 20, seg: 16, minH: 92, maxH: 186, sharp: 1.8, rough: 5, lowCol: 0xb9d5de, highCol: 0x7493a8, seed: 37 });
 
     distantForest();
 

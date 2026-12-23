@@ -342,9 +342,10 @@ public class PetHud {
             if (glue != null) glue.destination("fish");
         });
         addIconAuto("🧭", "지도와 목적지", iconSize, iconGap, v -> {
-            String[] places = {"전체 지도", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승"};
-            String[] keys = {"map", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable"};
+            String[] places = {"전체 지도", "두 도시 전경", "미래시", "철도와 도로", "해솔역", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승"};
+            String[] keys = {"map", "twin", "mirae", "rail", "station", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable"};
             new android.app.AlertDialog.Builder(ctx).setTitle("어디로 갈까요?").setItems(places, (dialog, i) -> {
+                if ("families".equals(keys[i])) { cityReport(); return; }
                 villageView();
                 if (glue != null) glue.destination(keys[i]);
                 toast(places[i]);
@@ -1037,6 +1038,31 @@ public class PetHud {
     // ------------------------------------------------------------ 상태 반영
 
     /** 새 월드 스냅샷 — 글자·이름표·말풍선을 다시 그린다. */
+    private void cityReport() {
+        if (world == null || world.city == null) return;
+        List<Object> accounts = MiniJson.asArray(world.city.get("books"));
+        if (accounts.size() < 3) return;
+        StringBuilder b = new StringBuilder("해솔 100대 · 미래 100대\n");
+        b.append("06:06~22:06 매시 06분 출발 · 30분 도착\n08시 출근 · 14시 만남 · 18시 귀가\n열차 2,000원 · 버스 1,200원\n\n");
+        String[] labels = {"교통 수입", "해솔 특산품 매출", "미래 부품 매출"};
+        for(int i=0;i<3;i++) b.append(labels[i]).append("  ").append(String.format(java.util.Locale.KOREA,"%,d원\n",MiniJson.l(accounts.get(i),0)));
+        List<Object> kids = MiniJson.asArray(world.city.get("children"));
+        b.append("\n자녀 로봇 ").append(kids.size()).append("대\n두 도시의 교류 파트너가 세 번 이상 만나고 서로 친밀도가 70% 이상이면 아이가 태어나요.\n");
+        String[] traits = {"다정","활발","호기심","소심","느긋","깐깐"};
+        for(Object child:kids){
+            java.util.Map<String,Object> f=MiniJson.asObject(child);
+            int k=MiniJson.i(f.get("k"),0);
+            b.append("\n별솔").append(k+1).append(" · ").append(world.pet(44+k).name).append(" + ").append(world.pet(100+k).name).append("\n");
+            List<Object> mix=MiniJson.asArray(f.get("mix"));
+            for(int i=0;i<Math.min(mix.size(),6);i++){
+                float value=MiniJson.f(mix.get(i),0);
+                if(value>0) b.append(traits[i]).append(" ").append(Math.round(value*100)).append("%  ");
+            }
+            b.append("\n최근 반응 · ").append(MiniJson.str(f.get("reaction"),"기쁨")).append("\n");
+        }
+        new android.app.AlertDialog.Builder(ctx).setTitle("두 도시의 하루").setMessage(b.toString()).setPositiveButton("닫기",null).show();
+    }
+
     public void update(WorldSnapshot snapshot) {
         if (snapshot == null || !snapshot.ok) return;
         world = snapshot;

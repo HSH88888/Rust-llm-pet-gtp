@@ -1963,6 +1963,7 @@ pub fn inside_rect(x: f32, z: f32, r: &Rect) -> bool {
 
 /// 둥근 사각형 안 가장 가까운 점과 거리(안이면 0).
 fn ground_nearest(x: f32, z: f32) -> ((f32, f32), f32) {
+    if (210.0..=860.0).contains(&x) && (-240.0..=24.0).contains(&z) {return ((x,z),0.0);}
     let m = WALK_MARGIN;
     let (x0, x1) = (GROUND_X0 + m, GROUND_X1 - m);
     let hz = GROUND_Z - m;
@@ -2078,6 +2079,7 @@ fn nav_grid() -> &'static NavGrid {
 
 /// 이 자리를 로봇이 설 수 있는가(건물·나무·가로등을 피해서).
 pub fn walkable_at(x: f32, z: f32) -> bool {
+    if x>=465.0 {return on_ground([x,0.,z]) && !(67..167).any(|k|{let (a,b)=crate::east::home(k);(a-x).hypot(b-z)<2.6});}
     let g = nav_grid();
     if !on_ground([x, 0.0, z]) {
         return false;
@@ -2342,6 +2344,7 @@ fn nearest_walkable(from: (f32, f32)) -> Option<(f32, f32)> {
 
 /// from → to 로 걸어갈 때 들를 경유점들(마지막 점은 to).
 pub fn route(from: (f32, f32), to: (f32, f32)) -> Vec<(f32, f32)> {
+    if from.0>=465. && to.0>=465. {return vec![to];}
     if clear_line(from, to) {
         return vec![to];
     }

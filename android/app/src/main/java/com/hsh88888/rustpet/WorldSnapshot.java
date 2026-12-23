@@ -15,6 +15,7 @@ public final class WorldSnapshot {
     public float clock;
     public int selected;
     public String summary = "";
+    public Map<String,Object> city;
     /** 방금 사용자가 시킨 일(차량 튜닝 등)의 결과 한 줄 — 한 번 띄운다(v4.1.4) */
     public String toast = "";
     public final List<WorldPet> pets = new ArrayList<>();
@@ -59,6 +60,7 @@ public final class WorldSnapshot {
         w.ok = MiniJson.bool(m.get("ok"), false);
         w.error = MiniJson.str(m.get("error"), "");
         if (!w.ok) return w;
+        w.city = MiniJson.asObject(m.get("city"));
         w.tick = MiniJson.l(m.get("tick"), 0L);
         w.clock = MiniJson.f(m.get("clock"), 0f);
         w.selected = MiniJson.i(m.get("selected"), 0);

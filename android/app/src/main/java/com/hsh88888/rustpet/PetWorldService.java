@@ -31,11 +31,11 @@ public class PetWorldService extends Service {
     private static final String KEY_ENABLED = "background24";
     private static final String CHANNEL = "pet_world";
     private static final int NOTIFICATION_ID = 77;
-    private static final long TICK_MS = 8000L;
+    private static final long TICK_MS = 60000L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long handle;
-    private String summary = "100마리 생활 중";
+    private String summary = "200마리 생활 중";
     private boolean ticking;
 
     private final Runnable tick = new Runnable() {
@@ -98,12 +98,12 @@ public class PetWorldService extends Service {
         long now = System.currentTimeMillis();
         if (VillageLife.visible || !isEnabled(this)) return;
         try {
-            String json = VillageLife.advance(this, false);
-            WorldSnapshot w = WorldSnapshot.parse(json);
-            if (w.ok && !w.summary.isEmpty()) {
-                summary = VillageCalendar.label(w.clock) + " · " + w.summary;
-            }
-            VillageLife.save(this, w);
+            String[] fields = VillageLife.advance(this, false, true).split("\n", 3);
+            if (fields.length != 3) return;
+            float clock = Float.parseFloat(fields[0]);
+            summary = VillageCalendar.label(clock) + " · " + fields[1];
+            VillageLife.save(this, null);
+            VillageCalendar.recordCompact(this, clock, fields[2]);
             // 두뇌 자기개선 — 4시간에 한 번, 화면 틱을 막지 않도록 따로 스레드에서.
             long lastImprove = getSharedPreferences("rust_pet_world", MODE_PRIVATE)
                     .getLong("last_self_improve_wall", 0L);
@@ -130,7 +130,7 @@ public class PetWorldService extends Service {
         if (nm == null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, "펫 24시간 생활",
                 NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("로봇 100마리가 3D 마을에서 계속 생활해요");
+        ch.setDescription("로봇 200마리가 3D 마을에서 계속 생활해요");
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
     }

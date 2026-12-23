@@ -30,6 +30,10 @@ final class VillageLife {
     }
 
     static String advance(Context c, boolean resume) {
+        return advance(c, resume, false);
+    }
+
+    static String advance(Context c, boolean resume, boolean quiet) {
         long now = System.currentTimeMillis();
         long gap = last == 0 ? 0 : Math.max(0, Math.min(86400000L, now-last));
         if (resume && !PetWorldService.isEnabled(c)) gap = 0;
@@ -37,6 +41,7 @@ final class VillageLife {
         long batch = Math.min(300000L, gap);
         catchingUp = batch < gap;
         last = now - (gap - batch);
+        if (quiet) return NativePet.nativeQuietTick(session, batch / 1000f);
         if (batch == 0) return NativePet.nativeWorld(session);
         return NativePet.nativeWorldTick(session, batch / 1000f);
     }

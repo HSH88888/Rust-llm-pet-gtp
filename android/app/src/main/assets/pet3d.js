@@ -383,6 +383,7 @@
   buildHaesol();
   MV.buildNorth();
   MV.buildRidge();
+  MV.buildMirae(BUILDINGS);
   var HOUSES = BUILDINGS.filter(function (b) { return b.kind === 'house'; });
 
   // 문 앞을 건물 id 로 고르는 픽 박스 — 보이지 않지만 레이캐스트는 된다.
@@ -2303,6 +2304,7 @@
     updateEffects(dt);
     // 호수 물결 — 텍스처를 아주 천천히 흘려 수면이 반짝이게 한다(그리기 호출은 그대로).
     MV.fishing.tick(app.clock);
+    MV.cityFrame(app.world,dt);
     if (MV.lakeTex) {
       MV.lakeTex.offset.x = (app.clock * 0.006) % 1;
       MV.lakeTex.offset.y = (app.clock * 0.0035) % 1;

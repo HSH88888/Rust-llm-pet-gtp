@@ -739,6 +739,7 @@ pub fn world_json(w: &World) -> String {
         PARAM_COUNT
     );
     // 그랑프리·시상식·카메라 초점은 상점 앞에 끼워 넣는다(거대한 format! 문자열을 건드리지 않게).
+    let j=j.replacen("{",&format!("{{{}",w.city_json()),1);
     j.replacen(
         "\"shop\":{",
         &format!(

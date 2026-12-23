@@ -65,6 +65,7 @@ public final class NativePet {
 
     public static native String nativeWorld(long handle);
 
+    public static native String nativeQuietTick(long handle, float seconds);
     public static native String nativeWorldTick(long handle, float seconds);
 
     public static native String nativeWorldSay(long handle, String text);

@@ -261,6 +261,14 @@ impl PetBrain {
         }
     }
 
+    // Children share the same trained network with an inherited router bias.
+    pub fn child_reaction(&self, mix:[f32;6], text:&str)->u8 {
+        let bias=mix.map(|x|6.*x-3.);
+        let trace=self.inner.model.forward(&crate::encoder::encode(text),&crate::tokens::tokenize(text),Some(&bias));
+        let sums=crate::model::emotion_sums(&trace.probs);
+        (0..sums.len()).max_by(|&a,&b|sums[a].total_cmp(&sums[b])).unwrap_or(0) as u8
+    }
+
     pub fn affinity(&self) -> &Vec<Vec<f32>> {
         &self.inner.affinity
     }

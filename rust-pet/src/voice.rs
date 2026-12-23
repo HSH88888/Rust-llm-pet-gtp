@@ -304,7 +304,7 @@ pub const PROFILES: [Profile; crate::world::ACTOR_COUNT] = {
             let arch = k%8;
             let mut axes = [0.35;8];
             axes[arch] = 0.95;
-            axes[(arch+1+k/8%7)%8] = if k < 56 { 0.65 } else { 0.75 };
+            axes[(arch+1+k/8%7)%8] = if k < 56 { 0.65 } else if k < 112 { 0.75 } else { 0.85 };
             all[i] = Profile { arch,name,tagline,axes };
         }
         i+=1;

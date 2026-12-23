@@ -186,6 +186,15 @@ pub fn roster() -> Vec<Persona> {
     ];
     for (k,&(name,kind,_)) in crate::east::PEOPLE.iter().enumerate() {
         let mut m = [0.0; EXPERTS];
+        if k>=67 {
+            let n=k-67;
+            let job=[2,4,1,5,0,2,1,5,3,4][n%10];
+            m[job]+=0.48;
+            m[[0,1,2,3,4,5,1,3,4,0][n/10]]+=0.37;
+            m[(n*5+n/10)%6]+=0.15;
+            people.push(p(name,kind,m));
+            continue;
+        }
         let lead = [1,5,2,1,0,3,0,4][k%8];
         let strength = 0.56 + (k/8) as f32 * 0.04;
         m[lead] = strength;

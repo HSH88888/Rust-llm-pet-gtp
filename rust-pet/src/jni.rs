@@ -540,3 +540,23 @@ pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeCable(
         } else { "reserve".to_owned() }
     }))
 }
+
+/// The foreground service needs the daily diary and a notification, not render data.
+#[no_mangle]
+pub extern "system" fn Java_com_hsh88888_rustpet_NativePet_nativeQuietTick(
+    env:JniEnv,_class:JObject,handle:i64,seconds:f32
+)->JString {
+    json_guard!(env,with_session(handle,|s|{
+        use std::fmt::Write;
+        if seconds>0. {
+            s.world.catch_up(seconds);
+            s.world.apply_absorbs(&mut s.brain);
+        }
+        let w=&s.world;
+        let mut diary=String::new();
+        for p in &w.pets {
+            let _=write!(diary,";{},{},{},{},{},{}",p.id,(p.skill*5.).floor() as i64+1,(p.skill*100.).round() as i64,p.wallet.jobs,p.wallet.house,p.wallet.wins);
+        }
+        format!("{}\n{}\n{}{}",w.clock,w.summary(),(w.happiness()*100.).round() as i64,diary)
+    }))
+}

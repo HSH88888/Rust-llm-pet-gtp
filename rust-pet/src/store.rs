@@ -224,8 +224,10 @@ fn migrate_12(k: usize) -> usize {
 
 /// 저장 버전이 담는 로봇 수 — v10 부터 33마리, v6~v9 는 15, v3~v5 는 12, v1~v2 는 10.
 pub fn stored_pet_count(version: u32) -> usize {
-    if version >= 11 {
+    if version >= 12 {
         ACTOR_COUNT
+    } else if version == 11 {
+        100
     } else if version >= 10 {
         33
     } else if version >= 6 {
@@ -422,9 +424,17 @@ fn encode_v4_tail(w: &World, out: &mut Vec<u8>, version: u32) {
         for v in [w.power_gen, w.power_sold, w.power_bought] {
             out.extend_from_slice(&v.to_le_bytes());
         }
-        for h in w.solar_hours.iter().take(if version < 11 { 33 } else { ACTOR_COUNT }) {
+        for h in w.solar_hours.iter().take(if version < 11 { 33 } else { stored_pet_count(version) }) {
             out.extend_from_slice(&h.to_le_bytes());
         }
+    }
+    if version>=12 {
+        for f in &w.families {
+            out.push(f.visits);out.push(f.reaction);
+            out.extend_from_slice(&f.born.to_le_bytes());
+            for x in f.mix {out.extend_from_slice(&x.to_le_bytes());}
+        }
+        for x in w.city_books {out.extend_from_slice(&x.to_le_bytes());}
     }
 }
 
@@ -535,7 +545,7 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
         // Staff sleep at their workplace. Relocate only the two moved posts on upgrade.
         let moved_post = matches!(tgt, crate::world::MERCHANT | crate::world::BANKER)
             && (p.home_x - home_x).hypot(p.home_z - home_z) > 0.1;
-        if version >= WORLD_VERSION && !moved_post {
+        if version >= 11 && !moved_post {
             p.pos = pos;
             p.vel = vel;
             p.yaw = yaw;
@@ -725,9 +735,17 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
         at += 8;
         world.power_bought = f64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?);
         at += 8;
-        for h in world.solar_hours.iter_mut().take(if version < 11 { 33 } else { ACTOR_COUNT }) {
+        for h in world.solar_hours.iter_mut().take(if version < 11 { 33 } else { stored_pet_count(version) }) {
             *h = read_f32(bytes, &mut at)?.max(0.0);
         }
+    }
+    if version>=12 {
+        for f in &mut world.families {
+            f.visits=*bytes.get(at)?; at+=1; f.reaction=(*bytes.get(at)?).min(29);at+=1;
+            f.born=read_f32(bytes,&mut at)?;
+            for x in &mut f.mix {*x=read_f32(bytes,&mut at)?;}
+        }
+        for x in &mut world.city_books {*x=read_u64(bytes,&mut at)? as i64;}
     }
     // 남는 바이트가 있으면(옛 저장에 없는 꼬리) 무시하지 않고 손상으로 본다.
     if at != body_end {

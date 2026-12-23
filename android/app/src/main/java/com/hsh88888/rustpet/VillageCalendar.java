@@ -24,6 +24,11 @@ final class VillageCalendar {
     }
     private static String key(int d) { return "day"+(d%336); }
 
+    static void recordCompact(Context c, float clock, String data) {
+        int d = day(clock);
+        diary(c).edit().putString(key(d), d + "," + data).apply();
+    }
+
     static void record(Context c, WorldSnapshot w) {
         if (w == null || !w.ok || w.pets.isEmpty()) return;
         int d = day(w.clock);

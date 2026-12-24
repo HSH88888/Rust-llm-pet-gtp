@@ -29,6 +29,11 @@ Object.assign(M,{far:new T.Group(),actors:new T.Group(),box:noop,rbox:noop,cyl:n
   group(parent,x,y,z,a){const g=new T.Group();g.position.set(x,y,z);g.rotation.y=a;parent.add(g);return g;}});
 eval(fs.readFileSync(__dirname+"/../android/app/src/main/assets/loop.js","utf8"));
 eval(fs.readFileSync(__dirname+'/../android/app/src/main/assets/mirae.js','utf8').replace('const stages=[]','const stages=M.stages=[]'));
+const drivers=[];
+window.PetRig={Robot:class {
+  constructor(data,seat){assert(data.driving);drivers.push(this);this.group=new T.Group();seat.add(this.group);this.label={};this.bubble={};this.ring={};}
+  tint(){} paint(){} update(dt,now){this.now=now;}
+}};
 M.buildMirae([]);
 assert.equal(M.stages.length,20);
 let clock=0;
@@ -68,6 +73,7 @@ for(const d of stops){
   rideAt(x,z,'상행 탑승');rideAt(x,z,'하행 탑승');
 }
 M.loop.tick(18);
+assert(drivers.length===4 && drivers.every(d=>d.now===18000 && !d.label.visible));
 for(let i=0;i<2;i++){
   const [x,z]=point(position(i,18),i?-2.25:2.25);
   rideAt(x,z,'탑승');

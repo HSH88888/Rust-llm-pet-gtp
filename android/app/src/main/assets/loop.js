@@ -12,7 +12,7 @@
   const names=['윤슬호역','미래시역','솔빛산역'], colors=[0x087e91,0xd44b29,0x6252a2];
   const trains=[], wrap=d=>(d%L+L)%L;
   let ride=-1, yaw=0, pitch=0, time=0;
-  const express=[], platforms=[], labels=['순환선 상행','순환선 하행','해솔·미래 직행 1','해솔·미래 직행 2'];
+  const drivers=[], express=[], platforms=[], labels=['순환선 상행','순환선 하행','해솔·미래 직행 1','해솔·미래 직행 2'];
   let panel,previous;
   function controls(label,options){
     if(!panel){
@@ -110,20 +110,6 @@
       for(const s of [-1,1])M.sph(g,.18,0xffea87,s*1.12,1,4.47);
       box(g,3,.4,.76,ink,0,1.68,3.93);
       for(let k=-3;k<=3;k++)box(g,.22,.04,.19,k%2?0x48efff:0xffae34,k*.32,1.9,3.83);
-      const bot=group(g,.55,1.49,2.59,0);
-      M.rbox(bot,.65,.68,.5,.13,c,0,.36,0);
-      const head=group(bot,0,.98,0,0);
-      M.rbox(head,.79,.62,.65,.14,ivory,0,0,0);
-      M.rbox(head,.69,.39,.1,.04,ink,0,0,.32);
-      for(const s of [-1,1]){
-        M.sph(head,.073,0x42ffff,s*.16,0,.39);
-        M.sph(head,.12,c,s*.41,0,0);
-        box(bot,.17,.19,.67,ivory,s*.34,.45,.29);
-      }
-      M.cyl(head,.48,.48,.16,ink,0,.35,0);
-      box(head,.72,.07,.35,c,0,.29,.33);
-      M.sph(head,.085,0xffbb44,0,.38,.45);
-      g.userData.head=head;
     }
     // Door frames, maintenance hatches, light strips and a continuous underframe.
     const alloy=0x9eafba,brass=0xf6b650;
@@ -170,14 +156,20 @@
       M.cyl(g,.199,.199,.11,ink,-.36,2,3.58,{rx:Math.PI/2});
       for(let k=-3;k<=3;k++)box(g,.022,.055,.015,ivory,-.36+.16*Math.sin(k*.64),2+.16*Math.cos(k*.64),3.51,{rz:-k*.64});
       box(g,.023,.17,.018,brass,-.41,2.06,3.49,{rz:.73});
-      box(g,.46,.47,.055,ink,.55,1.88,2.31);
-      for(let k=0;k<3;k++)box(g,.32,.033,.038,alloy,.55,1.85+k*.084,2.27);
-      for(let s of [-1,1]){
-        M.sph(g,.118,brass,.55+s*.34,1.99,2.59);
-        box(g,.17,.35,.21,ink,.55+s*.19,1.62,2.47);
-      }
     }
     M.bakeRig(g,[]);
+    if(!j){
+      // Same rig as a resident. Keep it local to the cab, outside the simulation.
+      const seat=group(g,.68,1.49,2.98,0);
+      const data={id:-(4+i*4),color:[132,178,201],accent:[255,203,119],
+        yaw:Math.PI,driving:true,state:{id:0,color:[130,234,255]}};
+      const driver=new window.PetRig.Robot(data,seat);
+      driver.tint(data);
+      driver.paint(data);
+      driver.label.visible=driver.bubble.visible=driver.ring.visible=false;
+      M.bakeRig(driver.group,[driver.pupils,driver.tips,driver.wheels,driver.ring,driver.shadow,driver.label]);
+      drivers.push(driver);
+    }
     return g;
   }
   const dwell=9, speed=19, period=L/speed+3*dwell;
@@ -222,12 +214,12 @@
     },
     tick(dt){
       time+=dt;
+      for(const driver of drivers)driver.update(dt,time*1000,false,false);
       trains.forEach((cars,i)=>{
         const d=position(i,time);
         cars.forEach((g,j)=>{
           const [x,z,a]=point(d+(i?1:-1)*j*9.55,i?-2.25:2.25);
           g.position.set(x,H+.06,z);g.rotation.y=a+i*Math.PI;
-          if(!j)g.userData.head.rotation.y=time%14<3?Math.PI:Math.sin(time)*.24;
         });
       });
     },

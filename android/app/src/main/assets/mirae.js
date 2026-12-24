@@ -4,7 +4,7 @@
   const group=M.group,box=M.box,cyl=M.cyl,round=M.rbox,tau=Math.PI*2;
   const pearl=0xf9f8ee,blue=0x236387,mint=0x19b6a5,ink=0x243956,sun=0xffae35;
   const colors=[mint,0x588ed8,0xee8660,0x7275bb,0x2a9d78];
-  let root,train=[],bus=[],kids=[],boat,orb,last=-1,elapsed=0;
+  let root,train=[],bus=[],kids=[],orb,last=-1,elapsed=0;
   function road(pts,w,c=0xe6d7ba,y=.12){
     const curve=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(p[0],0,p[1])));
     M.ribbon(root,curve.getPoints(52).map(v=>[v.x,v.z]),w,y,c);
@@ -201,7 +201,7 @@
       const kiosk=stops.indexOf(j+1);
       if(kiosk>=0){amenity(g,kiosk);continue;}
       const b=a+.27;
-      for(let k=0;k<3;k++)M.bush(g,22*Math.sin(b+k*.046),22*Math.cos(b+k*.046),.89,0x578848);
+      if(j!==4 && j!==9)for(let k=0;k<3;k++)M.bush(g,22*Math.sin(b+k*.046),22*Math.cos(b+k*.046),.89,0x578848);
       if(j%2===0){
         M.lamp(x+17.7*Math.sin(b),z+17.7*Math.cos(b),2.46);
         M.bench(x+15.35*dx,z+15.35*dz,a+Math.PI);
@@ -413,8 +413,149 @@
       stages.push({wing,threshold:(tier*10+d+1)*250000});
     }
   }
+  // The two long walks meet the neighbourhood gates at z=-125 and -95.
+  function centralPark(){
+    const grass=0x91ce68, sand=0xffedc5, lake=0x39b7ca;
+    const strip=group(root,680,0,-110,0);
+    box(strip,286,.06,46,grass,0,.01,0);
+    for(const side of [-1,1]){
+      pad(group(strip,side*143,0,0,0),23,-.02,grass);
+      const path=[];
+      for(let x=517;x<=843;x+=2){
+        const t=Math.max(0,Math.abs((x-515)%66-33)-18)/15;
+        path.push([x,-110+side*(15-5*t*t)]);
+      }
+      M.ribbon(root,path,1.75,.19,sand);
+      for(let k=0;k<5;k++){
+        const x=548+66*k;
+        road([[x,-110+side*15],[x,-110+side*22],[x,-110+side*30]],1.46,sand,.18);
+        for(const s of [-1,1]){
+          M.bench(x+s*12,-110+side*17.8,side>0?Math.PI:0);
+          M.lamp(x+s*15,-110+side*18,3.25);
+          M.flowers(root,x+s*8,-110+side*19,2.25,28,[pearl,sun,0xff8f9d],k*13+s+1);
+          for(let j=0;j<3;j++)grove(root,x+s*(19+j*3),-110+side*(19+Math.sin(j*4+k)*1.6),k===4?2:k+j);
+        }
+      }
+    }
+    road([[511,-110],[525,-110],[548,-110]],2,sand,.17);
+    road([[813,-110],[852,-110],[882,-110]],2,sand,.17);
+    for(let k=0;k<5;k++){
+      const x=548+66*k,g=group(root,x,0,-110,0);
+      for(const s of [-1,1]){
+        road([[x+31*s,-110],[x+23*s,-109],[x+17*s,-102],[x+6*s,-95]],1.13,sand,.16);
+        road([[x+31*s,-110],[x+23*s,-111],[x+17*s,-118],[x+6*s,-125]],1.13,sand,.16);
+      }
+      if(k===0){
+        pad(g,12,.13,sand);ring(g,10,.24,bronze,.18);
+        for(let j=0;j<3;j++){
+          const r=[7,3.7,1.6][j],y=.56+j*1.8;
+          cyl(g,r,r-.5,.6,stone,0,y,0,{seg:40});
+          pad(g,r-.21,y+.3,lake);ring(g,r,y+.32,pearl,.21);
+          cyl(g,.61,1,1.85,stone,0,y+1,0);
+          if(j)for(let i=0;i<12;i++){
+            const q=group(g,0,y,0,tau*i/12);
+            for(let n=0;n<6;n++)M.sph(q,.19,0xa0f8ff,0,.29-.054*n*n,r+.19*n);
+          }
+        }
+        M.sph(g,1,sun,0,5.82,0);
+      }else if(k===1){
+        // Overlapping coves at different depths avoid coincident water surfaces.
+        for(let j=-1;j<=1;j++){
+          const q=group(g,11*j,0,2*Math.sin(4*j),j*.27);
+          q.scale.x=1.28;
+          pad(q,10.1,.08,stone);pad(q,9.47,.17+j*.012,lake);
+          for(let n=0;n<7;n++)box(q,1+n%3,.027,.12,0x9ce8e3,Math.sin(n*4)*5,.26,n*1.7-5);
+        }
+        for(let n=-14;n<=14;n++){
+          const y=.27+1.2*Math.cos(n*Math.PI/28);
+          box(g,3.6,.2,.93,oak,0,y,n);
+          for(const side of [-1,1]){
+            if(n%2===0)cyl(g,.09,.13,1.13,ink,side*1.61,y+.53,n);
+            box(g,.15,.13,1.05,bronze,side*1.61,y+1.07,n,{rx:.13*Math.sin(n*Math.PI/28)});
+          }
+        }
+      }else if(k===2){
+        pad(g,14,.14,sand);pad(g,8,.24,0x234960);ring(g,11,.25,mint,.31);
+        for(let j=0;j<12;j++){
+          const q=group(g,0,0,0,j*tau/12);
+          box(q,.49,.08,2.1,bronze,0,.23,9.48);
+          M.sph(q,.36,pearl,0,.51,11);
+        }
+        for(let j=0;j<3;j++){
+          const q=group(g,0,0,0,tau*j/3);
+          ring(q,6.3,6.62,[mint,pearl,bronze][j],.43).rotation.x=.37;
+        }
+        M.sph(g,2.3,sun,0,6.57,0);
+      }else if(k===3){
+        const stage=group(g,0,0,-5,0);
+        pad(stage,6,.34,oak);
+        for(let j=0;j<=14;j++){
+          const q=group(stage,0,0,0,Math.PI*(.5+j/14));
+          const h=4+3*Math.sin(j*Math.PI/14);
+          cyl(q,.46,.51,h,j%2?pearl:bronze,0,h/2,5.7);
+        }
+        for(let j=0;j<3;j++)for(let n=-5;n<=5;n++){
+          const q=group(stage,0,0,0,n*.195);
+          box(q,1.54,.55,.87,oak,0,.42,9+j*2.6);
+        }
+      }else{
+        pad(g,6,.14,sand);
+        for(let j=0;j<8;j++){
+          const q=group(g,0,0,0,tau*j/8);
+          cyl(q,.16,.22,3.9,pearl,0,2,4);
+          for(let n=0;n<3;n++)M.flowers(q,n-1,8+n,1.3,24,[0xf582a3,pearl,0xad83df],31*j+n);
+          if(j%2)grove(q,0,14,2);
+        }
+        cyl(g,.8,5.7,2.6,0xb45454,0,5.08,0,{seg:8});
+        M.sph(g,.47,sun,0,6.54,0);
+      }
+    }
+  }
+
+  const works=[];
+  function springVillage(){
+    const saved=root;
+    for(let stage=1;stage<=6;stage++){
+      root=group(M.actors,713,0,108,0);
+      if(stage===1){
+        const route=[[0,-141],[1,-96],[-5,-68],[4,-43],[0,-24],[0,-8]];
+        road(route,4.1,stone,.13);road(route,3.25,0x505e69,.16);
+        road(route,.10,sun,.18);
+        for(let j=0;j<6;j++)grove(root,(j%2?-1:1)*10,-83+j*10,j);
+        sign(group(root,0,0,-14,0),'새봄마을',6,4,0);
+        for(const s of [-1,1])cyl(root,.16,.18,4,oak,s*3,2,-14);
+      }else if(stage===2){
+        pad(root,27,-.012,0x9ad472);pad(root,11,.15,stone);
+        ring(root,17,.08,0xffedc5,1.75).scale.z=.07;
+        pad(root,5,.28,blue);ring(root,4.9,.43,pearl,.23);
+        for(let j=0;j<10;j++){
+          const q=group(root,0,0,0,tau*j/10);
+          box(q,1.5,.1,6.2,stone,0,.112,13);
+          grove(q,7,22,j);
+        }
+        M.sph(root,1.7,sun,0,2,0);
+      }else if(stage<=4){
+        amenity(root,stage-3);
+      }else{
+        for(const j of (stage===5?[0,2,4,6]:[1,3,7,8])){
+          const a=tau*(j+.5)/10;
+          const h=group(root,23*Math.sin(a),0,23*Math.cos(a),a+Math.PI);
+          home(h,200+j,colors[j%5]);
+          box(h,1.64,.12,4.5,stone,0,.13,3.75);
+          M.flowers(h,2,3,1.3,19,[sun,pearl,0xff8394],j);
+        }
+      }
+      M.bakeStatic(root,[]);
+      root.visible=false;
+      works.push(root);
+    }
+    root=saved;
+  }
   function campus(k){
-    const x=548+66*k,g=group(root,x,0,-110,0),c=colors[k];
+    const a=(k-2)*Math.PI/4,dx=Math.cos(a),dz=Math.sin(a);
+    const x=882+70*dx,z=-110+70*dz;
+    const g=group(root,x,0,z,-Math.PI/2-a),c=colors[k];
+    road([[882+11*dx,-110+11*dz],[882+29*dx-3*dz,-110+29*dz+3*dx],[x-19*dx,z-19*dz]],2,pearl,.17);
     pad(g,25,.07,0xcbe3be);pad(g,21,.16,0xf1dfbc);
     if(k===0){
       for(const s of [-1,1]) {
@@ -472,6 +613,11 @@
     if(rail && M.loop)M.loop.terminal(g,x<300?'해솔역':'미래역');
     sign(g,(x<300?'해솔':'미래')+(rail?'역':' 터미널'),10,6.32,7.1);
   }
+  function deck(x,rail){
+    const u=Math.min(1,Math.max(0,(Math.min(x-240,500-x)-15)/60));
+    const base=rail?2.8:.74;
+    return base+(9-base)*u*u*(3-2*u);
+  }
   function bridges(){
     for(let x of [240,500]){
       station(x,-110,true);station(x,-50,false);
@@ -485,26 +631,20 @@
     road([[500,-110],[513,-123],[530,-139],[548,-139]],2);
     for(const rail of [true,false]){
       const z=rail?-110:-50,y=rail?2.8:.74;
-      box(root,260,.68,10,rail?ink:0x535f70,370,y-.34,z);
-      for(let x=260;x<500;x+=20){
-        box(root,2.3,y,7,pearl,x,y/2,z);
-        for(let s of [-1,1]){
-          box(root,.24,1.2,.24,pearl,x,y+.6,z+s*4.85);
-          if(rail){
-            box(root,.54,7,.54,0x146455,x,y+3.5,z+s*4.8);
-            box(root,21.1,.49,.49,0x22846c,x+10,y+3.5,z+s*4.8,{rz:(x%40?1:-1)*.337});
-          }
+      // Leave a clear 8 m navigation channel with graded approaches.
+      for(let x=240;x<500;x+=5){
+        const l=deck(x,rail),r=deck(x+5,rail),slope={rz:Math.atan2(r-l,5)};
+        const h=(r+l)/2,w=Math.hypot(5,r-l)+.015;
+        box(root,w,.68,10,rail?ink:0x535f70,x+2.5,h-.34,z,slope);
+        for(const s of [-1,1]){
+          box(root,.19,1.12,.19,pearl,x,l+.56,z+s*4.85);
+          box(root,w,.18,.24,pearl,x+2.5,h+1,z+s*4.85,slope);
+          if(rail)for(const j of [-1,1])box(root,w,.15,.16,0xbec7d2,x+2.5,h+.13,z+s*1.7+j*.83,slope);
         }
+        if(rail)for(const d of [1,3.5])box(root,.33,.09,6.7,0x8e7765,x+d,deck(x+d,rail)+.04,z);
+        else box(root,3,.05,.14,0xffde80,x+2.5,h+.04,z,slope);
+        if(x%20===0 && (x<300 || x>430))box(root,2.3,l-.6,7,pearl,x,(l-.6)/2,z);
       }
-      for(let s of [-1,1]){
-        box(root,260,.32,.33,pearl,370,y+1,z+s*4.85);
-        if(rail){
-          box(root,240,.55,.59,0x16715e,370,y+7,z+s*4.8);
-          for(let j of [-1,1])box(root,260,.15,.16,0xbec7d2,370,y+.13,z+s*1.7+j*.83);
-        }
-      }
-      if(rail)for(let x=245;x<500;x+=2)box(root,.33,.09,6.7,0x8e7765,x,y+.04,z);
-      else for(let x=245;x<500;x+=6)box(root,3,.05,.14,0xffde80,x,y+.04,z);
       for(let side of [-1,1]){
         const g=group(M.actors,0,y,z+side*1.7,side===1?0:Math.PI);
         if(rail && M.loop){M.loop.commuter(g,train.length);train.push(g);continue;}
@@ -519,10 +659,6 @@
         (rail?train:bus).push(g);
       }
     }
-    boat=group(M.actors,370,.3,-80,0);
-    round(boat,5,1.3,12,.55,pearl,0,.65,0);
-    round(boat,4,2.3,7,.61,blue,0,2,0);
-    round(boat,4.6,.43,8,.19,sun,0,3.25,0);
   }
   M.buildMirae=function(buildings){
     root=M.far;
@@ -540,6 +676,11 @@
       M.bakeStatic(root,[]);
     }
     root=M.far;
+    centralPark();
+    springVillage();
+    const hub=group(root,882,0,-110,0);
+    pad(hub,14,.16,stone);pad(hub,8,.25,blue);ring(hub,10,.26,pearl,.2);
+    M.sph(hub,2.4,sun,0,4,0);
     for(let i=0;i<5;i++)campus(i);
     for(let i=0;i<=5;i++){
       const x=515+i*66;
@@ -569,15 +710,20 @@
   M.cityFrame=function(w,dt){
     if(!w)return;
     if(last!==w.clock){
+      works.forEach((g,i)=>{g.visible=i<((w.city||{}).stage||0);});
       const sales=w.city && w.city.books ? w.city.books[2] : 0;
       for(const stage of stages)stage.wing.visible=sales>=stage.threshold;elapsed=0;last=w.clock;}
     elapsed=Math.min(.6,elapsed+dt);
     const t=(last+elapsed)%7200,h=Math.floor(t/300),v=Math.max(0,Math.min(1,(t%300-30)/120));
     const f=h>=17?1:(h%2===0?v:1-v);
-    for(const fleet of [train,bus])for(let i=0;i<2;i++)fleet[i].position.x=240+260*(i?f:1-f);
+    for(const fleet of [train,bus])for(let i=0;i<2;i++){
+      const x=240+260*(i?f:1-f),rail=fleet===train;
+      fleet[i].position.set(x,deck(x,rail),rail?-110+(i?1:-1)*1.7:-50+(i?1:-1)*1.7);
+      fleet[i].rotation.order='ZXY';
+      fleet[i].rotation.z=Math.atan2(deck(x+1,rail)-deck(x-1,rail),2);
+    }
     train.forEach((g,i)=>g.rotation.y=(!!i===(h%2===0))?0:Math.PI);
-    boat.position.z=-80+13*Math.sin(t*.05);boat.position.x=364+(boat.position.z+80)*.52;
-    boat.rotation.y=.49;orb.rotation.y+=dt*.44;
+    orb.rotation.y+=dt*.44;
     for(const g of kids)g.visible=false;
     for(const kid of (w.city||{}).children||[]){
       const g=kids[kid.k],host=w.pets[(Math.floor(last/7200)+kid.k)%2===0?100+kid.k:44+kid.k];

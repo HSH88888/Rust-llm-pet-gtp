@@ -71,7 +71,7 @@ pub const WORLD_MAGIC: &[u8; 8] = b"RUSTWLD1";
 /// v7: 로봇 부품·자동차·차량 튜닝·LLM 숙련도·놀이공원·자동차 S자 서킷
 /// v8: 태양광 협동조합 · v9: v4.0 대형 마을
 /// v11: 기존 33명 + 해솔마을 67명
-pub const WORLD_VERSION: u32 = 13;
+pub const WORLD_VERSION: u32 = 14;
 /// 서로 인식하는 거리
 pub const MEET_DISTANCE: f32 = 1.0;
 /// 한 번의 신호 대화가 이어지는 시간(초) — 이 동안 둘은 마주 서서 움직이지 않는다.
@@ -690,6 +690,7 @@ pub struct World {
     pub families: [Family;12],
     pub city_books: [i64;3],
     pub local_sales:i64,
+    pub council: Council,
     /// 배경에서 흐른 누적 시간(초)
     pub clock: f32,
     /// 지금 벌어지고 있는 1:1 트랙 내기 (한 번에 한 판)
@@ -1334,6 +1335,7 @@ impl World {
             families: Default::default(),
             city_books: [0;3],
             local_sales:0,
+            council: Council::default(),
             clock: 0.0,
             race: None,
             race_seq: 0,
@@ -1838,6 +1840,7 @@ impl World {
             }
         }
         self.city_tick(dt);
+        self.civic_tick(dt);
         self.separate();
         for i in 0..self.pets.len() {
             let p=&mut self.pets[i];
@@ -6765,3 +6768,4 @@ fn full_carousel_has_no_available_seat() {
 }
 
 include!("cities.rs");
+include!("civic.rs");

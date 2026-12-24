@@ -1084,12 +1084,15 @@
     (function bridge() {
       // 강을 동서로 가로지르는 다리 (강 중심 x −129 · z −188 부근)
       var g = MV.group(MV.far, -129, 0, -188, 0.02);
-      MV.box(g, 44, 0.5, 5.0, null, 0, 1.4, 0, { material: MV.mat(0xcdbb98, { rough: 0.9 }) });
-      for (var k = 0; k < 4; k++) {
-        MV.box(g, 0.7, 1.6, 0.7, null, -16 + k * 11, 0.8, 0, { material: MV.mat(0xb8a684, { rough: 0.9 }) });
+      MV.box(g, 44, 0.5, 5.0, null, 0, 8.3, 0, { material: MV.mat(0xcdbb98, { rough: 0.9 }) });
+      for (var k = 0; k < 2; k++) {
+        MV.box(g, 0.7, 8.2, 0.7, null, -20 + k * 40, 4.1, 0, { material: MV.mat(0xb8a684, { rough: 0.9 }) });
+      }
+      for (var s of [-1,1]) for (var j=0;j<27;j++) {
+        MV.box(g,1.04,.34,5,0xcdbb98,s*(22.5+j),8.1-j*.305,0);
       }
       [-2.2, 2.2].forEach(function (z) {
-        MV.box(g, 42, 0.14, 0.16, null, 0, 2.3, z, { material: MV.mat(0xe8dcc0, { rough: 0.8 }) });
+        MV.box(g, 42, 0.14, 0.16, null, 0, 9.2, z, { material: MV.mat(0xe8dcc0, { rough: 0.8 }) });
       });
     })();
     // 강 동쪽 기슬 길 — 항구에서 북쪽 다리로

@@ -28,7 +28,7 @@ Object.assign(M,{far:new T.Group(),actors:new T.Group(),box:noop,rbox:noop,cyl:n
   textPlane:noop,bakeStatic:noop,buildThemePark:noop,flowers:noop,bush:noop,bench:noop,lamp:noop,tree:noop,ribbon:noop,bakeRig:noop,mat:()=>new T.MeshBasicMaterial(),
   group(parent,x,y,z,a){const g=new T.Group();g.position.set(x,y,z);g.rotation.y=a;parent.add(g);return g;}});
 eval(fs.readFileSync(__dirname+"/../android/app/src/main/assets/loop.js","utf8"));
-eval(fs.readFileSync(__dirname+'/../android/app/src/main/assets/mirae.js','utf8').replace('const stages=[]','const stages=M.stages=[]'));
+eval(fs.readFileSync(__dirname+'/../android/app/src/main/assets/mirae.js','utf8').replace('const works=[]','const works=M.works=[]').replace('const stages=[]','const stages=M.stages=[]'));
 const drivers=[];
 window.PetRig={Robot:class {
   constructor(data,seat){assert(data.driving);drivers.push(this);this.group=new T.Group();seat.add(this.group);this.label={};this.bubble={};this.ring={};}
@@ -45,6 +45,8 @@ for(let k=0;k<=20;k++){
 }
 console.log('All 20 construction thresholds passed');
 // Top-down hit tests for both routes, including a moving car between stations.
+M.inWater=()=>false;
+require("../android/app/src/main/assets/cruise.js");
 M.loop.build();
 const buttons=new Map();
 global.document={body:{appendChild:noop},createElement:()=>({
@@ -86,3 +88,45 @@ for(let x of [240,500]){
   assert(buttons.has('1호차 탑승')&&buttons.has('2호차 탑승'));
 }
 console.log('Board and exit checks passed');
+for(let stage=0;stage<=6;stage++){
+  M.cityFrame({clock:120+stage,city:{stage}},.01);
+  assert.equal(M.works.filter(g=>g.visible).length,stage);
+}
+const tour=M.tour;
+assert.equal(tour.ports.length,3);
+function embark(g){
+  buttons.clear();
+  const v=g.position;
+  assert(M.loop.pick(new T.Ray(new T.Vector3(v.x,100,v.z),new T.Vector3(0,-1,0)),cam));
+  buttons.get('탑승')();
+  const camera=new T.PerspectiveCamera();
+  M.loop.view(camera);
+  assert(camera.position.distanceTo(tour.ship.position)<6);
+  for(const label of ['왼쪽','정면','오른쪽','하선'])buttons.get(label)();
+  assert(!M.loop.active() && cam.dist===50);
+}
+for(const port of tour.ports)embark(port.g);
+const dwellTimes=tour.stops.map(()=>0);
+let last;
+for(let i=0;i<=Math.ceil(tour.period*20);i++){
+  const t=Math.min(i/20,tour.period);
+  tour.tick(t);
+  const at=tour.stops.indexOf(tour.distance(t));
+  if(at>=0)dwellTimes[at]+=.05;
+  if(last)assert(tour.ship.position.distanceTo(last)<.66);
+  last=tour.ship.position.clone();
+  if(i===700)embark(tour.ship);
+  // Project hull stations onto each pier to catch collisions at turns.
+  tour.ship.updateMatrixWorld(true);
+  for(const {g} of tour.ports){
+    if(g.position.distanceTo(last)>34)continue;
+    for(const [z,b] of [[-9,1.8],[-8,2.9],[-6,3.35],[3,3.35],[6,2.8],[8,1.85],[10,.1]]){
+      for(const side of [-1,1]){
+        const p=g.worldToLocal(tour.ship.localToWorld(new T.Vector3(b*side,1,z)));
+        assert(Math.abs(p.x)>10 || p.z<-.5 || p.z>6.5,JSON.stringify({t,p,port:g.position}));
+      }
+    }
+  }
+}
+assert(dwellTimes.every(s=>s>11.9));
+console.log('Six construction stages, cruise boarding, disembarking and full circuit passed',dwellTimes);

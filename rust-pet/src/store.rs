@@ -438,6 +438,12 @@ fn encode_v4_tail(w: &World, out: &mut Vec<u8>, version: u32) {
         if version>=13 {
             for v in w.visiting {out.push(v as u8);}
             out.extend_from_slice(&w.local_sales.to_le_bytes());
+            if version >= 14 {
+                let c = w.council;
+                for value in [c.president as u64, c.votes as u64, c.term as u64, c.built as u64] {
+                    out.extend_from_slice(&value.to_le_bytes());
+                }
+            }
         }
     }
 }
@@ -754,6 +760,15 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
     if version>=13 {
         for v in &mut world.visiting {*v=*bytes.get(at)?!=0;at+=1;}
         world.local_sales=read_u64(bytes,&mut at)? as i64;
+    }
+    if version >= 14 {
+        let c = &mut world.council;
+        c.president = read_u64(bytes, &mut at)? as usize;
+        c.votes = read_u64(bytes, &mut at)? as usize;
+        c.term = read_u64(bytes, &mut at)? as usize;
+        c.built = read_u64(bytes, &mut at)? as i64;
+        if c.president >= ACTOR_COUNT || c.votes > ACTOR_COUNT ||
+            !(0..=crate::world::BUILD_LIMIT).contains(&c.built) { return None; }
     }
     // 남는 바이트가 있으면(옛 저장에 없는 꼬리) 무시하지 않고 손상으로 본다.
     if at != body_end {

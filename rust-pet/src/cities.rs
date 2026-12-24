@@ -19,14 +19,16 @@ fn station(east:bool,bus:bool)->Point {
 // Stops follow gaps between front doors on the park walk in mirae.js.
 const STOP_ANGLES:[f32;4]=[1.,3.,6.,9.];
 #[derive(Clone,Copy,Default,PartialEq,Debug)]
-enum Outing { #[default] Decide, Walk, Charge, Shop, Play, Social, Home }
+enum Outing { #[default] Decide, Walk, Charge, Shop, Play, Social, Home, Park }
 #[derive(Clone,Copy,Default)]
 struct Choice {
     goal:Outing,
     point:Point,
     until:f32,
     arrived:bool,
+    park_leg:u8,
 }
+fn walk_lane(i:usize)->f32 { (i%10) as f32*0.22-0.99 }
 impl World {
     fn choose_outing(&mut self,i:usize)->Choice {
         let p=&self.pets[i];
@@ -36,12 +38,14 @@ impl World {
         let games=0.09+0.27*econ::race_urge(p.key)+0.08*p.skill+if wants_savings {0.15}else{0.};
         let social=0.12+0.19*econ::cafe_urge(p.key);
         let shop=0.04+0.075*econ::shop_urge(p.key);
-        let goal=if p.stay_until>self.clock || p.energy<0.14 || (self.night() && r<0.76) {
+        let goal=if p.stay_until>self.clock || p.energy<0.14 || (self.night() && self.rng.f32()<0.15*econ::home_urge(p.key)) {
             Outing::Home
         } else if p.energy<0.43 {
             Outing::Charge
         } else if solo_mood(dominant(&p.mood)) && r<0.45 {
             Outing::Home
+        } else if p.energy>0.56 && self.rng.f32()<0.14 {
+            return Choice {goal:Outing::Park, point:(cx+walk_lane(i),cz+(-110.-cz).signum()*18.5), ..Choice::default()};
         } else if r<games && self.clock>=p.job_ready {
             Outing::Play
         } else if r<games+social {
@@ -72,13 +76,22 @@ impl World {
     fn local_life(&mut self,i:usize,dt:f32){
         if self.talking(i) {return;}
         let now=self.clock;
-        let night=self.night();
+
         if self.pets[i].at_home {
             let p=&mut self.pets[i];
             p.energy=(p.energy+dt*0.012).min(1.);
-            if night || now<p.stay_until || p.energy<0.83 {return;}
+            if now<p.stay_until || p.energy<0.83 {return;}
             p.at_home=false;
             self.choices[i]=Choice::default();
+        }
+        // A reload outside the neighbourhood resumes the walk back to the gate.
+        let (hx,hz)=crate::east::center(crate::east::district(i-33));
+        if self.choices[i].goal==Outing::Decide && (self.pets[i].pos[2]-hz).abs()>26. {
+            self.choices[i]=Choice{goal:Outing::Park,park_leg:3,point:(hx+walk_lane(i),-110.+(hz+110.).signum()*15.),..Choice::default()};
+        }
+        if self.choices[i].park_leg>0 {
+            self.park_walk(i,dt,hx,hz);
+            return;
         }
         let c=self.choices[i];
         if c.arrived {
@@ -110,6 +123,7 @@ impl World {
         p.vel=[(nx-x)/dt,0.,(nz-z)/dt];
         p.energy=(p.energy-dt*0.00085).max(0.);
         p.hint=match c.goal {
+            Outing::Park=>"중앙공원에 가는 중",
             Outing::Home=>"집으로 돌아가는 중",Outing::Charge=>"충전 쉼터로 이동 중",
             Outing::Play=>"신호 게임을 하러 가요",Outing::Social=>"친구를 만나러 가요",
             Outing::Shop=>"생활 상점을 구경하러 가요",_=>"공원 산책 중"
@@ -117,6 +131,11 @@ impl World {
         if (nx-c.point.0).hypot(nz-c.point.1)>0.68 {return;}
         p.vel=[0.;3];
         let stop=&mut self.choices[i];
+        if c.goal==Outing::Park {
+            stop.park_leg=1;
+            stop.point=(cx+walk_lane(i),-110.+(cz+110.).signum()*15.);
+            return;
+        }
         stop.arrived=true;
         stop.until=now+self.rng.range(2.,6.);
         match c.goal {
@@ -148,6 +167,41 @@ impl World {
 
     // No entry fee or loss. Completion improves skill, successful recall can
     // earn a prize from the existing shared fund without creating new cash.
+    // Neighbourhood gate -> path beside the lawn -> bench -> gate.
+    fn park_walk(&mut self, i:usize, dt:f32, x:f32, z:f32) {
+        let c=&mut self.choices[i];
+        let p=&mut self.pets[i];
+        if self.clock<c.until { return; }
+        let side=(z+110.).signum();
+        let dx=c.point.0-p.pos[0];
+        let dz=c.point.1-p.pos[2];
+        let dist=dx.hypot(dz);
+        let step=(dt*DESIGNS[i].speed.clamp(0.8,1.8)/dist.max(0.001)).min(1.);
+        p.target=[c.point.0,0.,c.point.1];
+        p.yaw=dx.atan2(dz);
+        p.vel=[dx*step/dt,0.,dz*step/dt];
+        p.pos=[p.pos[0]+dx*step,0.,p.pos[2]+dz*step];
+        p.energy=(p.energy-dt*0.0007).max(0.);
+        p.hint="미래시 중앙공원 산책 중".into();
+        if dist*(1.-step)>0.55 {return;}
+        p.vel=[0.;3];
+        match c.park_leg {
+            1=>{
+                c.point=(x+self.rng.range(-18.,18.),-110.+side*15.);
+                c.park_leg=2;
+            }
+            2=>{
+                p.hint="중앙공원에서 쉬는 중".into();
+                p.energy=(p.energy+0.08).min(1.);
+                set_state(p,11*VARIANT_COUNT+1,0.6);
+                c.until=self.clock+self.rng.range(8.,20.);
+                c.point=(x+walk_lane(i),-110.+side*15.);
+                c.park_leg=3;
+            }
+            3=>{c.point=(x+walk_lane(i),z-side*18.5);c.park_leg=4;}
+            _=>*c=Choice::default(),
+        }
+    }
     fn finish_signal_game(&mut self,i:usize){
         let p=&mut self.pets[i];
         let accuracy=0.74+0.18*p.skill+0.06*p.energy;
@@ -248,7 +302,9 @@ impl World {
                     q=lerp_city(start,end,if back {1.-v}else{v});
                     q.0+=(n/4) as f32*1.25-1.25;
                     q.1+=if back {-lane}else{lane};
-                    y=if bus {1.24}else{3.25};
+                    let u=((q.0-255.).min(485.-q.0)/60.).clamp(0.,1.);
+                    let base=if bus {0.74}else{2.8};
+                    y=base+(9.-base)*u*u*(3.-2.*u)+if bus {0.5}else{0.45};
                     text=if bus {"도시 순환버스 탑승"}else{"해솔 미래선 열차 탑승"};
                 }else{
                     q=lerp_city(end,dest,((t-750.)/120.).min((3630.-t)/300.));
@@ -317,7 +373,12 @@ impl World {
             let style=(0..6).max_by(|&a,&b|f.mix[a].total_cmp(&f.mix[b])).unwrap();
             format!(r#"{{"k":{},"born":{},"style":"{}","mix":{:?},"reaction":"{}"}}"#,k,f.born,crate::persona::STYLE_NAMES[style],f.mix,crate::states::EMOTIONS[f.reaction as usize])
         }).collect::<Vec<_>>().join(",");
-        format!(r#""city":{{"books":{:?},"living":{},"activities":{:?},"children":[{}]}},"#,self.city_books,self.local_sales,activities,kids)
+        let c=self.council;
+        let president=if c.term==0 {-1} else {c.president as i32};
+        let name=if c.term==0 {"선거 준비 중"} else {self.pets[c.president].name};
+        let (term,votes,built,stage)=(c.term,c.votes,c.built,c.built/STAGE_COST);
+        let work=WORKS.get(stage as usize).unwrap_or(&"완공");
+        format!(r#""city":{{"president":{president},"leader":"{name}","term":{term},"votes":{votes},"built":{built},"stage":{stage},"work":"{work}","books":{:?},"living":{},"activities":{:?},"children":[{}]}},"#,self.city_books,self.local_sales,activities,kids)
     }
 }
 #[cfg(test)]
@@ -336,8 +397,8 @@ mod twin_tests{
         w.visiting.fill(true);
         w.catch_up(390.);
         assert!(w.pets[44].pos[0]>340. && w.pets[44].pos[0]<400.);
-        assert_eq!(w.pets[44].pos[1],3.25);
-        assert_eq!(w.pets[103].pos[1],1.24);
+        assert_eq!(w.pets[44].pos[1],9.45);
+        assert_eq!(w.pets[103].pos[1],9.5);
         w.catch_up(1800.);
         assert!(w.city_books.iter().all(|v|*v>0));
         assert!((w.total_money()-w.money_created()-initial).abs()<=2);
@@ -367,6 +428,35 @@ mod twin_tests{
         let old=crate::store::decode_world(&crate::store::encode_world_as(&w,12)).unwrap();
         assert_eq!(old.visiting,[false;12]);
         assert_eq!(old.pets[100].wallet.money,w.pets[100].wallet.money);
+    }
+
+    #[test]
+    fn night_walk_returns_from_park() {
+        let mut w=World::new();
+        w.clock=6000.;
+        let i=152;
+        let p=&mut w.pets[i];
+        p.at_home=true;
+        p.energy=1.;
+        p.stay_until=0.;
+        // A resident may choose another rest, but must be able to leave before sunrise.
+        for _ in 0..360 {
+            w.clock+=0.5;
+            w.local_life(i,0.5);
+            if !w.pets[i].at_home {break;}
+        }
+        assert!(!w.pets[i].at_home);
+        w.choices[i]=Choice{goal:Outing::Park,point:(548.,-51.5),..Choice::default()};
+        let mut reached=false;
+        for _ in 0..800 {
+            w.clock+=0.5;
+            w.local_life(i,0.5);
+            reached |= (w.pets[i].pos[2]+95.).abs()<0.7;
+            if w.choices[i].goal==Outing::Decide {break;}
+        }
+        assert!(reached);
+        assert_eq!(w.choices[i].park_leg,0);
+        assert!((w.pets[i].pos[2]+51.5).abs()<0.8);
     }
 
     #[test]

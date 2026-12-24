@@ -2398,6 +2398,11 @@
       if(MV.loop.select(name,app.cam)||MV.landmarkView(name,app.cam))return;
       if (name.indexOf('cable:')===0) { MV.boardCable(name.slice(6).split(',').map(Number)); return; }
       if (MV.ridgeView(name,app.cam,camera.aspect)) return;
+      if (name === 'president' && app.world && app.world.city) {
+        var elected = app.pets[app.world.city.president];
+        if(elected) Object.assign(app.cam,{tx:elected.x,tz:elected.z,ty:(elected.y||0)+1,el:.54,az:.38,dist:elected.atHome?16:8});
+        return;
+      }
       if (MV.northView(name,app.cam,camera.aspect)) return;
       if (name === 'east') { app.cam.az = -0.21; app.cam.el = 0.69; app.cam.dist = 64; app.cam.tx = 122*MV.S; app.cam.tz = 0; }
       else if (name === 'top') { app.cam.el = 1.38; app.cam.dist = 280; app.cam.tx = -8; app.cam.tz = 0; }

@@ -12,7 +12,7 @@
   const names=['윤슬호역','미래시역','솔빛산역'], colors=[0x087e91,0xd44b29,0x6252a2];
   const trains=[], wrap=d=>(d%L+L)%L;
   let ride=-1, yaw=0, pitch=0, time=0;
-  const drivers=[], express=[], platforms=[], labels=['순환선 상행','순환선 하행','해솔·미래 직행 1','해솔·미래 직행 2'];
+  const drivers=[], express=[], platforms=[], labels=['순환선 상행','순환선 하행','해솔·미래 직행 1','해솔·미래 직행 2','윤슬호 · 3항 순환'];
   let panel,previous;
   function controls(label,options){
     if(!panel){
@@ -33,7 +33,7 @@
     ride=i;yaw=0;pitch=-.11;
     controls(labels[i],[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
-      ['하차',()=>{ride=-1;Object.assign(cam,previous);panel.style.display='none';}]
+      [i===4?'하선':'하차',()=>{ride=-1;Object.assign(cam,previous);panel.style.display='none';}]
     ]);
   }
   function pick(ray,cam){
@@ -48,6 +48,10 @@
       if(distance<best){best=distance;choice=item;}
     }
     trains.concat(express).forEach((cars,i)=>cars.forEach(g=>test(g,2,4.2,4.8,i)));
+    if(M.tour){
+      test(M.tour.ship,3.6,6.7,10,4);
+      for(const p of M.tour.ports)test(p.g,10,5,7,4);
+    }
     if(choice===undefined)for(const p of platforms)test(p.g,p.w,p.h,p.l,p);
     if(choice===undefined){if(panel)panel.style.display='none';return false;}
     const direct=typeof choice==='number';
@@ -193,6 +197,7 @@
     pick,commuter,
     terminal(g,name){platforms.push({g,name,w:16,h:10,l:8,ids:[2,3]});},
     build(){
+      if(M.tour)M.tour.build();
       const samples=Array.from({length:1152},(_,i)=>L*i/1152);
       function strip(off,w,h,c){
         M.ribbon(M.far,samples.map(d=>point(d,off)),w,H+h,c,{closed:true});
@@ -205,6 +210,7 @@
       }
       for(let d=0;d<L;d+=23){
         const [x,z,a]=point(d,0),g=group(M.far,x,0,z,a);
+        if(M.tour && M.inWater(x,z,6))continue;
         box(g,2,H,1.8,0xc2c6bf,0,H/2,0);
         box(g,9,.8,2.2,ink,0,H-.45,0);
       }
@@ -214,6 +220,7 @@
     },
     tick(dt){
       time+=dt;
+      if(M.tour)M.tour.tick(time);
       for(const driver of drivers)driver.update(dt,time*1000,false,false);
       trains.forEach((cars,i)=>{
         const d=position(i,time);
@@ -226,6 +233,11 @@
     select(name,cam){
       if(panel)panel.style.display='none';
       ride=-1;yaw=0;pitch=-.11;
+      if(name==='cruise'){board(4,cam);return true;}
+      if(/^port[0-2]$/.test(name)){
+        const p=M.tour.ports[+name.slice(-1)].g.position;
+        Object.assign(cam,{tx:p.x,tz:p.z,ty:1,dist:53,az:.67,el:.66});return true;
+      }
       if(name==='loopUp'||name==='loopDown'){board(+(name==='loopDown'),cam);return true;}
       if(!/^loop[012]$/.test(name))return false;
       const [x,z,a]=point(stops[+name.slice(-1)],0);
@@ -234,6 +246,13 @@
     active:()=>ride>=0,
     drag(dx,dy){yaw-=dx*.007;pitch=Math.max(-.54,Math.min(.38,pitch+dy*.004));},
     view(camera){
+      if(ride===4){
+        const ship=M.tour.ship,a=ship.rotation.y+yaw;
+        ship.updateWorldMatrix(true,false);
+        camera.position.copy(ship.localToWorld(new V(0,5.27,2.12)));
+        camera.lookAt(camera.position.clone().add(new V(Math.sin(a),Math.tan(pitch),Math.cos(a))));
+        return;
+      }
       const g=(ride<2?trains[ride]:express[ride-2])[0];
       const a=g.rotation.y+(ride<2?0:g.parent.rotation.y)+yaw;
       g.updateWorldMatrix(true,false);

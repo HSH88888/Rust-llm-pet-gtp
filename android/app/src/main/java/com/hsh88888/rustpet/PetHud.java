@@ -342,9 +342,15 @@ public class PetHud {
             if (glue != null) glue.destination("fish");
         });
         addIconAuto("🧭", "지도와 목적지", iconSize, iconGap, v -> {
-            String[] places = {"전체 지도", "두 도시 전경", "🚆 순환선 상행 탑승 · 밀어서 창밖 보기", "🚆 순환선 하행 탑승 · 밀어서 창밖 보기", "순환선 윤슬호역", "순환선 미래시역", "순환선 솔빛산역", "미래시", "미래시 테마 건물 10곳", "철도와 도로", "해솔역", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승"};
-            String[] keys = {"map", "twin", "loopUp", "loopDown", "loop0", "loop1", "loop2", "mirae", "landmarks", "rail", "station", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable"};
+            String[] places = {"전체 지도", "두 도시 전경", "🚆 순환선 상행 탑승 · 밀어서 창밖 보기", "🚆 순환선 하행 탑승 · 밀어서 창밖 보기", "순환선 윤슬호역", "순환선 미래시역", "순환선 솔빛산역", "미래시", "미래시 생활시설", "미래시 테마 건물 10곳", "철도와 도로", "해솔역", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승"};
+            String[] keys = {"map", "twin", "loopUp", "loopDown", "loop0", "loop1", "loop2", "mirae", "amenities", "landmarks", "rail", "station", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable"};
             new android.app.AlertDialog.Builder(ctx).setTitle("어디로 갈까요?").setItems(places, (dialog, i) -> {
+                if ("amenities".equals(keys[i])) {
+                    String[] sites={"충전 쉼터","생활 상점","신호 기억 게임","만남터"};
+                    new android.app.AlertDialog.Builder(ctx).setTitle("첫 번째 동네 둘러보기").setItems(sites,(dlg,k)->{
+                        villageView(); if(glue!=null)glue.destination("amenity"+k);
+                    }).show(); return;
+                }
                 if ("landmarks".equals(keys[i])) {
                     String[] sites={"별빛 천문대","로봇 도서관","양자 통신국","수직 농장","태양광 발전관","바다 수족관","모빌리티 공방","빛의 공연장","구름 호텔","미래 시계탑"};
                     new android.app.AlertDialog.Builder(ctx).setTitle("미래시 테마 건물").setItems(sites,(dlg,k)->{
@@ -1049,9 +1055,17 @@ public class PetHud {
         List<Object> accounts = MiniJson.asArray(world.city.get("books"));
         if (accounts.size() < 3) return;
         StringBuilder b = new StringBuilder("해솔 100대 · 미래 100대\n");
-        b.append("06:06~22:06 매시 06분 출발 · 30분 도착\n08시 출근 · 14시 만남 · 18시 귀가\n열차 2,000원 · 버스 1,200원\n\n");
+        b.append("06:06~22:06 매시 06분 출발 · 30분 도착\n교류를 선택한 날만 08시 출발 · 14시 만남 · 18시 귀가\n열차 2,000원 · 버스 1,200원\n\n");
         String[] labels = {"교통 수입", "해솔 특산품 매출", "미래 부품 매출"};
         for(int i=0;i<3;i++) b.append(labels[i]).append("  ").append(String.format(java.util.Locale.KOREA,"%,d원\n",MiniJson.l(accounts.get(i),0)));
+        b.append(String.format(java.util.Locale.KOREA,"미래시 생활 상점 매출  %,d원\n",MiniJson.l(world.city.get("living"),0)));
+        List<Object> goals = MiniJson.asArray(world.city.get("activities"));
+        String[] activities={"집","충전","장보기","게임","친구 만나기","산책·귀가","도시 교류"};
+        if(goals.size()==activities.length){
+            b.append("\n미래시 주민의 현재 활동과 목적지\n");
+            for(int j=0;j<activities.length;j++) b.append(activities[j]).append(" ").append(MiniJson.i(goals.get(j),0)).append(j%3==2?"대\n":"대  ");
+            b.append("\n\n");
+        }
         long sales=MiniJson.l(accounts.get(2),0);
         b.append("미래시 증축 ").append(Math.min(20,sales/250000)).append("/20 · 부품 매출 25만원마다 한 곳씩 두 차례 증축\n");
         List<Object> kids = MiniJson.asArray(world.city.get("children"));

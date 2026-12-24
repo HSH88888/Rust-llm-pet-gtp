@@ -435,6 +435,10 @@ fn encode_v4_tail(w: &World, out: &mut Vec<u8>, version: u32) {
             for x in f.mix {out.extend_from_slice(&x.to_le_bytes());}
         }
         for x in w.city_books {out.extend_from_slice(&x.to_le_bytes());}
+        if version>=13 {
+            for v in w.visiting {out.push(v as u8);}
+            out.extend_from_slice(&w.local_sales.to_le_bytes());
+        }
     }
 }
 
@@ -746,6 +750,10 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
             for x in &mut f.mix {*x=read_f32(bytes,&mut at)?;}
         }
         for x in &mut world.city_books {*x=read_u64(bytes,&mut at)? as i64;}
+    }
+    if version>=13 {
+        for v in &mut world.visiting {*v=*bytes.get(at)?!=0;at+=1;}
+        world.local_sales=read_u64(bytes,&mut at)? as i64;
     }
     // 남는 바이트가 있으면(옛 저장에 없는 꼬리) 무시하지 않고 손상으로 본다.
     if at != body_end {

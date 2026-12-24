@@ -118,6 +118,61 @@
       for(let s of [-1,1])box(h,.35,.42,3.95,0x588246,s*2.53,top+.28,0);
     }
   }
+  // Slot numbers match STOP_ANGLES in cities.rs. Keep the ring itself clear.
+  const stops=[1,3,6,9], signs=['충전 쉼터','생활 상점','신호 게임','만남터'];
+  function amenity(parent,index){
+    const a=tau*stops[index]/10;
+    const h=group(parent,22.36*Math.sin(a),0,22.36*Math.cos(a),a+Math.PI);
+    const accent=[0x139781,0xcf5436,0x65449a,0xa66536][index];
+    round(h,5.46,.18,5.35,.08,stone,0,.1,.39);
+    if(index===3){
+      cyl(h,2.99,3,.16,oak,0,.19,0,{seg:12});
+      cyl(h,.19,.24,.85,ink,0,.65,0);
+      cyl(h,1,1,.14,pearl,0,1.1,0);
+      for(let j=0;j<5;j++){
+        const b=(j+.5)*tau/5;
+        cyl(h,.44,.36,.55,accent,1.57*Math.sin(b),.51,1.57*Math.cos(b));
+      }
+      cyl(h,.095,.095,3.12,ink,0,1.64,0);
+      cyl(h,.22,2.86,1.04,0xf78250,0,3.47,0,{seg:10});
+      M.sph(h,.16,sun,0,4.05,0);
+      sign(h,signs[index],2.38,2.88,2.46);
+      return;
+    }
+    for(const s of [-1,1])box(h,.19,3.12,.22,ink,2.29*s,1.73,-1.22);
+    round(h,5.44,.31,4.31,.13,accent,0,3.25,0);
+    box(h,4.9,.095,.14,pearl,0,3.09,1.8);
+    sign(h,signs[index],2.83,3.32,2.21);
+    if(index===0){
+      solar(h,0,3.65,-.32,4.48);
+      for(const s of [-1,1]){
+        round(h,1.16,2.34,.84,.14,pearl,s*1.29,1.41,-.4);
+        box(h,.91,1.25,.12,ink,s*1.29,1.75,.05);
+        for(let j=0;j<4;j++)box(h,.62,.15,.08,mint,s*1.29,1.36+j*.25,.13);
+        cyl(h,.73,.75,.1,accent,s*1.29,.25,1.06);
+        ring(group(h,s*1.29,0,1.06,0),.57,.33,sun,.035);
+      }
+    }else if(index===1){
+      box(h,4.42,2.4,1.88,pearl,0,1.47,-.42);
+      bay(h,0,1.97,.57,3.92,1.16,4);
+      for(let k=-4;k<=4;k++){
+        box(h,.52,.14,1.6,k%2?accent:pearl,.52*k,2.68,1.18,{rx:.26});
+        box(h,.44,.35,.38,[mint,sun,accent][(k+4)%3],.48*k,1.33,1.26);
+      }
+      box(h,4.63,1,.73,oak,0,.7,1.24);
+    }else{
+      for(const s of [-1,1]){
+        round(h,1.85,2.52,1.34,.12,ink,s*1.14,1.46,0);
+        box(h,1.62,1.1,.14,accent,s*1.14,1.95,.7);
+        box(h,1.8,.19,.75,pearl,s*1.14,1.19,1.01);
+        for(let j=-1;j<=1;j++){
+          const color=[sun,mint,0xff7d85][j+1];
+          M.sph(h,.16,color,s*1.14+j*.46,1.97,.8);
+          cyl(h,.12,.12,.12,color,s*1.14+j*.46,1.32,1.06);
+        }
+      }
+    }
+  }
   function quarter(d,buildings){
     const x=548+d%5*66,z=d<5?-187:-33,c=colors[d%5],g=group(root,x,0,z,0);
     pad(g,27,-.065,0x79ac56);ring(g,18.12,.008,0xf4dfb9,1.62).scale.z=.035;
@@ -143,6 +198,8 @@
       home(h,id,colors[(d+j)%5]);
       buildings.push({id:buildings.length,kind:'house',house:id,name:'미래시 '+(id-99)+'호',x:x+23*dx,z:z+23*dz,w:5.8,d:5,yaw:a+Math.PI,color:c});
       M.flowers(h,1.88,3.24,.58,9,[sun,pearl,0xe38896],id);
+      const kiosk=stops.indexOf(j+1);
+      if(kiosk>=0){amenity(g,kiosk);continue;}
       const b=a+.27;
       for(let k=0;k<3;k++)M.bush(g,22*Math.sin(b+k*.046),22*Math.cos(b+k*.046),.89,0x578848);
       if(j%2===0){
@@ -247,6 +304,11 @@
     '바다 수족관','모빌리티 공방','빛의 공연장','구름 호텔','미래 시계탑'];
   const stages=[];
   M.landmarkView=function(name,cam){
+    if(/^amenity[0-3]$/.test(name)){
+      const a=tau*stops[+name.slice(-1)]/10;
+      Object.assign(cam,{tx:548+21*Math.sin(a),tz:-187+21*Math.cos(a),ty:1.4,az:a+Math.PI+.3,el:.43,dist:15});
+      return true;
+    }
     if(!/^land[0-9]$/.test(name))return false;
     const d=+name[4];
     Object.assign(cam,{tx:548+66*(d%5),tz:d<5?-239:19,ty:7,az:d<5?.39:Math.PI+.39,el:.4,dist:49});

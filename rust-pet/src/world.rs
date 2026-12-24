@@ -71,7 +71,7 @@ pub const WORLD_MAGIC: &[u8; 8] = b"RUSTWLD1";
 /// v7: 로봇 부품·자동차·차량 튜닝·LLM 숙련도·놀이공원·자동차 S자 서킷
 /// v8: 태양광 협동조합 · v9: v4.0 대형 마을
 /// v11: 기존 33명 + 해솔마을 67명
-pub const WORLD_VERSION: u32 = 12;
+pub const WORLD_VERSION: u32 = 13;
 /// 서로 인식하는 거리
 pub const MEET_DISTANCE: f32 = 1.0;
 /// 한 번의 신호 대화가 이어지는 시간(초) — 이 동안 둘은 마주 서서 움직이지 않는다.
@@ -685,8 +685,11 @@ pub struct World {
     dir: Option<PathBuf>,
     /// 쌍마다 마지막으로 마주친 틱(저장하지 않음)
     meet: std::collections::HashMap<(usize,usize),u64>,
+    choices: Vec<Choice>,
+    pub(crate) visiting: [bool;12],
     pub families: [Family;12],
     pub city_books: [i64;3],
+    pub local_sales:i64,
     /// 배경에서 흐른 누적 시간(초)
     pub clock: f32,
     /// 지금 벌어지고 있는 1:1 트랙 내기 (한 번에 한 판)
@@ -1326,8 +1329,11 @@ impl World {
             rng,
             dir: None,
             meet: Default::default(),
+            choices: vec![Choice::default(); ACTOR_COUNT],
+            visiting: [false;12],
             families: Default::default(),
             city_books: [0;3],
+            local_sales:0,
             clock: 0.0,
             race: None,
             race_seq: 0,
@@ -1427,7 +1433,7 @@ impl World {
         if matches!(p.mode, Mode::ToJob(_) | Mode::Job(_)) {
             return false; // 일하는 중에는 일을 마치고 온다
         }
-        if scheduled(i) {p.at_home=true;p.pos=[p.home_x,0.,p.home_z];return true;}
+        if city_resident(i) {self.choices[i]=Choice::default();p.at_home=true;p.pos=[p.home_x,0.,p.home_z];return true;}
         p.homebound = true;
         p.hint = format!("{}는 손님을 맞으러 집으로 가요", name);
         true
@@ -1826,7 +1832,7 @@ impl World {
         for i in 0..self.pets.len() {
             // 차를 타는 중인지는 이번 틱의 이동이 정한다(서 있으면 내린다).
             self.pets[i].driving = false;
-            if scheduled(i) {continue;}
+            if city_resident(i) {continue;}
             if !self.talking(i) {
                 self.walk(i, dt);
             }
@@ -1835,14 +1841,14 @@ impl World {
         self.separate();
         for i in 0..self.pets.len() {
             let p=&mut self.pets[i];
-            if scheduled(i) && p.pos[1]==0. && !p.at_home {
+            if city_resident(i) && p.pos[1]==0. && !p.at_home {
                 for r in &layout::scenery().rects {
                     let reach=r.half_w+r.half_d+1.;
                     if (r.cx-p.pos[0]).abs()<reach && (r.cz-p.pos[2]).abs()<reach {
                         layout::push_out_rect(&mut p.pos,r);
                     }
                 }
-            } else if !scheduled(i) && !self.pets[i].at_home && !self.racing(i) {
+            } else if !city_resident(i) && !self.pets[i].at_home && !self.racing(i) {
                 avoid(&mut self.pets[i].pos);
             }
         }
@@ -2511,7 +2517,7 @@ impl World {
             let origin = self.pets[i].pos;
             let mut best: Option<(usize, f32)> = None;
             for other in (0..PET_COUNT).chain(33..100) {
-                if scheduled(other) {continue;}
+                if city_resident(other) {continue;}
                 if other == i || self.pets[other].at_home || self.pets[other].homebound
                     || self.pets[other].mode.busy() || self.racing(other) || self.talking(other) {
                     continue;
@@ -2964,7 +2970,7 @@ impl World {
     /// 제안은 성격이 정하고(활발·장난형은 자주), 받는 쪽은 순수 Rust 판단으로
     /// 체력·잔고·최근 승률·친밀도를 보고 `수락 / 거절` 을 스스로 고른다. 밤에는 경기가 없다.
     pub(crate) fn try_race_proposal(&mut self, a: usize, b: usize) -> bool {
-        if scheduled(a)||scheduled(b) {return false;}
+        if city_resident(a)||city_resident(b) {return false;}
         if self.race.is_some() || self.clock < self.race_cool || self.night() {
             return false;
         }
@@ -3195,7 +3201,7 @@ impl World {
         }
         let chance = dt.min(6.0);
         for i in 0..ACTOR_COUNT {
-            if scheduled(i) {continue;}
+            if city_resident(i) {continue;}
             if self.pets[i].role != "villager" {
                 continue;
             }
@@ -4339,7 +4345,7 @@ impl World {
         if self.grand_prix.is_some() || self.race.is_some() || self.night() {
             return false;
         }
-        let mut pool: Vec<usize> = (0..ACTOR_COUNT).filter(|&i|!scheduled(i))
+        let mut pool: Vec<usize> = (0..ACTOR_COUNT).filter(|&i|!city_resident(i))
             .filter(|&i| {
                 let p = &self.pets[i];
                 p.role == "villager"
@@ -4459,7 +4465,7 @@ impl World {
     fn decide_grand_cheers(&mut self, gp: &econ::GrandPrix) -> Vec<Cheer> {
         let mut bets = Vec::new();
         for i in (0..PET_COUNT).chain(33..ACTOR_COUNT) {
-            if scheduled(i) || gp.entrants.contains(&i) {
+            if city_resident(i) || gp.entrants.contains(&i) {
                 continue;
             }
             let (money, busy, home, key) = {

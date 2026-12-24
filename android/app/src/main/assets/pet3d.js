@@ -384,6 +384,7 @@
   MV.buildNorth();
   MV.buildRidge();
   MV.buildMirae(BUILDINGS);
+  MV.loop.build();
   var HOUSES = BUILDINGS.filter(function (b) { return b.kind === 'house'; });
 
   // 문 앞을 건물 id 로 고르는 픽 박스 — 보이지 않지만 레이캐스트는 된다.
@@ -456,8 +457,14 @@
     return clamp(angle, app.interior >= 0 ? 0.12 : -0.85, 1.45);
   }
   function updateCamera(dt) {
-    positionCamera(dt);
-    updateDepthRange();
+    if(MV.loop.active()){
+      MV.loop.view(camera);
+      if(camera.fov!==68){camera.fov=68;camera.near=.08;camera.updateProjectionMatrix();}
+    }else{
+      if(camera.fov!==42){camera.fov=42;camera.updateProjectionMatrix();}
+      positionCamera(dt);
+      updateDepthRange();
+    }
     if (scene.fog) {
       var span = app.eye<0 && app.interior<0 ? app.cam.dist : 0;
       scene.fog.near=Math.max(460,span*1.05);
@@ -564,6 +571,7 @@
   }
 
   function panCamera(dx, dy) {
+    if(MV.loop.active()){MV.loop.drag(dx,dy);return;}
     // 지도 앱과 같은 1:1 감각 — 손가락이 흐른 방향·거리만큼 마을이 따라온다.
     //  화면 1px 이 마을 몇 단위인지: 2·tan(fov/2)·dist / 화면높이 (원근 그대로)
     //  땅을 비스듬히 내려다보므로 세로는 1/sin(고도) 만큼 더 늘인다.
@@ -2126,6 +2134,7 @@
     var dx = e.clientX - mouse.x, dy = e.clientY - mouse.y;
     mouse.x = e.clientX; mouse.y = e.clientY;
     if (Math.abs(e.clientX - mouse.sx) > 6 || Math.abs(e.clientY - mouse.sy) > 6) mouse.moved = true;
+    if(MV.loop.active()){MV.loop.drag(dx,dy);return;}
     if (app.eye >= 0) { app.eyeLookYaw -= dx * 0.005; app.eyePitch = clamp(app.eyePitch + dy * 0.004, -0.9, 0.7); }
     else { app.cam.az -= dx * 0.008; app.cam.el = orbitElevation(app.cam.el + dy * 0.006); }
   });
@@ -2140,6 +2149,7 @@
 
   var raycaster = new T.Raycaster();
   function tapAt(cx, cy) {
+    if(MV.loop.active())return;
     var rect = canvas.getBoundingClientRect();
     var nx = ((cx - rect.left) / rect.width) * 2 - 1;
     var ny = -((cy - rect.top) / rect.height) * 2 + 1;
@@ -2305,6 +2315,7 @@
     // 호수 물결 — 텍스처를 아주 천천히 흘려 수면이 반짝이게 한다(그리기 호출은 그대로).
     MV.fishing.tick(app.clock);
     MV.cityFrame(app.world,dt);
+    MV.loop.tick(dt);
     if (MV.lakeTex) {
       MV.lakeTex.offset.x = (app.clock * 0.006) % 1;
       MV.lakeTex.offset.y = (app.clock * 0.0035) % 1;
@@ -2359,6 +2370,7 @@
       }
     },
     setEye: function (id) {
+      MV.loop.select("");
       id = id | 0;
       if (id < 0 || id >= app.pets.length) { app.eye = -1; return; }
       app.eye = id;
@@ -2369,6 +2381,7 @@
     enterBuilding: function (id) { enterBuilding(id | 0); },
     exitInterior: function () { exitInterior(); },
     home: function () {
+      MV.loop.select("");
       MV.cancelCable();
       MV.fishing.close(); app.camGoal=null; app.cam.ty=0.6; CER.camBack=null;
       app.eye = -1;
@@ -2381,6 +2394,7 @@
       app.camGoal = null;
       MV.fishing.close(); app.cam.ty=0.6; CER.camBack=null;
       MV.cancelCable();
+      if(MV.loop.select(name,app.cam)||MV.landmarkView(name,app.cam))return;
       if (name.indexOf('cable:')===0) { MV.boardCable(name.slice(6).split(',').map(Number)); return; }
       if (MV.ridgeView(name,app.cam,camera.aspect)) return;
       if (MV.northView(name,app.cam,camera.aspect)) return;

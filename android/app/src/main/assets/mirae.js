@@ -32,6 +32,12 @@
       round(h,6.03,.51,5.23,.22,c,0,3.37,0);
       box(h,1.19,2.35,.2,ink,0,1.25,2.45);
       box(h,.92,1.81,.15,0xffd380,0,1.22,2.6);
+      box(h,3.1,.16,1.2,c,0,2.61,2.94);
+      for(const side of [-1,1]){
+        box(h,.12,1.3,.14,pearl,side*1.75,2.2,2.49);
+        box(h,1.2,.39,.58,0x975639,side*1.8,1.19,2.69);
+        M.sph(h,.36,side>0?mint:0xf59472,side*1.8,1.52,2.69);
+      }
       if((d+j)%3===0){
         round(h,3.9,1.9,3.4,.56,pearl,0,4.47,-.5);
         box(h,2.86,.9,.1,blue,0,4.52,1.22);
@@ -44,6 +50,113 @@
     ring(sculpture,2.95,3.36,c,.39).rotation.x=d*.31;
     M.sph(g,1.03,sun,0,3,0);
     road([[x,z],[x+2,z+(d<5?10:-10)],[x,z+(d<5?30:-30)],[x,z< -100?-139:-81]],1.4,0xf9e8c4,.32);
+  }
+  const titles=['별빛 천문대','로봇 도서관','양자 통신국','수직 농장','태양광 발전관',
+    '바다 수족관','모빌리티 공방','빛의 공연장','구름 호텔','미래 시계탑'];
+  const stages=[];
+  M.landmarkView=function(name,cam){
+    if(!/^land[0-9]$/.test(name))return false;
+    const d=+name[4];
+    Object.assign(cam,{tx:548+66*(d%5),tz:d<5?-239:19,ty:7,az:d<5?.39:Math.PI+.39,el:.4,dist:49});
+    return true;
+  };
+  function landmark(d){
+    const x=548+66*(d%5),z=d<5?-239:19,rot=d<5?0:Math.PI;
+    const g=group(root,x,0,z,rot),c=[0x445999,0xbd674a,mint,0x549957,sun,0x168eb4,0xcb4f38,0x974387,0x3798a7,0x966648][d];
+    pad(g,17,.06,0xf5dfb1);ring(g,16,.2,c,.17);
+    road([[x,z],[x+2,z+(d<5?15:-15)],[x,z+(d<5?36:-36)]],1.5,0xffe9bb,.25);
+    round(g,19,5,12,1.3,pearl,0,2.7,0);
+    round(g,19.1,3.1,12.1,1,blue,0,2.87,0);
+    for(let k=-4;k<=4;k++)box(g,.29,4.8,12.4,pearl,k*2,2.67,0);
+    round(g,20,.64,13,.29,c,0,5.28,0);
+    box(g,4,3.7,.55,ink,0,2,6.2);
+    box(g,.11,3.7,.6,pearl,0,2,6.21);
+    box(g,7,.23,3,pearl,0,4.01,7.5);
+    sign(g,titles[d],8,4.99,6.74);
+    for(let s of [-1,1]){
+      for(let j=0;j<3;j++)grove(g,s*12,j*4-5,j+d);
+      box(g,4,.59,1,0xbd7142,s*6,.58,10);
+      cyl(g,.11,.16,4,ink,s*9,2,9);
+      M.sph(g,.45,0xffdf86,s*9,4,9);
+    }
+    if(d===0){
+      M.sph(g,6,0x809cbe,0,5.5,0);
+      ring(g,6,5.8,pearl);
+      cyl(g,1.2,1.6,9,ink,0,10,3,{rx:1.04});
+      cyl(g,1.38,1.38,.69,sun,0,12.2,6.8,{rx:1.04});
+    }else if(d===1){
+      for(let j=0;j<3;j++){
+        const b=group(g,0,6.7+j*2.4,0,(j-1)*.21);
+        round(b,15,2.4,9,.5,[mint,c,blue][j],0,0,0);
+        box(b,14,1.7,9.1,pearl,.4,0,0);
+      }
+    }else if(d===2){
+      for(let s of [-1,1]){
+        const dish=group(g,s*5,9,0,s*.57);
+        cyl(g,.45,.73,4,ink,s*5,7.5,0);
+        cyl(dish,4,.8,2,pearl,0,1,0,{rx:.55});
+        cyl(dish,.14,.24,4,c,0,2,1.23,{rx:.55});
+        M.sph(dish,.55,sun,0,3.6,2.25);
+      }
+    }else if(d===3){
+      for(let j=0;j<4;j++){
+        const r=8-j;
+        cyl(g,r,r,2.2,0x5da298,0,6.7+j*2.3,0);
+        ring(g,r,7.6+j*2.3,0x87c742,.61);
+      }
+      grove(g,0,14,d);M.sph(g,3,mint,0,15,0);
+    }else if(d===4){
+      for(let j=-2;j<=2;j++){
+        const p=group(g,j*3.6,8,0,0);
+        cyl(p,.23,.35,2.6,ink,0,-1.2,0);
+        for(let k=-2;k<=2;k++)box(p,3.45,.28,1.85,0x193d77,0,-k*.81,k*1.85,{rx:.41});
+      }
+    }else if(d===5){
+      for(let s of [-1,1]){
+        cyl(g,4,4,7,0x2cb1cb,s*4.3,9,0);
+        for(let j=0;j<3;j++)ring(group(g,s*4.3,0,0,0),4,6+j*3.2,pearl);
+        M.sph(g,2.4,0x75d5ed,s*4.3,12.3,0);
+        for(let j=0;j<3;j++)M.sph(g,.47,sun,s*4.3+j-1,8+j,4);
+      }
+    }else if(d===6){
+      for(let s of [-1,1]){
+        const wheel=group(g,s*4.2,9,0,0);
+        ring(wheel,3.1,0,ink,.88).rotation.x=0;
+        for(let k=0;k<5;k++)box(wheel,.27,5.6,.36,c,0,0,0,{rz:k*.63});
+        M.sph(wheel,.94,pearl,0,0,0);
+      }
+    }else if(d===7){
+      for(let j=-3;j<=3;j++){
+        const h=10-Math.abs(j)*2;
+        cyl(g,1.15,1.15,h,j%2?c:sun,j*2.47,5.6+h/2,0);
+      }
+    }else if(d===8){
+      for(let j=0;j<5;j++){
+        const f=group(g,0,7+j*3,0,j*.16);
+        round(f,13,3,9,1.2,blue,0,0,0);
+        round(f,14,.56,10,.27,pearl,0,1.31,0);
+      }
+    }else{
+      box(g,7,12,7,c,0,11,0);
+      cyl(g,0,5.7,7,ink,0,20.5,0,{seg:4});
+      cyl(g,2.8,2.8,.4,pearl,0,13,3.58,{rx:Math.PI/2});
+      box(g,.25,2,.2,ink,0,14,3.88);box(g,2,.25,.21,ink,1,13,3.89);
+    }
+    // Two separately batched annexes unlock from persisted sales, without charging residents.
+    for(let tier=0;tier<2;tier++){
+      const wing=group(M.actors,x,0,z,rot),side=tier?1:-1;
+      const h=8+tier*5;
+      cyl(wing,3.4,3.7,h,blue,side*9,h/2,-6);
+      for(let j=1;j<=h;j+=2) cyl(wing,3.73,3.73,.36,pearl,side*9,j,-6);
+      cyl(wing,3.7,3.7,.82,c,side*9,h,-6);
+      if(tier){
+        box(wing,18,1.9,2.7,blue,0,7,-7);
+        box(wing,18,.24,3,pearl,0,8,-7);
+        M.sph(wing,1.7,sun,9,h+1,-6);
+      }
+      M.bakeRig(wing,[]);wing.visible=false;
+      stages.push({wing,threshold:(tier*10+d+1)*250000});
+    }
   }
   function campus(k){
     const x=548+66*k,g=group(root,x,0,-110,0),c=colors[k];
@@ -159,7 +272,7 @@
     }
     road([[829,-139],[845,-136],[855,-110],[845,-84],[829,-81]],4.4,0x586776);
     for(let i=0;i<38;i++)grove(root,445+Math.sin(i*1.7)*10+i*1.4,-199+i*3.2,i);
-    for(let i=0;i<10;i++)quarter(i,buildings);
+    for(let i=0;i<10;i++){quarter(i,buildings);landmark(i);}
     for(let i=0;i<5;i++)campus(i);
     for(let i=0;i<=5;i++){
       const x=515+i*66;
@@ -180,7 +293,9 @@
   };
   M.cityFrame=function(w,dt){
     if(!w)return;
-    if(last!==w.clock){elapsed=0;last=w.clock;}
+    if(last!==w.clock){
+      const sales=w.city && w.city.books ? w.city.books[2] : 0;
+      for(const stage of stages)stage.wing.visible=sales>=stage.threshold;elapsed=0;last=w.clock;}
     elapsed=Math.min(.6,elapsed+dt);
     const t=(last+elapsed)%7200,h=Math.floor(t/300),v=Math.max(0,Math.min(1,(t%300-30)/120));
     const f=h>=17?1:(h%2===0?v:1-v);

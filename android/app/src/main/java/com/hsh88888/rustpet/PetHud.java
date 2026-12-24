@@ -342,9 +342,15 @@ public class PetHud {
             if (glue != null) glue.destination("fish");
         });
         addIconAuto("🧭", "지도와 목적지", iconSize, iconGap, v -> {
-            String[] places = {"전체 지도", "두 도시 전경", "미래시", "철도와 도로", "해솔역", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승"};
-            String[] keys = {"map", "twin", "mirae", "rail", "station", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable"};
+            String[] places = {"전체 지도", "두 도시 전경", "🚆 순환선 상행 탑승 · 밀어서 창밖 보기", "🚆 순환선 하행 탑승 · 밀어서 창밖 보기", "순환선 윤슬호역", "순환선 미래시역", "순환선 솔빛산역", "미래시", "미래시 테마 건물 10곳", "철도와 도로", "해솔역", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승"};
+            String[] keys = {"map", "twin", "loopUp", "loopDown", "loop0", "loop1", "loop2", "mirae", "landmarks", "rail", "station", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable"};
             new android.app.AlertDialog.Builder(ctx).setTitle("어디로 갈까요?").setItems(places, (dialog, i) -> {
+                if ("landmarks".equals(keys[i])) {
+                    String[] sites={"별빛 천문대","로봇 도서관","양자 통신국","수직 농장","태양광 발전관","바다 수족관","모빌리티 공방","빛의 공연장","구름 호텔","미래 시계탑"};
+                    new android.app.AlertDialog.Builder(ctx).setTitle("미래시 테마 건물").setItems(sites,(dlg,k)->{
+                        villageView(); if(glue!=null)glue.destination("land"+k); toast(sites[k]);
+                    }).show(); return;
+                }
                 if ("families".equals(keys[i])) { cityReport(); return; }
                 villageView();
                 if (glue != null) glue.destination(keys[i]);
@@ -1046,6 +1052,8 @@ public class PetHud {
         b.append("06:06~22:06 매시 06분 출발 · 30분 도착\n08시 출근 · 14시 만남 · 18시 귀가\n열차 2,000원 · 버스 1,200원\n\n");
         String[] labels = {"교통 수입", "해솔 특산품 매출", "미래 부품 매출"};
         for(int i=0;i<3;i++) b.append(labels[i]).append("  ").append(String.format(java.util.Locale.KOREA,"%,d원\n",MiniJson.l(accounts.get(i),0)));
+        long sales=MiniJson.l(accounts.get(2),0);
+        b.append("미래시 증축 ").append(Math.min(20,sales/250000)).append("/20 · 부품 매출 25만원마다 한 곳씩 두 차례 증축\n");
         List<Object> kids = MiniJson.asArray(world.city.get("children"));
         b.append("\n자녀 로봇 ").append(kids.size()).append("대\n두 도시의 교류 파트너가 세 번 이상 만나고 서로 친밀도가 70% 이상이면 아이가 태어나요.\n");
         String[] traits = {"다정","활발","호기심","소심","느긋","깐깐"};

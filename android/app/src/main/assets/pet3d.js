@@ -2154,6 +2154,7 @@
     var nx = ((cx - rect.left) / rect.width) * 2 - 1;
     var ny = -((cy - rect.top) / rect.height) * 2 + 1;
     raycaster.setFromCamera(new T.Vector2(nx, ny), camera);
+    if(app.eye<0 && app.interior<0 && MV.loop.pick(raycaster.ray,app.cam))return;
     if(app.eye<0 && app.interior<0 && MV.pickRidge(raycaster.ray)) return;
     var shoreHit = raycaster.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),new T.Vector3());
     if(shoreHit && app.eye<0 && app.interior<0 && MV.visitNorth(shoreHit)) return;

@@ -12,6 +12,60 @@
   const names=['윤슬호역','미래시역','솔빛산역'], colors=[0x087e91,0xd44b29,0x6252a2];
   const trains=[], wrap=d=>(d%L+L)%L;
   let ride=-1, yaw=0, pitch=0, time=0;
+  const express=[], platforms=[], labels=['순환선 상행','순환선 하행','해솔·미래 직행 1','해솔·미래 직행 2'];
+  let panel,previous;
+  function controls(label,options){
+    if(!panel){
+      panel=document.createElement('div');
+      panel.style.cssText='position:fixed;bottom:21%;left:50%;transform:translateX(-50%);z-index:50;background:#102e40ee;border:1px solid #ffffff55;color:white;font:600 14px sans-serif;text-align:center;padding:9px 12px;border-radius:19px;white-space:nowrap;box-shadow:0 5px 18px #09243550';
+      document.body.appendChild(panel);
+    }
+    panel.style.display='block';panel.textContent='';
+    const title=document.createElement('div');title.textContent=label;panel.appendChild(title);
+    for(const [text,click] of options){
+      const b=document.createElement('button');b.textContent=text;
+      b.style.cssText='font:bold 14px sans-serif;color:#102e40;background:'+(text==='닫기'?'#d2dfdf':'#ffcf68')+';margin:7px 3px 0;padding:11px 14px;border-radius:22px;border:0';
+      b.onclick=click;panel.appendChild(b);
+    }
+  }
+  function board(i,cam){
+    if(ride<0)previous=Object.assign({},cam);
+    ride=i;yaw=0;pitch=-.11;
+    controls(labels[i],[
+      ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
+      ['하차',()=>{ride=-1;Object.assign(cam,previous);panel.style.display='none';}]
+    ]);
+  }
+  function pick(ray,cam){
+    const inverse=new T.Matrix4(), local=new T.Ray(), hit=new V(), bounds=new T.Box3();
+    let best=Infinity,choice;
+    function test(g,w,h,l,item){
+      g.updateWorldMatrix(true,false);
+      local.copy(ray).applyMatrix4(inverse.copy(g.matrixWorld).invert());
+      bounds.min.set(-w,0,-l);bounds.max.set(w,h,l);
+      if(!local.intersectBox(bounds,hit))return;
+      const distance=hit.applyMatrix4(g.matrixWorld).distanceTo(ray.origin);
+      if(distance<best){best=distance;choice=item;}
+    }
+    trains.concat(express).forEach((cars,i)=>cars.forEach(g=>test(g,2,4.2,4.8,i)));
+    if(choice===undefined)for(const p of platforms)test(p.g,p.w,p.h,p.l,p);
+    if(choice===undefined){if(panel)panel.style.display='none';return false;}
+    const direct=typeof choice==='number';
+    const options=direct?[['탑승',()=>board(choice,cam)]]:
+      choice.ids.map(i=>[(i<2?(i?'하행':'상행'):(i-1)+'호차')+' 탑승',()=>board(i,cam)]);
+    options.push(['닫기',()=>panel.style.display='none']);
+    controls(direct?labels[choice]:choice.name,options);
+    return true;
+  }
+  function commuter(parent,i){
+    const cars=[];
+    for(let j=0;j<3;j++){
+      const car=coach(i,j);
+      parent.add(car);car.scale.set(.83,.88,.85);
+      car.position.x=(1-j)*8.3;car.rotation.y=Math.PI/2;cars.push(car);
+    }
+    express.push(cars);
+  }
   function point(d,offset){
     const u=wrap(d)/L,p=line.getPointAt(u),t=line.getTangentAt(u);
     return [p.x-t.z*offset,p.z+t.x*offset,Math.atan2(t.x,t.z)];
@@ -36,6 +90,7 @@
       box(g,4.6,.4,5.6,ivory,s*11,5,0);
       box(g,1.8,3,4.3,ink,s*11,1.5-H,0);
     }
+    platforms.push({g,w:13,h:9,l:21,name:names[i],ids:[0,1]});
     box(g,26,.55,4,ivory,0,6,0);
     M.textPlane(g,[names[i]],10,0,7.8,2.1,{color:'#fff',bg:'#163452',px:96});
   }
@@ -70,6 +125,58 @@
       M.sph(head,.085,0xffbb44,0,.38,.45);
       g.userData.head=head;
     }
+    // Door frames, maintenance hatches, light strips and a continuous underframe.
+    const alloy=0x9eafba,brass=0xf6b650;
+    box(g,2.65,.38,8.9,ink,0,.51,0);
+    box(g,2.21,.24,3.3,alloy,0,3.84,-.8);
+    for(let k=-4;k<=4;k++)box(g,1.79,.055,.085,ink,0,3.98,k*.29-.8);
+    for(const s of [-1,1]){
+      box(g,.15,1.22,8.6,ivory,s*1.57,1.3,0);
+      box(g,.14,.18,8.72,c,s*1.64,1.56,0);
+      box(g,.16,.13,8.73,ink,s*1.55,1.94,0);
+      box(g,.17,.19,8.76,ink,s*1.55,3.17,0);
+      box(g,.19,.04,8,0xfff1c3,s*.98,3.24,0);
+      box(g,.09,.035,8.4,brass,s*1.23,1.5,0);
+      for(let k=-1;k<=1;k++)box(g,.026,.03,8.28,0x38546b,k*.54,1.497,0);
+      for(const z of [-3.4,-2.56,2.56,3.4]){
+        M.cyl(g,.42,.42,.28,ink,s*1.29,.48,z,{rz:Math.PI/2,seg:12});
+        M.cyl(g,.22,.22,.08,alloy,s*1.46,.48,z,{rz:Math.PI/2,seg:10});
+      }
+      for(let k=0;k<2;k++){
+        const z=-3.74+k;
+        box(g,.11,2.53,.96,c,s*1.66,1.95,z);
+        box(g,.15,1.12,.72,ink,s*1.66,2.51,z);
+        box(g,.17,.92,.55,0x548ea6,s*1.66,2.51,z);
+      }
+      if(j)for(let k=0;k<3;k++){
+        box(g,.16,1.14,1.54,0x385275,s*1.39,2.16,k*2.05-1.22);
+        box(g,.35,.2,1.4,ivory,s*1.28,2.74,k*2.05-1.22);
+      }
+    }
+    box(g,1.97,.42,.68,ink,0,.83,-4.49);
+    if(!j){
+      box(g,3.1,.14,.16,ink,0,3.14,4.27);
+      for(let s of [-1,1]){
+        box(g,.14,1.37,.18,ivory,s*1.44,2.51,4.28,{rx:-.11});
+        box(g,.72,.11,.2,brass,s*.81,3.12,4.4);
+        box(g,.07,.81,.08,alloy,s*1.25,1.84,3.33);
+        box(g,.17,.09,.44,ink,s*1.25,2.26,3.26);
+      }
+      // Canted instrument cluster, facing the observer.
+      box(g,1.32,.68,.15,ink,-.69,1.99,3.72,{rx:.18});
+      box(g,.57,.36,.08,0x0b6778,-.97,2,3.61,{rx:.18});
+      for(let k=0;k<6;k++)box(g,.042,.06+k*.033,.025,0x5bffff,-1.18+k*.08,1.93+k*.016,3.55);
+      M.cyl(g,.246,.246,.095,alloy,-.36,2,3.61,{rx:Math.PI/2});
+      M.cyl(g,.199,.199,.11,ink,-.36,2,3.58,{rx:Math.PI/2});
+      for(let k=-3;k<=3;k++)box(g,.022,.055,.015,ivory,-.36+.16*Math.sin(k*.64),2+.16*Math.cos(k*.64),3.51,{rz:-k*.64});
+      box(g,.023,.17,.018,brass,-.41,2.06,3.49,{rz:.73});
+      box(g,.46,.47,.055,ink,.55,1.88,2.31);
+      for(let k=0;k<3;k++)box(g,.32,.033,.038,alloy,.55,1.85+k*.084,2.27);
+      for(let s of [-1,1]){
+        M.sph(g,.118,brass,.55+s*.34,1.99,2.59);
+        box(g,.17,.35,.21,ink,.55+s*.19,1.62,2.47);
+      }
+    }
     M.bakeRig(g,[]);
     return g;
   }
@@ -91,6 +198,8 @@
     return 0;
   }
   M.loop={
+    pick,commuter,
+    terminal(g,name){platforms.push({g,name,w:16,h:10,l:8,ids:[2,3]});},
     build(){
       const samples=Array.from({length:1152},(_,i)=>L*i/1152);
       function strip(off,w,h,c){
@@ -123,8 +232,9 @@
       });
     },
     select(name,cam){
+      if(panel)panel.style.display='none';
       ride=-1;yaw=0;pitch=-.11;
-      if(name==='loopUp'||name==='loopDown'){ride=+(name==='loopDown');return true;}
+      if(name==='loopUp'||name==='loopDown'){board(+(name==='loopDown'),cam);return true;}
       if(!/^loop[012]$/.test(name))return false;
       const [x,z,a]=point(stops[+name.slice(-1)],0);
       Object.assign(cam,{tx:x,tz:z,ty:H+2,dist:75,az:a+.54,el:.47});return true;
@@ -132,7 +242,9 @@
     active:()=>ride>=0,
     drag(dx,dy){yaw-=dx*.007;pitch=Math.max(-.54,Math.min(.38,pitch+dy*.004));},
     view(camera){
-      const g=trains[ride][0],a=g.rotation.y+yaw;
+      const g=(ride<2?trains[ride]:express[ride-2])[0];
+      const a=g.rotation.y+(ride<2?0:g.parent.rotation.y)+yaw;
+      g.updateWorldMatrix(true,false);
       camera.position.copy(g.localToWorld(new V(-.28,2.8,-.78)));
       camera.lookAt(camera.position.clone().add(new V(Math.sin(a),Math.tan(pitch),Math.cos(a))));
     }

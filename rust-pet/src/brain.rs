@@ -111,9 +111,18 @@ impl PetBrain {
 
     /// 어절을 고르지 않고 신경망 확률만(옛 API 호환).
     pub fn predict(&self, text: &str, elapsed: &mut u64) -> [f32; OUT] {
+        // wasm32 에는 시계가 없다(std::time::Instant 가 trap) — 브라우저는 0 으로 둔다.
+        #[cfg(not(target_arch = "wasm32"))]
         let t0 = std::time::Instant::now();
         let p = self.inner.raw(None, text).probs;
-        *elapsed = t0.elapsed().as_nanos() as u64;
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            *elapsed = t0.elapsed().as_nanos() as u64;
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            *elapsed = 0;
+        }
         p
     }
 
@@ -196,9 +205,13 @@ impl PetBrain {
 
     /// 새로 켠 화면에 띄울 기본 반응 — 실제 신경망이 "안녕"에 반응한 결과.
     pub fn initial(&self) -> Reaction {
+        #[cfg(not(target_arch = "wasm32"))]
         let t0 = std::time::Instant::now();
         let tr = self.inner.raw(None, "안녕, 만나서 반가워");
+        #[cfg(not(target_arch = "wasm32"))]
         let infer_ns = t0.elapsed().as_nanos() as u64;
+        #[cfg(target_arch = "wasm32")]
+        let infer_ns = 0u64;
         let sums = emotion_sums(&tr.probs);
         let mut e = 0;
         for i in 1..EMOTION_COUNT {
@@ -232,6 +245,26 @@ impl PetBrain {
             experts: Vec::new(),
             remembered: false,
         }
+    }
+
+    /// 웹(WASM)에서 localStorage 로 옮길 때 쓰는 바이트 저장 — 파일 입출력 없이
+    /// brain_v2 의 저장 형식(RLLMBRN1)을 그대로 돌려준다.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.inner.to_bytes()
+    }
+
+    /// [`PetBrain::to_bytes`] 로 담은 바이트에서 두뇌를 되살린다. 형식이 안 맞으면 None.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        let inner = crate::brain_v2::Brain::from_bytes(bytes)?;
+        let learned = !inner.taught().is_empty();
+        Some(PetBrain {
+            inner,
+            learn_steps: 0,
+            corrections: 0,
+            praise: 0,
+            learned,
+            dir: None,
+        })
     }
 
     /// "모두에게" 가르친 문장 목록 — 마을이 비슷한 말을 떠올릴 때 쓴다.

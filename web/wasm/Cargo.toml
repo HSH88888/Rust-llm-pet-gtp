@@ -1,0 +1,24 @@
+[package]
+name = "rust-pet-web"
+version = "5.4.1"
+edition = "2021"
+rust-version = "1.70"
+description = "러스트 펫 마을 엔진(순수 러스트)을 브라우저에서 돌리는 wasm32-unknown-unknown 경계 — 외부 크레이트 0개"
+license = "MIT"
+publish = false
+
+[lib]
+name = "rust_pet_web"
+crate-type = ["cdylib"]
+
+# rust-pet 자체는 외부 크레이트 0개를 지킨다(tests/independent_test.rs). 이 래퍼도 wasm-bindgen 없이
+# C ABI 수출만 쓴다 — 브라우저 JS 가 WebAssembly.instantiate 로 곧바로 부른다.
+[dependencies]
+rust-pet = { path = "../../rust-pet" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

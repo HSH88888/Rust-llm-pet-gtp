@@ -1,0 +1,61 @@
+name: GTP web page (GitHub Pages)
+
+# [선택 · 지금은 쓰지 않음] Pickle GitHub App 토큰에는 workflows 쓰기 권한이 없어 .github/workflows 로는
+# 올리지 못했다. 지금은 GitHub Pages 가 main /docs 를 그대로 올리는 방식(./web/publish.sh)으로 배포한다.
+# 소유자가 이 파일을 .github/workflows/pages.yml 로 복사해 두면, main push 마다 Actions 가
+# wasm 을 새로 빌드해 web/dist 를 배포한다(그때는 docs/ 복사가 필요 없다).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: gtp-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add wasm target
+        run: rustup target add wasm32-unknown-unknown
+
+      - name: Build WASM engine and web page
+        run: |
+          chmod +x web/build.sh
+          ./web/build.sh
+
+      - name: Check the built page
+        run: |
+          test -s web/dist/index.html
+          test -s web/dist/rust-pet-web.wasm
+          test -s web/dist/pet3d.js
+          # 외부 CDN 의존 0건 — 외부 http(s) 스크립트/링크가 없어야 한다
+          if grep -nE '<script[^>]+src="https?://|href="https?://' web/dist/index.html; then
+            echo "external dependency found in index.html" >&2
+            exit 1
+          fi
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

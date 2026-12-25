@@ -5,6 +5,7 @@
 //! * `absorb(a, b)`: 로봇 a 가 로봇 b 의 성격을 조금 닮는다(교감).
 
 use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 
 use crate::corpus::full_corpus;
@@ -174,6 +175,38 @@ impl Brain {
         Ok(true)
     }
 
+    /// 파일 없이 바이트로 통째로 담는다 — 웹(WASM)의 localStorage 저장용.
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let saved = Saved {
+            model: self.model.clone(),
+            learned: self.personas.iter().map(|p| p.learned).collect(),
+            taught: self.taught.clone(),
+            affinity: self.affinity.clone(),
+        };
+        store::encode(&saved)
+    }
+
+    /// [`Brain::to_bytes`] 로 담은 바이트에서 되살린다. 판/구성이 안 맞으면 None.
+    pub fn from_bytes(bytes: &[u8]) -> Option<Self> {
+        let s = store::decode(bytes)?;
+        if s.model.cfg != Config::FULL {
+            return None;
+        }
+        let mut b = Self::fresh(s.model, None);
+        for (p, l) in b.personas.iter_mut().zip(s.learned) {
+            p.learned = l;
+        }
+        b.taught = s.taught;
+        let n = b.personas.len();
+        let old = s.affinity.len();
+        if old <= n && s.affinity.iter().all(|r| r.len() == old) {
+            for (dst, src) in b.affinity.iter_mut().zip(s.affinity) {
+                dst[..old].copy_from_slice(&src);
+            }
+        }
+        Some(b)
+    }
+
     /// 바뀐 것이 있을 때만 저장한다(교실이 몇 걸음마다·앱을 닫을 때 부른다).
     pub fn save_if_dirty(&mut self) -> std::io::Result<bool> {
         if !self.dirty {
@@ -340,9 +373,14 @@ impl Brain {
         let x = encode(text);
         let toks = tokenize(text);
         let pb = self.bias(robot);
+        // wasm32 에는 시계가 없다(std::time::Instant 가 trap) — 브라우저는 0 으로 둔다.
+        #[cfg(not(target_arch = "wasm32"))]
         let t0 = Instant::now();
         let tr = self.model.forward(&x, &toks, pb.as_ref());
+        #[cfg(not(target_arch = "wasm32"))]
         let infer_ns = t0.elapsed().as_nanos() as u64;
+        #[cfg(target_arch = "wasm32")]
+        let infer_ns = 0u64;
         let slot = self.mood_slot(robot);
         let eff = Self::effective(&x, &tr.probs);
         let mut mixed = [0.0f32; OUT];

@@ -3,12 +3,16 @@ package com.hsh88888.rustpet;
 import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Choreographer;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -110,17 +114,25 @@ public class PetHud {
     private LinearLayout chip;
     private TextView chipText;
     private TextView chromeText;
+    /** 요약 줄에 마지막으로 넣은 문구 — 전체 화면·실내에서 돌아올 때 다시 보여 준다. */
+    private String chromeLine = "";
     private EditText input;
     private TextView micButton;
 
     private FrameLayout labelsLayer;
-    private final List<TextView> labels = new ArrayList<>();
+    /** 로봇마다 지금 띄울 말풍선 — 이름표는 3D 스프라이트가 그리므로 말풍선만 만든다. */
     private final List<TextView> bubbles = new ArrayList<>();
     /** 로봇마다 지금 띄울 말풍선 글 — 비어 있으면 감춘다. */
     private final List<String> bubbleText = new ArrayList<>();
-    /** 글자가 바뀔 때만 재는 이름표·말풍선 크기 — 매 프레임 measure 하지 않는다. */
-    private final List<int[]> labelSize = new ArrayList<>();
+    /** 글자가 바뀔 때만 재는 말풍선 크기 — 매 프레임 measure 하지 않는다. */
     private final List<int[]> bubbleSize = new ArrayList<>();
+    /** 하나라도 띄울 말풍선이 있는가 — 없으면 매 프레임 좌표 계산을 건너뛴다. */
+    private boolean anyBubble;
+    /** 마지막으로 처리한 overlay 문자열 — 새 문자열이 왔을 때만 split·좌표 갱신. */
+    private String lastOverlayLine = "";
+    private int[] ovX = new int[0];
+    private int[] ovY = new int[0];
+    private int lastOverlayW, lastOverlayH;
 
     /** 전체 화면 — 위·아래 바를 모두 감춘다(다시 누르면 돌아온다). 기본은 꺼짐. */
     private boolean full;
@@ -192,6 +204,7 @@ public class PetHud {
             topBar.setPadding(dp(10), insetTop + dp(12), dp(10), 0);
             bubbleMinY = hudBubbleMinY(insetTop, iconSizePx, ctx.getResources().getDisplayMetrics().density);
         }
+        placeChrome();
         if (bottomBar != null && bottomBar.getLayoutParams() instanceof FrameLayout.LayoutParams) {
             FrameLayout.LayoutParams blp = (FrameLayout.LayoutParams) bottomBar.getLayoutParams();
             blp.bottomMargin = insetBottom + dp(6);
@@ -236,6 +249,24 @@ public class PetHud {
         d.setColor(color);
         d.setCornerRadius(radius);
         return d;
+    }
+
+    /** 눌림 물결이 있는 알약 배경(API 26+). 시각 모양·색은 pill() 과 같다. */
+    private static Drawable ripplePill(int color, float radius, int ripple) {
+        GradientDrawable shape = pill(color, radius);
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(0xFFFFFFFF);
+        mask.setCornerRadius(radius);
+        return new RippleDrawable(ColorStateList.valueOf(ripple), shape, mask);
+    }
+
+    /** 요약 줄을 아이콘 두 줄 바로 아래에 둔다 — 버튼 줄(topBar)과 분리된 root 자식이라
+     *  문구가 바뀌어도 상단 버튼 줄은 다시 배치되지 않는다. */
+    private void placeChrome() {
+        if (chromeText == null || !(chromeText.getLayoutParams() instanceof FrameLayout.LayoutParams)) return;
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) chromeText.getLayoutParams();
+        lp.topMargin = insetTop + dp(12) + iconSizePx * 2 + dp(6) + dp(2);
+        chromeText.setLayoutParams(lp);
     }
 
     // ------------------------------------------------------------ 화면 만들기
@@ -308,9 +339,7 @@ public class PetHud {
         View spacer = new View(ctx);
         top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
-        LinearLayout icons = new LinearLayout(ctx);
-        icons.setOrientation(LinearLayout.HORIZONTAL);
-        icons.setGravity(Gravity.CENTER_VERTICAL);
+        IconRow icons = new IconRow(ctx);
         addIcon(icons, "💰", "자산", iconSize, iconGap, v -> togglePanel(panelAsset));
         addIcon(icons, "📒", "장부", iconSize, iconGap, v -> togglePanel(panelLedger));
         addIcon(icons, "👁", "로봇 뷰", iconSize, iconGap, v -> toggleEyeView());
@@ -342,8 +371,8 @@ public class PetHud {
             if (glue != null) glue.destination("fish");
         });
         addIconAuto("🧭", "지도와 목적지", iconSize, iconGap, v -> {
-            String[] places = {"전체 지도", "두 도시 전경", "🚆 순환선 상행 탑승 · 밀어서 창밖 보기", "🚆 순환선 하행 탑승 · 밀어서 창밖 보기", "순환선 윤슬호역", "순환선 미래시역", "순환선 솔빛산역", "🛳 유람선 탑승", "해솔항", "미래항", "솔빛사항", "미래시", "미래시 중앙공원", "새봄마을 건설 현장", "대통령 찾기", "미래시 생활시설", "미래시 테마 건물 10곳", "철도와 도로", "해솔역", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승"};
-            String[] keys = {"map", "twin", "loopUp", "loopDown", "loop0", "loop1", "loop2", "cruise", "port0", "port1", "port2", "mirae", "central", "spring", "president", "amenities", "landmarks", "rail", "station", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable"};
+            String[] places = {"전체 지도", "두 도시 전경", "🚆 순환선 상행 탑승 · 밀어서 창밖 보기", "🚆 순환선 하행 탑승 · 밀어서 창밖 보기", "순환선 윤슬호역", "순환선 미래시역", "순환선 솔빛산역", "🛳 유람선 탑승", "해솔항", "미래항", "솔빛사항", "미래시", "미래시 중앙공원", "새봄마을 건설 현장", "대통령 찾기", "미래시 생활시설", "미래시 테마 건물 10곳", "철도와 도로", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승"};
+            String[] keys = {"map", "twin", "loopUp", "loopDown", "loop0", "loop1", "loop2", "cruise", "port0", "port1", "port2", "mirae", "central", "spring", "president", "amenities", "landmarks", "rail", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable"};
             new android.app.AlertDialog.Builder(ctx).setTitle("어디로 갈까요?").setItems(places, (dialog, i) -> {
                 if ("president".equals(keys[i]) || "spring".equals(keys[i])) {
                     if (world == null || world.city == null) return;
@@ -381,15 +410,19 @@ public class PetHud {
         soundBtn = addIconAuto("🔊", "효과음", iconSize, iconGap, v -> host.onSoundToggle());
         updateBtn = addIconAuto("⬆", "업데이트 확인", iconSize, iconGap, v -> host.onUpdateCheck());
 
-        LinearLayout.LayoutParams chlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        chlp.topMargin = dp(6);
-        chlp.leftMargin = dp(2);
-        topWrap.addView(chromeText, chlp);
         topBar = topWrap;
         FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
         root.addView(topBar, tlp);
+        // 요약 줄은 topBar 안에 넣지 않고 root 에 따로 얹는다 — 문구가 바뀌거나 숨겨져도
+        // 버튼들이 든 topBar 는 다시 레이아웃되지 않는다(높이 고정).
+        FrameLayout.LayoutParams chlp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(26), Gravity.TOP | Gravity.START);
+        chlp.leftMargin = dp(12);
+        chlp.rightMargin = dp(12);
+        chlp.topMargin = dp(12) + iconSize * 2 + dp(8);
+        chromeText.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(chromeText, chlp);
 
         // ---- 하단 바
         LinearLayout bottom = new LinearLayout(ctx);
@@ -535,7 +568,7 @@ public class PetHud {
         b.setGravity(Gravity.CENTER);
         b.setPadding(dp(sizeDp), dp(8), dp(sizeDp), dp(8));
         b.setSingleLine(true);
-        b.setBackground(pill(bg, dp(14)));
+        b.setBackground(ripplePill(bg, dp(14), 0x55FFFFFF));
         return b;
     }
 
@@ -651,6 +684,7 @@ public class PetHud {
         buildingIndex = got;
         refreshBuilding();
         buildingBar.setVisibility(View.VISIBLE);
+        refreshChrome();
         hidePanels();
         toast("문이 열렸어요 — 둘러보고 [✕ 건물 나가기]로 나와요");
     }
@@ -660,6 +694,7 @@ public class PetHud {
         if (glue != null) glue.exitBuilding();
         buildingIndex = -1;
         buildingBar.setVisibility(View.GONE);
+        refreshChrome();
         refreshBubbleText();
         toast("마을로 나왔어요");
     }
@@ -742,12 +777,102 @@ public class PetHud {
         b.setTextSize(size <= dp(34) ? 15f : 16.5f);
         b.setGravity(Gravity.CENTER);
         b.setContentDescription(desc);
-        b.setBackground(pill(0xE6FFFFFF, size));
+        b.setBackground(ripplePill(0xE6FFFFFF, size, 0x66263244));
+        b.setClickable(true);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
         lp.leftMargin = gap;
         row.addView(b, lp);
         b.setOnClickListener(click);
         return b;
+    }
+
+    /**
+     * 아이콘 줄 — 시각 동그라미 크기·간격은 그대로 두고, 손가락은 동그라미마다 48dp 안팎의
+     * 넉넉한 영역으로 받는다. 동그라미 사이 틈새(hit target 사이)도 이 줄이 받아서 뒤쪽
+     * 3D 화면으로 터치가 새지 않는다.
+     */
+    private final class IconRow extends LinearLayout {
+        private final int minTouchPx = Math.round(48 * ctx.getResources().getDisplayMetrics().density);
+        private View pressed;
+
+        IconRow(android.content.Context c) {
+            super(c);
+            setOrientation(LinearLayout.HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+        }
+
+        private View nearest(float x, float y) {
+            View best = null;
+            float bestD = Float.MAX_VALUE;
+            for (int i = 0; i < getChildCount(); i++) {
+                View ch = getChildAt(i);
+                if (ch.getVisibility() != View.VISIBLE) continue;
+                float cx = ch.getLeft() + ch.getWidth() * 0.5f;
+                float cy = ch.getTop() + ch.getHeight() * 0.5f;
+                float hw = Math.max(ch.getWidth(), minTouchPx) * 0.5f;
+                float hh = Math.max(ch.getHeight(), minTouchPx) * 0.5f;
+                if (Math.abs(x - cx) <= hw && Math.abs(y - cy) <= hh) {
+                    float d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+                    if (d < bestD) { bestD = d; best = ch; }
+                }
+            }
+            return best;
+        }
+
+        private void forward(View ch, MotionEvent ev, boolean clamp) {
+            MotionEvent copy = MotionEvent.obtain(ev);
+            float lx = ev.getX() - ch.getLeft();
+            float ly = ev.getY() - ch.getTop();
+            if (clamp) {
+                lx = Math.max(1f, Math.min(ch.getWidth() - 1f, lx));
+                ly = Math.max(1f, Math.min(ch.getHeight() - 1f, ly));
+            }
+            copy.setLocation(lx, ly);
+            ch.dispatchTouchEvent(copy);
+            copy.recycle();
+        }
+
+        private void cancelPressed() {
+            if (pressed == null) return;
+            MotionEvent ev = MotionEvent.obtain(0, 0, MotionEvent.ACTION_CANCEL, 1f, 1f, 0);
+            forward(pressed, ev, false);
+            ev.recycle();
+            pressed = null;
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                cancelPressed();
+                pressed = nearest(ev.getX(), ev.getY());
+                if (pressed == null) return false;
+                forward(pressed, ev, false);
+                return true;
+            }
+            if (pressed != null) {
+                if (action == MotionEvent.ACTION_MOVE) {
+                    if (nearest(ev.getX(), ev.getY()) != pressed) { cancelPressed(); return true; }
+                    forward(pressed, ev, true);
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_UP) {
+                    View up = pressed;
+                    pressed = null;
+                    if (nearest(ev.getX(), ev.getY()) != up) {
+                        MotionEvent c = MotionEvent.obtain(ev);
+                        c.setAction(MotionEvent.ACTION_CANCEL);
+                        forward(up, c, false);
+                        c.recycle();
+                        return true;
+                    }
+                    forward(up, ev, true);
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_CANCEL) { cancelPressed(); return true; }
+            }
+            return super.dispatchTouchEvent(ev);
+        }
     }
 
     /**
@@ -757,8 +882,7 @@ public class PetHud {
     private TextView addIconAuto(String glyph, String desc, int size, int gap, View.OnClickListener click) {
         if (iconRows == null) return null;
         if (iconRowLast == null || iconRowLast.getChildCount() >= 6) {
-            LinearLayout row = new LinearLayout(ctx);
-            row.setOrientation(LinearLayout.HORIZONTAL);
+            IconRow row = new IconRow(ctx);
             row.setGravity(Gravity.END);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1121,22 +1245,8 @@ public class PetHud {
             sub.setText(subLine);
             input.setHint(sel.name + "에게 말해 보세요...");
         }
+        // 이름표는 3D 머리 위 스프라이트가 그리므로 HUD 에서는 200개를 매번 measure 하지 않는다.
         ensureLabels(snapshot.pets.size());
-        for (int i = 0; i < labels.size() && i < snapshot.pets.size(); i++) {
-            WorldPet p = snapshot.pets.get(i);
-            TextView t = labels.get(i);
-            // 이름표는 3D(머리 위 스프라이트)가 이름+금액으로 그린다 — 여기서는 겹치지 않게 뺀다.
-            t.setText("");
-            boolean on = i == selected;
-            t.setTextSize(on ? 11f : 9.5f);
-            t.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
-            t.setTextColor(on ? 0xFF1B1720 : 0xFF3A3444);
-            t.setBackground(pill(on ? 0xFFFFF3C8 : 0xD9FFFFFF, dp(9)));
-            t.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-            int[] size = labelSize.get(i);
-            size[0] = t.getMeasuredWidth();
-            size[1] = t.getMeasuredHeight();
-        }
         refreshBubbleText();
         startFrameSync();
         refreshEyeBar();
@@ -1151,20 +1261,8 @@ public class PetHud {
     }
 
     private void ensureLabels(int count) {
-        while (labels.size() < count) {
-            final int idx = labels.size();
-            TextView t = new TextView(ctx);
-            t.setTextSize(10f);
-            t.setTextColor(0xFF2C2733);
-            t.setBackground(pill(0xE6FFFFFF, dp(9)));
-            t.setPadding(dp(6), dp(1), dp(6), dp(1));
-            // 이름표를 직접 눌러도 그 로봇이 선택된다(3D 레이캐스트가 빗나가도).
-            t.setOnClickListener(v -> onPick(idx));
-            labelsLayer.addView(t, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            labels.add(t);
-            labelSize.add(new int[]{0, 0});
-
+        while (bubbles.size() < count) {
+            final int idx = bubbles.size();
             TextView b = new TextView(ctx);
             b.setTextSize(11f);
             b.setTextColor(0xFF2C2733);
@@ -1185,6 +1283,8 @@ public class PetHud {
     private void refreshBubbleText() {
         if (world == null) return;
         ensureLabels(world.pets.size());
+        boolean any = false;
+        boolean changed = false;
         for (int i = 0; i < world.pets.size(); i++) {
             WorldPet p = world.pets.get(i);
             String text = "";
@@ -1203,8 +1303,10 @@ public class PetHud {
                     text = code == null || code.isEmpty() ? glyph : glyph + " " + code;
                 }
             }
+            if (!text.isEmpty()) any = true;
             if (i < bubbleText.size() && !text.equals(bubbleText.get(i))) {
                 bubbleText.set(i, text);
+                changed = true;
                 TextView b = bubbles.get(i);
                 b.setText(text);
                 b.setVisibility(View.GONE);
@@ -1216,6 +1318,9 @@ public class PetHud {
                 }
             }
         }
+        anyBubble = any;
+        // 말풍선 글이 바뀌면 같은 overlay 좌표라도 한 번 더 배치한다.
+        if (changed) lastOverlayLine = "";
     }
 
     private void place(TextView v, float x, float y) {
@@ -1223,68 +1328,69 @@ public class PetHud {
         v.setY(y);
     }
 
-    /** 이름표·말풍선을 러스트가 준 이번 프레임 좌표로 옮긴다(월드 락 없이 한 번의 JNI). */
+    /**
+     * 말풍선을 러스트가 준 이번 프레임 좌표로 옮긴다 — 60fps 프레임마다 불리므로
+     *  · 띄울 말풍선이 하나도 없으면 즉시 빠져나가고
+     *  · 새 overlay 문자열이 왔을 때만 숫자를 읽고(문자열 split 없이 훑는다)
+     *  · 화면에 보이는 말풍선만 다시 놓는다.
+     */
     private void positionLabels() {
         if (world == null || observer || labelsLayer.getVisibility() != View.VISIBLE) return;
         int w = root.getWidth();
         int h = root.getHeight();
         if (w <= 0 || h <= 0) return;
         if (glue == null) return;
+        if (!anyBubble) return;
         String line = glue.overlay();
         if (line == null || line.isEmpty()) return;
-        String[] parts = line.split(" ");
-        for (int i = 0; i < labels.size(); i++) {
-            TextView t = labels.get(i);
-            TextView b = i < bubbles.size() ? bubbles.get(i) : null;
-            if (i >= parts.length || i >= world.pets.size() || "x".equals(parts[i])) {
-                t.setVisibility(View.GONE);
-                if (b != null) b.setVisibility(View.GONE);
-                continue;
-            }
-            int comma = parts[i].indexOf(',');
-            if (comma <= 0) {
-                t.setVisibility(View.GONE);
-                if (b != null) b.setVisibility(View.GONE);
-                continue;
-            }
-            float px;
-            float py;
-            try {
-                px = Float.parseFloat(parts[i].substring(0, comma));
-                py = Float.parseFloat(parts[i].substring(comma + 1));
-            } catch (NumberFormatException e) {
-                t.setVisibility(View.GONE);
-                if (b != null) b.setVisibility(View.GONE);
-                continue;
-            }
-            if (px < -60 || py < -60 || px > w + 60 || py > h + 60) {
-                t.setVisibility(View.GONE);
-                if (b != null) b.setVisibility(View.GONE);
-                continue;
-            }
-            // 이름표 — 머리 바로 위
-            int[] ls = i < labelSize.size() ? labelSize.get(i) : null;
-            int lw = ls == null || ls[0] == 0 ? t.getMeasuredWidth() : ls[0];
-            int lh = ls == null || ls[1] == 0 ? t.getMeasuredHeight() : ls[1];
-            // 이름표는 3D 스프라이트가 그린다 — 여기서는 자리만 계산하고 띄우지 않는다.
-            t.setVisibility(View.GONE);
-            // 말풍선 — 이름표 위
-            if (b != null) {
-                String text = i < bubbleText.size() ? bubbleText.get(i) : "";
-                if (text.isEmpty()) {
-                    b.setVisibility(View.GONE);
-                } else {
-                    int[] bs = i < bubbleSize.size() ? bubbleSize.get(i) : null;
-                    int bw = bs == null || bs[0] == 0 ? b.getMeasuredWidth() : bs[0];
-                    int bh = bs == null || bs[1] == 0 ? b.getMeasuredHeight() : bs[1];
-                    b.setVisibility(View.VISIBLE);
-                    float bx = Math.max(dp(6), Math.min(w - bw - dp(6), px - bw * 0.5f));
-                    // 요약 줄이 떠 있으면 그 아래로 내린다 — 말풍선이 요약 줄을 덮지 않게.
-                    int minY = Math.max(dp(46), bubbleMinY) + (chromeText != null && chromeText.getVisibility() == View.VISIBLE ? dp(18) : 0);
-                    float by = Math.max(minY, py - dp(18) - lh - bh - dp(4));
-                    place(b, bx, by);
+        if (line.equals(lastOverlayLine) && w == lastOverlayW && h == lastOverlayH) return;
+        lastOverlayLine = line;
+        lastOverlayW = w;
+        lastOverlayH = h;
+        int n = world.pets.size();
+        if (ovX.length < n) { ovX = new int[n]; ovY = new int[n]; }
+        int pos = 0, idx = 0;
+        while (idx < n) {
+            int sp = line.indexOf(' ', pos);
+            int end = sp < 0 ? line.length() : sp;
+            ovX[idx] = Integer.MIN_VALUE;
+            if (end - pos >= 3) {
+                int comma = line.indexOf(',', pos);
+                if (comma > pos && comma < end) {
+                    try {
+                        ovX[idx] = Math.round(Float.parseFloat(line.substring(pos, comma)));
+                        ovY[idx] = Math.round(Float.parseFloat(line.substring(comma + 1, end)));
+                    } catch (NumberFormatException ignored) {
+                        ovX[idx] = Integer.MIN_VALUE;
+                    }
                 }
             }
+            idx++;
+            if (sp < 0) break;
+            pos = sp + 1;
+        }
+        for (int i = idx; i < n; i++) ovX[i] = Integer.MIN_VALUE;
+        int lh = dp(22);
+        int minY = Math.max(dp(46), bubbleMinY)
+                + (chromeText != null && chromeText.getVisibility() == View.VISIBLE ? dp(18) : 0);
+        int sz = Math.min(n, bubbles.size());
+        for (int i = 0; i < sz; i++) {
+            TextView b = bubbles.get(i);
+            String text = i < bubbleText.size() ? bubbleText.get(i) : "";
+            int px = ovX[i], py = ovY[i];
+            if (text.isEmpty() || px == Integer.MIN_VALUE
+                    || px < -60 || py < -60 || px > w + 60 || py > h + 60) {
+                if (b.getVisibility() == View.VISIBLE) b.setVisibility(View.GONE);
+                continue;
+            }
+            int[] bs = bubbleSize.get(i);
+            int bw = bs[0] == 0 ? b.getMeasuredWidth() : bs[0];
+            int bh = bs[1] == 0 ? b.getMeasuredHeight() : bs[1];
+            if (b.getVisibility() != View.VISIBLE) b.setVisibility(View.VISIBLE);
+            float bx = Math.max(dp(6), Math.min(w - bw - dp(6), px - bw * 0.5f));
+            float by = Math.max(minY, py - dp(18) - lh - bh - dp(4));
+            b.setX(bx);
+            b.setY(by);
         }
     }
 
@@ -1300,12 +1406,17 @@ public class PetHud {
     }
 
     public void setChrome(String line) {
-        // 건물 실내에서는 위쪽 막대가 이름·상태를 보여 주므로 요약 줄은 감춘다.
-        if (line == null || line.isEmpty() || inBuilding() || full) {
-            chromeText.setVisibility(View.GONE);
-            return;
-        }
-        chromeText.setText(line);
+        if (line == null || line.isEmpty()) { chromeText.setVisibility(View.GONE); return; }
+        chromeLine = line;
+        refreshChrome();
+    }
+
+    /** 요약 줄 표시 여부 — 전체 화면·관찰자·건물 실내에서는 감춘다. 문구가 같으면 setText 도 하지 않는다. */
+    private void refreshChrome() {
+        if (chromeText == null) return;
+        boolean show = !full && !observer && !inBuilding() && !chromeLine.isEmpty();
+        if (!show) { chromeText.setVisibility(View.GONE); return; }
+        if (!chromeLine.contentEquals(chromeText.getText())) chromeText.setText(chromeLine);
         chromeText.setVisibility(View.VISIBLE);
     }
 
@@ -1340,7 +1451,7 @@ public class PetHud {
 
     public void setMicState(boolean on) {
         micButton.setText(on ? "듣는 중…" : "말하기");
-        micButton.setBackground(pill(on ? 0xFFE85C6A : 0xFF4E86E8, dp(14)));
+        micButton.setBackground(ripplePill(on ? 0xFFE85C6A : 0xFF4E86E8, dp(14), 0x55FFFFFF));
     }
 
     public void setListening(boolean on) {
@@ -1365,12 +1476,8 @@ public class PetHud {
         int vis = on ? View.GONE : View.VISIBLE;
         topBar.setVisibility(vis);
         bottomBar.setVisibility(vis);
-        if (on) {
-            chromeText.setVisibility(View.GONE);
-            hidePanels();
-        } else {
-            if (world != null && !inBuilding()) chromeText.setVisibility(View.VISIBLE);
-        }
+        if (on) hidePanels();
+        refreshChrome();
         if (eyeBar != null) {
             if (on) eyeBar.setVisibility(View.GONE);
             else refreshEyeBar();
@@ -1395,8 +1502,9 @@ public class PetHud {
         topBar.setVisibility(vis);
         bottomBar.setVisibility(vis);
         labelsLayer.setVisibility(vis);
-        if (on) chromeText.setVisibility(View.GONE);
+        lastOverlayLine = "";
         if (on) hidePanels();
+        refreshChrome();
         if (eyeBar != null) eyeBar.setVisibility(View.GONE);
         if (buildingBar != null) buildingBar.setVisibility(View.GONE);
         if (!on) {

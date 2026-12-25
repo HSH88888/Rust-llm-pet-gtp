@@ -2315,7 +2315,7 @@
     updateEffects(dt);
     // 호수 물결 — 텍스처를 아주 천천히 흘려 수면이 반짝이게 한다(그리기 호출은 그대로).
     MV.fishing.tick(app.clock);
-    MV.cityFrame(app.world,dt);
+    MV.cityFrame(app.world,dt,app.robots);
     MV.loop.tick(dt);
     if (MV.lakeTex) {
       MV.lakeTex.offset.x = (app.clock * 0.006) % 1;
@@ -2484,6 +2484,7 @@
     animateTalks();
     spawnEmotionEffects(dt);
     updateEffects(dt);
+    MV.cityFrame(app.world, dt, app.robots);
     return app.robots.map(function (r) {
       return r ? { x: r.group.position.x, z: r.group.position.z, face: r.face, vis: r.group.visible } : null;
     });

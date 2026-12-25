@@ -124,7 +124,8 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
         });
     }
 
-    private static String quote(String s) {
+    /** JSON 문자열을 JS 문자열 리터럴로 이스케이프한다 — 무거운 장면은 백그라운드 스레드에서 부른다. */
+    static String quote(String s) {
         StringBuilder b = new StringBuilder(s.length() + 16);
         b.append('"');
         for (int i = 0; i < s.length(); i++) {
@@ -166,10 +167,19 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
     /** 월드 스냅샷(JSON) 을 화면에 넘긴다. */
     public void push(String json) {
         if (json == null || json.isEmpty()) return;
+        pushQuoted(json, quote(json));
+    }
+
+    /**
+     * push() 와 같지만 미리 이스케이프한 문자열을 그대로 쓴다 — 이스케이프(장면 전체를 훑는
+     * 비용)를 호출한 백그라운드 스레드에서 끝내고 UI 스레드에는 evaluateJavascript 만 남긴다.
+     */
+    public void pushQuoted(String json, String quoted) {
+        if (json == null || json.isEmpty() || quoted == null) return;
         lastJson = json;
         if (!pageReady) return;
         sendScene();
-        js("window.PetApp && PetApp.push(" + quote(json) + ")");
+        js("window.PetApp && PetApp.push(" + quoted + ")");
     }
 
     @Override

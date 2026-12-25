@@ -25,7 +25,7 @@ console.log({L,period,min,centres,stops});assert(min>4.2&&centres>9.2);
 // Run the actual landmark builder with lightweight geometry stubs.
 const noop=()=>{};
 Object.assign(M,{far:new T.Group(),actors:new T.Group(),box:noop,rbox:noop,cyl:noop,sph:()=>new T.Group(),
-  textPlane:noop,bakeStatic:noop,buildThemePark:noop,flowers:noop,bush:noop,bench:noop,lamp:noop,tree:noop,ribbon:noop,bakeRig:noop,mat:()=>new T.MeshBasicMaterial(),
+  textPlane:noop,bakeStatic:noop,flatten:noop,buildThemePark:noop,flowers:noop,bush:noop,bench:noop,lamp:noop,tree:noop,ribbon:noop,bakeRig:noop,mat:()=>new T.MeshBasicMaterial(),
   group(parent,x,y,z,a){const g=new T.Group();g.position.set(x,y,z);g.rotation.y=a;parent.add(g);return g;}});
 eval(fs.readFileSync(__dirname+"/../android/app/src/main/assets/loop.js","utf8"));
 eval(fs.readFileSync(__dirname+'/../android/app/src/main/assets/mirae.js','utf8').replace('const works=[]','const works=M.works=[]').replace('const stages=[]','const stages=M.stages=[]'));
@@ -75,17 +75,17 @@ for(const d of stops){
   rideAt(x,z,'상행 탑승');rideAt(x,z,'하행 탑승');
 }
 M.loop.tick(18);
-assert(drivers.length===4 && drivers.every(d=>d.now===18000 && !d.label.visible));
+// 외곽 순환선 열차 2편만 운행한다(다리 위 직행 열차는 역 4곳 제거와 함께 없앴다).
+assert(drivers.length===2 && drivers.every(d=>d.now===18000 && !d.label.visible));
 for(let i=0;i<2;i++){
   const [x,z]=point(position(i,18),i?-2.25:2.25);
   rideAt(x,z,'탑승');
 }
 M.cityFrame({clock:90,city:{books:[0,0,0]}},0);
-for(let z of [-111.7,-108.3])rideAt(370,z,'탑승');
-for(let x of [240,500]){
-  const ray=new T.Ray(new T.Vector3(x,200,-104),new T.Vector3(0,-1,0));
-  buttons.clear();assert(M.loop.pick(ray,cam));
-  assert(buttons.has('1호차 탑승')&&buttons.has('2호차 탑승'));
+// 다리 양끝 역 4곳이 없어졌으므로 그 자리에서 열차를 태우는 화면(hit)이 없어야 한다.
+for(let z of [-111.7,-108.3]){buttons.clear();assert(!M.loop.pick(new T.Ray(new T.Vector3(370,200,z),new T.Vector3(0,-1,0)),cam));}
+for(let x of [240,500])for(let z of [-104,-56]){
+  buttons.clear();assert(!M.loop.pick(new T.Ray(new T.Vector3(x,200,z),new T.Vector3(0,-1,0)),cam));
 }
 console.log('Board and exit checks passed');
 for(let stage=0;stage<=6;stage++){

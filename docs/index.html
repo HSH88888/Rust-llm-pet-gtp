@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#bfe4ff">
+<meta name="description" content="러스트 펫 GTP v5.4.1 — 순수 러스트 WASM으로 돌아가는 해솔마을과 미래시 3D 로봇 마을">
+<title>🐾 러스트 펫 GTP v5.4.1 — 해솔마을과 미래시</title>
+<link rel="stylesheet" href="web.css">
+<!-- 외부 CDN 0건 — 모든 스크립트·엔진은 이 페이지 옆에 있다. -->
+</head>
+<body>
+  <div id="stage"><canvas id="gl"></canvas></div>
+  <div id="bubbles" aria-hidden="true"></div>
+  <div id="err" hidden></div>
+
+  <!-- ───────── 상단: 시계 칩·요약 / 오른쪽 위 패널 버튼 ───────── -->
+  <header id="top">
+    <div id="topLeft">
+      <div id="clockChip"><span id="clockText">🌙 1일 06:00</span></div>
+      <div id="summary">마을을 준비하는 중…</div>
+    </div>
+    <nav id="icons" aria-label="마을 메뉴">
+      <button class="icon" type="button" data-act="asset" title="마을 자산" aria-label="마을 자산">💰</button>
+      <button class="icon" type="button" data-act="ledger" title="마을 장부" aria-label="마을 장부">📒</button>
+      <button class="icon" type="button" data-act="eye" title="로봇 뷰" aria-label="로봇 뷰">👁</button>
+      <button class="icon" type="button" data-act="home" title="마을 전체" aria-label="마을 전체">🏠</button>
+      <button class="icon" type="button" data-act="garage" title="차고·수리소" aria-label="차고·수리소">🚗</button>
+      <button class="icon" type="button" data-act="full" title="전체 화면" aria-label="전체 화면">⛶</button>
+    </nav>
+  </header>
+
+  <!-- 1인칭(로봇 뷰) 막대 -->
+  <div id="eyeBar" hidden>
+    <span id="eyeName">🤖 로봇</span>
+    <button type="button" id="eyePrev" class="barBtn">‹ 이전</button>
+    <button type="button" id="eyeNext" class="barBtn">다음 ›</button>
+    <button type="button" id="eyeExit" class="barBtn dark">✕ 마을 시점</button>
+  </div>
+
+  <!-- 건물 실내 막대 -->
+  <div id="buildingBar" hidden>
+    <div class="bb-head">
+      <b id="buildingTitle">🏠 건물</b>
+      <button type="button" id="buildingExit" class="barBtn dark">✕ 건물 나가기</button>
+    </div>
+    <div id="buildingSub"></div>
+    <div id="buildingDetail"></div>
+  </div>
+
+  <!-- 패널: 💰 📒 🚗 -->
+  <aside id="panel" hidden aria-live="polite">
+    <div class="panel-head">
+      <b id="panelTitle"></b>
+      <button type="button" id="panelClose">닫기</button>
+    </div>
+    <div id="panelTabs" hidden></div>
+    <div id="panelBody"></div>
+  </aside>
+
+  <!-- ───────── 하단: 선택 로봇 · 말하기/가르치기 · 저장 안내 ───────── -->
+  <footer id="bottom">
+    <div id="selLine">
+      <span id="selChip">🐾 마을</span>
+      <span id="selSub"></span>
+    </div>
+    <form id="sayForm" autocomplete="off">
+      <input id="sayInput" type="text" maxlength="200" placeholder="로봇에게 말해 보세요…" enterkeyhint="send">
+      <button id="sayBtn" type="submit">말하기</button>
+      <button id="teachBtn" type="button">가르치기</button>
+    </form>
+    <div id="saveLine">
+      <span id="saveNote">💾 이 브라우저에 자동 저장</span>
+      <button id="resetBtn" type="button">마을 리셋</button>
+    </div>
+  </footer>
+
+  <!-- 전체 화면(관찰자 모드)에서만 보이는 나가기 버튼 -->
+  <button id="fullExit" type="button" title="전체 화면 나가기" aria-label="전체 화면 나가기" hidden>⛶</button>
+
+  <!-- 토스트 -->
+  <div id="toast" hidden></div>
+
+  <!-- 가르치기 대화상자 -->
+  <div id="teachModal" hidden>
+    <div class="card" role="dialog" aria-modal="true" aria-labelledby="teachTitle">
+      <div class="tm-head">
+        <b id="teachTitle">다른 반응 가르치기</b>
+        <button type="button" id="teachCancel" class="barBtn">취소</button>
+      </div>
+      <div id="teachGuide"></div>
+      <div id="teachTargets">
+        <button type="button" id="teachToOne"></button>
+        <button type="button" id="teachToAll">모두에게</button>
+      </div>
+      <div id="teachPreview"></div>
+      <div class="tm-label">감정 (30)</div>
+      <div id="teachEmotions"></div>
+      <div class="tm-label">강도</div>
+      <div id="teachIntensities"></div>
+      <div class="tm-foot">
+        <button type="button" id="teachApply">가르치기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 첫 로딩 안내 (WASM 프로그레스) -->
+  <div id="boot">
+    <div class="boot-card">
+      <div class="boot-logo">🐾</div>
+      <div class="boot-title">러스트 펫 GTP <b>v5.4.1</b></div>
+      <div class="boot-sub">해솔마을과 미래시 — 순수 러스트 WASM 마을</div>
+      <div class="boot-bar"><i id="bootFill"></i></div>
+      <div class="boot-status" id="bootStatus">엔진을 준비하는 중…</div>
+    </div>
+  </div>
+
+  <script src="three.min.js"></script>
+  <script src="core.js"></script>
+  <script src="houses.js"></script>
+  <script src="town.js"></script>
+  <script src="works.js"></script>
+  <script src="fun.js"></script>
+  <script src="harbor.js"></script>
+  <script src="solar.js"></script>
+  <script src="robot.js"></script>
+  <script src="audio.js"></script>
+  <script src="parks.js"></script>
+  <script src="north.js"></script>
+  <script src="ridge.js"></script>
+  <script src="mirae.js"></script>
+  <script src="cruise.js"></script>
+  <script src="loop.js"></script>
+  <script src="engine.js"></script>
+  <script src="pet3d.js"></script>
+  <script src="hud.js"></script>
+</body>
+</html>

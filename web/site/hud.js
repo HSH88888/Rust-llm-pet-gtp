@@ -1,0 +1,676 @@
+/*!
+ * 러스트 펫 GTP v5.4.1 — 웹 HUD (hud.js)
+ *
+ * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
+ *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼
+ *  · 하단 선택 로봇 · 말하기/가르치기 입력 바 · 자동 저장 안내/마을 리셋
+ *  · 자산·장부·차고 패널, 1인칭 막대, 건물 실내 막대, 말풍선, 토스트
+ *  · 진행 저장은 엔진(engine.js)이 localStorage 에 한다.
+ */
+(function () {
+  'use strict';
+  var RP = window.RustPet;
+  if (!RP) return;
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) {
+      return c === '&' ? '&amp;' : c === '<' ? '&lt;' : c === '>' ? '&gt;' : '&quot;';
+    });
+  }
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  var world = null;
+  var selected = 0;
+  var eyePet = -1;
+  var inBuilding = false;
+  var full = false;
+  var panelMode = '';
+  var ledgerTab = 'sum';
+  var lastText = '';
+  var toastTimer = 0;
+  var renderSkipped = 0;
+  var stickyUntil = 0;
+
+  // ------------------------------------------------------------ 숫자·이름 도우미
+  function won(n) {
+    var m = Math.max(0, Math.round(Number(n) || 0));
+    if (m >= 10000) return Math.round(m / 10000).toLocaleString('ko-KR') + '만';
+    return m.toLocaleString('ko-KR') + '원';
+  }
+  function roleLabel(p) {
+    if (p.role === 'referee') return '심판';
+    if (p.role === 'merchant') return '상인';
+    if (p.role === 'banker') return '은행장';
+    return '';
+  }
+  function record(p) { return p.races > 0 ? (p.wins + '승/' + p.races + '전') : '—'; }
+  function calendarLabel(seconds) {
+    var day = Math.floor((seconds + 1800) / 7200);
+    var minute = (Math.floor(seconds / 5) + 360) % 1440;
+    return (minute < 360 || minute >= 1200 ? '🌙' : '☀') + ' ' + (day % 28 + 1) + '일 '
+      + pad2(Math.floor(minute / 60)) + ':' + pad2(minute % 60);
+  }
+  function pet(i) {
+    if (!world || !world.pets || !world.pets.length) return null;
+    return world.pets[Math.max(0, Math.min(world.pets.length - 1, i | 0))];
+  }
+  var KIND_LABEL = {
+    buy: '상가', race: '경주', cheer: '응원', job: '알바', support: '지원금', factory: '공장 생산',
+    dividend: '생산 배당', deposit: '예금', interest: '이자', loan: '대출', vehicle: '차 구매',
+    tune: '튜닝', repair: '수리', park: '놀이공원'
+  };
+  function kindLabel(k) { return KIND_LABEL[k] || k; }
+
+  // ------------------------------------------------------------ 토스트
+  function toast(text) {
+    if (!text) return;
+    var el = $('toast');
+    el.textContent = text;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, 2400);
+  }
+
+  /** 요약 줄 — 말하기·가르치기 결과는 5초쯤 붙들어 둔다(틱마다 덮이지 않게). */
+  function setSummary(text, stickyMs) {
+    var el = $('summary');
+    if (stickyMs) stickyUntil = Date.now() + stickyMs;
+    el.textContent = text || '';
+  }
+
+  // ------------------------------------------------------------ 말풍선(overlay 좌표)
+  var bubbleLayer = $('bubbles');
+  var bubbleNodes = [];
+  var bubbleText = [];
+  var bubbleSize = [];
+  var overlayPos = [];
+  var lastOverlayLine = '';
+
+  function ensureBubbles(n) {
+    while (bubbleNodes.length < n) {
+      var idx = bubbleNodes.length;
+      var d = document.createElement('div');
+      d.className = 'bubble';
+      d.hidden = true;
+      d.addEventListener('click', (function (i) { return function () { onPick(i); }; })(idx));
+      bubbleLayer.appendChild(d);
+      bubbleNodes.push(d);
+      bubbleText.push('');
+      bubbleSize.push([0, 0]);
+    }
+  }
+  function talkOf(petId) {
+    var t = (world && world.talk) || [];
+    for (var i = 0; i < t.length; i++) {
+      if (t[i].fromId === petId || t[i].toId === petId) return t[i];
+    }
+    return null;
+  }
+  function refreshBubbleText() {
+    if (!world) return;
+    var n = world.pets.length;
+    ensureBubbles(n);
+    for (var i = 0; i < n; i++) {
+      var p = world.pets[i];
+      var text = '';
+      if (i === selected && p.say) text = p.say;
+      else if (i === selected && p.hint) text = p.hint;
+      else {
+        var t = talkOf(p.id);
+        if (t) {
+          var sends = t.fromId === p.id;
+          var glyph = sends ? t.signalGlyph : t.replyGlyph;
+          var code = sends ? t.signalCode : t.replyCode;
+          if (!glyph) glyph = sends ? '♪' : '·';
+          text = code ? glyph + ' ' + code : glyph;
+        }
+      }
+      if (bubbleText[i] !== text) {
+        bubbleText[i] = text;
+        var node = bubbleNodes[i];
+        node.textContent = text;
+        node.hidden = !text;
+        bubbleSize[i] = [0, 0];
+      }
+    }
+    lastOverlayLine = '';
+  }
+  function parseOverlay(line, n) {
+    overlayPos.length = 0;
+    var parts = line ? line.split(' ') : [];
+    for (var i = 0; i < n; i++) {
+      var s = parts[i];
+      if (!s || s === 'x') { overlayPos.push(null); continue; }
+      var c = s.indexOf(',');
+      if (c <= 0) { overlayPos.push(null); continue; }
+      var x = parseFloat(s.slice(0, c)), y = parseFloat(s.slice(c + 1));
+      overlayPos.push((isFinite(x) && isFinite(y)) ? [x, y] : null);
+    }
+  }
+  function bubbleFrame() {
+    requestAnimationFrame(bubbleFrame);
+    if (!world || full) return;
+    var n = Math.min(world.pets.length, bubbleNodes.length);
+    var line = RP.overlayLine();
+    if (line !== lastOverlayLine) {
+      lastOverlayLine = line;
+      parseOverlay(line, n);
+    }
+    var dpr = window.devicePixelRatio || 1;
+    var W = window.innerWidth, H = window.innerHeight;
+    var top = $('top');
+    var minTop = Math.max(46, (top ? top.offsetHeight : 50) + 34);
+    for (var i = 0; i < n; i++) {
+      var node = bubbleNodes[i];
+      if (node.hidden || !bubbleText[i]) continue;
+      var pos = overlayPos[i];
+      if (!pos) { node.style.visibility = 'hidden'; continue; }
+      var px = pos[0] / dpr, py = pos[1] / dpr;
+      if (px < -60 || py < -60 || px > W + 60 || py > H + 60) { node.style.visibility = 'hidden'; continue; }
+      var sz = bubbleSize[i];
+      if (!sz[0]) { sz[0] = node.offsetWidth; sz[1] = node.offsetHeight; }
+      var bw = sz[0], bh = sz[1];
+      var bx = Math.max(6, Math.min(W - bw - 6, px - bw * 0.5));
+      var by = Math.max(minTop, py - 18 - 22 - bh - 4);
+      node.style.visibility = 'visible';
+      node.style.transform = 'translate3d(' + Math.round(bx) + 'px,' + Math.round(by) + 'px,0)';
+    }
+  }
+  requestAnimationFrame(bubbleFrame);
+
+  // ------------------------------------------------------------ 상단·하단 갱신
+  function refreshSel() {
+    var p = pet(selected);
+    if (!p) return;
+    $('selChip').textContent = p.name + ' · ' + won(p.money) + ' · ' + p.houseName;
+    var sub = p.state ? p.state.name : '';
+    if (p.rideLabel) sub += ' · ' + p.rideLabel + ' 타는 중';
+    else if (p.atHome) sub += ' · 집에서 쉬는 중';
+    if (p.tendency) sub += ' · ' + p.tendency;
+    $('selSub').textContent = sub;
+    $('sayInput').placeholder = p.name + '에게 말해 보세요…';
+  }
+
+  function refreshEyeBar() {
+    var bar = $('eyeBar');
+    var on = eyePet >= 0 && !full;
+    bar.hidden = !on;
+    if (on) {
+      var p = pet(eyePet);
+      $('eyeName').textContent = p ? '🤖 ' + p.name : '🤖 로봇';
+    }
+  }
+
+  function onBuildingInfo(text) {
+    var bar = $('buildingBar');
+    if (!text) {
+      inBuilding = false;
+      bar.hidden = true;
+      return;
+    }
+    var name = '건물', owner = '', tier = '', detail = '', state = '';
+    text.split('\n').forEach(function (line) {
+      var eq = line.indexOf('=');
+      if (eq <= 0) return;
+      var k = line.slice(0, eq), val = line.slice(eq + 1);
+      if (k === 'name') name = val;
+      else if (k === 'owner') owner = val;
+      else if (k === 'tier') tier = val;
+      else if (k === 'detail') detail = val;
+      else if (k === 'state') state = val;
+    });
+    var sub = [];
+    if (owner) sub.push('🤖 ' + owner);
+    if (tier) sub.push(tier + '단계 보금자리');
+    if (state) sub.push(state);
+    $('buildingTitle').textContent = '🏠 ' + name;
+    $('buildingSub').textContent = sub.join(' · ');
+    $('buildingDetail').textContent = detail ? '🪑 ' + detail : '';
+    inBuilding = true;
+    bar.hidden = full;
+  }
+
+  function syncIcons() {
+    var btns = document.querySelectorAll('#icons .icon');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i], act = b.getAttribute('data-act'), on = false;
+      if (act === 'asset' || act === 'ledger' || act === 'garage') on = panelMode === act;
+      else if (act === 'eye') on = eyePet >= 0;
+      else if (act === 'full') on = full;
+      b.classList.toggle('on', on);
+    }
+  }
+
+  // ------------------------------------------------------------ 월드 반영
+  function onWorld(w) {
+    if (!w || !w.pets || !w.pets.length) return;
+    world = w;
+    selected = Math.max(0, Math.min(w.pets.length - 1, (w.selected | 0)));
+    $('clockText').textContent = calendarLabel(w.clock);
+    if (Date.now() >= stickyUntil) setSummary(w.summary || '');
+    refreshSel();
+    refreshBubbleText();
+    refreshEyeBar();
+    syncIcons();
+    if (panelMode) {
+      renderSkipped++;
+      if (renderSkipped >= 4) { renderSkipped = 0; renderPanel(); }
+    }
+  }
+
+  // ------------------------------------------------------------ 동작
+  function setEye(id) {
+    if (window.PetApp && typeof window.PetApp.setEye === 'function') window.PetApp.setEye(id | 0);
+    eyePet = (id | 0) >= 0 ? (id | 0) : -1;
+    refreshEyeBar();
+    syncIcons();
+  }
+  function exitEye(msg) {
+    setEye(-1);
+    if (msg) toast(msg);
+  }
+  function onPick(id) {
+    if (full) { setFull(false); return; }
+    if (inBuilding) {
+      if (id >= 0 && id !== selected) RP.select(id);
+      return;
+    }
+    if (eyePet >= 0) {
+      if (id < 0) { exitEye('1인칭에서 나왔어요 — 마을 시점으로'); return; }
+      if (id !== selected) {
+        RP.select(id);
+        setEye(id);
+        var p = pet(id);
+        toast((p ? p.name : '로봇') + '의 눈으로 보는 중');
+        return;
+      }
+      exitEye('1인칭에서 나왔어요 — 마을 시점으로');
+      return;
+    }
+    if (id < 0) return;
+    RP.select(id);
+  }
+  function enterBuilding(id) {
+    if (full) setFull(false);
+    if (eyePet >= 0) setEye(-1);
+    if (window.PetApp && typeof window.PetApp.enterBuilding === 'function') window.PetApp.enterBuilding(id | 0);
+    closePanel();
+    toast('문이 열렸어요 — 둘러보고 [✕ 건물 나가기]로 나와요');
+  }
+  function exitBuilding() {
+    if (window.PetApp && typeof window.PetApp.exitInterior === 'function') window.PetApp.exitInterior();
+    inBuilding = false;
+    $('buildingBar').hidden = true;
+    toast('마을로 나왔어요');
+  }
+  function toggleEye() {
+    if (eyePet >= 0) { exitEye('마을 시점으로 돌아왔어요'); return; }
+    if (inBuilding) exitBuilding();
+    setEye(selected);
+    var p = pet(selected);
+    toast((p ? p.name : '로봇') + '의 눈으로 보는 중 — 끌어서 둘러보세요');
+  }
+  function switchEye(dir) {
+    if (!world) return;
+    var n = world.pets.length;
+    var idx = ((selected + dir) % n + n) % n;
+    RP.select(idx);
+    setEye(idx);
+    var p = pet(idx);
+    toast((p ? p.name : '로봇') + '의 눈으로 보는 중');
+  }
+  function villageHome() {
+    setEye(-1);
+    if (inBuilding) exitBuilding();
+    if (window.PetApp && typeof window.PetApp.home === 'function') window.PetApp.home();
+    closePanel();
+    if (full) setFull(false);
+    toast('마을 전체를 봅니다');
+  }
+  function setFull(on) {
+    if (full === on) return;
+    full = on;
+    document.body.classList.toggle('full', full);
+    $('fullExit').hidden = !full;
+    if (full) {
+      closePanel();
+      if (eyePet >= 0) setEye(-1);
+    }
+    try {
+      var el = document.documentElement;
+      if (full && el.requestFullscreen && !document.fullscreenElement) {
+        var pr = el.requestFullscreen();
+        if (pr && pr.catch) pr.catch(function () {});
+      } else if (!full && document.fullscreenElement && document.exitFullscreen) {
+        var pe = document.exitFullscreen();
+        if (pe && pe.catch) pe.catch(function () {});
+      }
+    } catch (e) {}
+    syncIcons();
+  }
+  function submitSay() {
+    var input = $('sayInput');
+    var text = (input.value || '').trim();
+    if (!text) { toast('로봇에게 말을 걸어 보세요'); return; }
+    lastText = text;
+    var w = RP.say(text);
+    input.value = '';
+    if (w) {
+      var p = w.pets[selected] || w.pets[w.selected];
+      var line = '“' + text + '” → ' + p.name + '는 ' + (p.state ? p.state.name : '');
+      setSummary(line, 5000);
+      toast(line);
+    }
+  }
+  function onCable(id) {
+    var r = RP.cable(id);
+    toast(r === 'ok' ? '🚡 정상 도착 · 공동금고 +1,000원 · 기쁨과 활력 회복' : '🚡 정상 도착 · 미정산');
+  }
+  function onError(msg) {
+    if (!msg) return;
+    var e = $('err');
+    // pet3d.js 가 이미 #err 를 띄운 경우엔 그대로 둔다.
+    if (e && !e.hidden) return;
+    toast('화면 오류: ' + msg);
+  }
+  function onSaved(ts) {
+    var d = new Date(ts || Date.now());
+    $('saveNote').textContent = '💾 이 브라우저에 자동 저장 · 마지막 저장 '
+      + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
+  }
+
+  // ------------------------------------------------------------ 패널 (💰 📒 🚗)
+  function openPanel(mode) {
+    if (panelMode === mode) { closePanel(); return; }
+    panelMode = mode;
+    renderSkipped = 0;
+    renderPanel();
+    $('panel').hidden = false;
+    syncIcons();
+  }
+  function closePanel() {
+    if (!panelMode) return;
+    panelMode = '';
+    $('panel').hidden = true;
+    syncIcons();
+  }
+  function setLedgerTab(tab) { ledgerTab = tab; renderPanel(); }
+
+  function summaryRows(w) {
+    return [
+      '🌱 마을 자산 ' + won(w.totalWorth) + ' · 행복도 ' + Math.round((w.happiness || 0) * 100) + '%',
+      '🏭 공장 금고 ' + won(w.factory.vault) + ' · 생산 누계 ' + won(w.factory.production),
+      '🎁 생산 배당 누계 ' + won(w.factory.dividends) + ' · 상인 수수료 ' + won(w.factory.merchant),
+      '🏦 은행 자본 ' + won(w.bank.capital) + ' · 예금 ' + won(w.bank.deposits) + ' · 대출 ' + won(w.bank.loans),
+      '🛒 상가 방문 ' + w.shop.visits + '회 · 매출 ' + won(w.shop.revenue),
+      '🎡 놀이공원 ' + w.park.visits + '회 · 입장료 ' + won(w.park.revenue),
+      '🏁 경기 ' + w.racesRun + '회 · 일하는 중 ' + w.activity.work + ' / 노는 중 ' + w.activity.play
+    ];
+  }
+  function raceLine(r) {
+    if (!r) return '';
+    if (r.phase === 'done' || r.phase === 'finished') return '🏁 ' + (r.note || '경기 끝');
+    var car = r.kind === 'car' ? '🚗 ' : '🏃 ';
+    return '🏁 ' + car + r.aName + ' vs ' + r.bName + ' · ' + r.kindLabel + (r.laps > 1 ? ' ' + r.laps + '바퀴' : '');
+  }
+  function bigRows(w) {
+    var out = [];
+    if (w.race) out.push(raceLine(w.race));
+    if (w.grand) out.push('🏁 그랑프리 · ' + (w.grand.kindLabel || '경기') + ' · ' + (w.grand.count || 0) + '마리 · ' + (w.grand.laps || 0) + '바퀴');
+    var big = { race: 1, vehicle: 1, tune: 1, dividend: 1, park: 1 };
+    for (var i = 0; i < w.pets.length; i++) {
+      var p = w.pets[i];
+      var led = p.ledger || [];
+      for (var k = 0; k < led.length; k++) {
+        var d = led[k];
+        if (!big[d.kind] || !d.amount) continue;
+        var sign = d.amount >= 0 ? '+' : '-';
+        out.push(p.name + '  ' + d.item + '  ' + sign + won(Math.abs(d.amount)) + '  (' + kindLabel(d.kind) + ')');
+      }
+    }
+    if (!out.length) out.push('아직 큰 거래가 없어요');
+    return out.slice(0, 80);
+  }
+  function walletRows(w) {
+    var sorted = w.pets.slice().sort(function (a, b) { return (b.worth || 0) - (a.worth || 0); });
+    return sorted.map(function (p) {
+      return p.name + '  ' + won(p.money) + '  ' + p.houseName + '  ' + p.carName
+        + '  부품' + p.parts + '  지능' + p.skillLevel + '  ' + record(p);
+    });
+  }
+
+  function rowsHtml(rows) {
+    return rows.map(function (r) { return '<div class="row">' + esc(r) + '</div>'; }).join('');
+  }
+
+  function renderPanel() {
+    var w = world;
+    if (!w || !panelMode) return;
+    var body = $('panelBody');
+    var tabs = $('panelTabs');
+    var title = { asset: '💰 마을 자산', ledger: '📒 마을 장부', garage: '🚗 차고 · 수리소 · 공장' }[panelMode];
+    $('panelTitle').textContent = title;
+    var scroll = body.scrollTop;
+    var html = '';
+
+    if (panelMode === 'asset') {
+      tabs.hidden = true;
+      html += '<div class="row">' + esc('경기 ' + w.racesRun + '회 · 놀이공원 ' + w.park.visits + '회 · 마을 자산 ' + won(w.totalWorth)) + '</div>';
+      var sorted = w.pets.slice().sort(function (a, b) { return (b.worth || 0) - (a.worth || 0); });
+      sorted.forEach(function (p) {
+        var badge = roleLabel(p);
+        var who = badge ? badge + ' ' + p.name : p.name;
+        html += '<div class="row">' + esc(who + '   ' + won(p.money) + '   ' + p.houseName + ' · ' + p.carName + ' · 부품' + p.parts + ' · 지능' + p.skillLevel) + '</div>';
+      });
+      html += '<div class="row muted">' + esc('행복도 ' + Math.round((w.happiness || 0) * 100) + '% · 일하는 중 ' + w.activity.work + ' · 노는 중 ' + w.activity.play) + '</div>';
+    } else if (panelMode === 'ledger') {
+      tabs.hidden = false;
+      tabs.innerHTML = [['sum', '요약'], ['big', '큰 거래·경기'], ['wallet', '로봇 지갑']].map(function (t) {
+        return '<button type="button" data-tab="' + t[0] + '"' + (ledgerTab === t[0] ? ' class="on"' : '') + '>' + t[1] + '</button>';
+      }).join('');
+      var rows = ledgerTab === 'big' ? bigRows(w) : ledgerTab === 'wallet' ? walletRows(w) : summaryRows(w);
+      html = rowsHtml(rows);
+      if (w.ceremony && w.ceremony.winnerName) {
+        html += '<div class="row muted">🏆 시상식 — 우승 ' + esc(w.ceremony.winnerName) + '</div>';
+      }
+    } else if (panelMode === 'garage') {
+      tabs.hidden = true;
+      html += '<div class="sec">🏭 협동조합 공장 — 로봇들이 만드는 물건</div>';
+      (w.factory.items || []).forEach(function (f) {
+        html += '<div class="row">' + esc('· ' + f.name + '  재고 ' + f.stock + ' · 생산 ' + f.made + ' · 사용 ' + f.used) + '</div>';
+      });
+      html += '<div class="row muted">' + esc('· 공장 금고 ' + won(w.factory.vault) + ' · 생산 누계 ' + won(w.factory.production)) + '</div>';
+
+      var p = pet(selected);
+      if (p) {
+        html += '<div class="sec">🚗 ' + esc(p.name) + '의 차고</div>';
+        html += '<div class="row">' + esc('자동차 ' + (p.car === 0 ? '없음(걸어 다님)' : p.car + '등급 · ' + p.carName)
+          + ' · 모터 ' + p.motor + '등급 ' + p.motorName + ' · 타이어 ' + p.tires + '등급 ' + p.tireName
+          + ' · 부품 ' + p.parts + '등급 ' + p.partsName) + '</div>';
+        html += '<div class="row muted">' + esc('최고 속도 ' + p.carTop + ' m/s · 접지 ' + p.carGrip + ' · 가속 ' + p.carAccel + ' · 지능 Lv.' + p.skillLevel) + '</div>';
+        var tunes = [
+          [0, '🚗 차 사기/교체', p.carCost, p.car === 0 ? '걸어 다님 → ' + p.carName : p.carName],
+          [1, '⚙ 모터', p.motorCost, p.motorName],
+          [2, '🛞 타이어', p.tireCost, p.tireName],
+          [3, '🦿 로봇 부품', p.partCost, p.partsName]
+        ];
+        html += '<div class="tune-grid">';
+        tunes.forEach(function (t) {
+          var cost = Number(t[2]) || 0;
+          var dis = cost <= 0 ? ' disabled' : '';
+          html += '<button type="button" class="tune-btn" data-tune="' + t[0] + '"' + dis + '><b>' + esc(t[1]) + '</b>'
+            + esc(cost > 0 ? won(cost) + ' · 지금 ' + t[3] : '최고 등급 · ' + t[3]) + '</button>';
+        });
+        html += '</div>';
+      }
+      html += '<div class="sec">🚗 로봇별 차고 상태</div>';
+      w.pets.forEach(function (q) {
+        html += '<div class="pet-row">' + esc('· ' + q.name + '  ' + (q.car === 0 ? '걸어 다님' : q.carName)
+          + '  모터 ' + q.motor + ' · 타이어 ' + q.tires + '  로봇부품 ' + q.parts + '  지능 Lv.' + q.skillLevel) + '</div>';
+      });
+      html += '<div class="row muted" style="margin-top:6px">🛠 수리소는 로봇 정비와 부품·차량 튜닝을 모두 맡습니다.</div>';
+    }
+
+    body.innerHTML = html;
+    body.scrollTop = scroll;
+
+    if (panelMode === 'ledger') {
+      var btns = tabs.querySelectorAll('button[data-tab]');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].onclick = (function (t) { return function () { setLedgerTab(t); }; })(btns[i].getAttribute('data-tab'));
+      }
+    }
+    if (panelMode === 'garage') {
+      var tbtns = body.querySelectorAll('button[data-tune]');
+      for (var k = 0; k < tbtns.length; k++) {
+        tbtns[k].onclick = (function (part) {
+          return function () {
+            var w2 = RP.tune(selected, part);
+            if (w2) {
+              var msg = w2.toast || '튜닝했어요';
+              toast(msg);
+              setSummary(msg, 4000);
+            }
+            renderPanel();
+          };
+        })(parseInt(tbtns[k].getAttribute('data-tune'), 10));
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ 가르치기 대화상자
+  var tPick = 45;
+  var tAll = false;
+  var tText = '';
+  function openTeach() {
+    var typed = ($('sayInput').value || '').trim();
+    tText = typed || lastText;
+    if (!tText) { toast('먼저 로봇에게 말을 걸어 주세요.'); return; }
+    if (!RP.game.states.length) return;
+    tPick = 45;
+    tAll = false;
+    buildTeach();
+    $('teachModal').hidden = false;
+  }
+  function buildTeach() {
+    var states = RP.game.states;
+    $('teachGuide').textContent = '이 말에 어울리는 감정과 강도를 골라 주세요.\n"' + tText + '"';
+    var p = pet(selected);
+    $('teachToOne').textContent = (p ? p.name : '선택한 로봇') + '에게';
+    $('teachToOne').className = tAll ? '' : 'on';
+    $('teachToAll').className = tAll ? 'on' : '';
+    var em = $('teachEmotions');
+    em.innerHTML = '';
+    for (var e = 0; e < 30 && e * 4 < states.length; e++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = states[e * 4].emotion;
+      if (Math.floor(tPick / 4) === e) b.className = 'on';
+      b.onclick = (function (emotion) {
+        return function () { tPick = emotion * 4 + (tPick % 4); buildTeach(); };
+      })(e);
+      em.appendChild(b);
+    }
+    var it = $('teachIntensities');
+    it.innerHTML = '';
+    for (var v = 0; v < 4 && v < states.length; v++) {
+      var b2 = document.createElement('button');
+      b2.type = 'button';
+      b2.textContent = states[v].variant;
+      if (tPick % 4 === v) b2.className = 'on';
+      b2.onclick = (function (level) {
+        return function () { tPick = Math.floor(tPick / 4) * 4 + level; buildTeach(); };
+      })(v);
+      it.appendChild(b2);
+    }
+    var s = states[Math.max(0, Math.min(states.length - 1, tPick))];
+    $('teachPreview').textContent = s.name + '  (id ' + s.id + ')';
+  }
+  function applyTeach() {
+    var states = RP.game.states;
+    if (!states.length) return;
+    var id = Math.max(0, Math.min(states.length - 1, tPick));
+    var target = tAll ? -1 : selected;
+    var w = RP.teach(tText, target, id);
+    $('teachModal').hidden = true;
+    if (w) {
+      var p = w.pets[tAll ? 0 : target] || null;
+      var line = '가르쳤어요: "' + tText + '" → ' + states[id].name
+        + (tAll ? ' (모두에게)' : ' (' + (p ? p.name : '') + '에게)');
+      setSummary(line, 5000);
+      toast(line);
+    }
+  }
+
+  // ------------------------------------------------------------ 이벤트 연결
+  var icons = $('icons');
+  icons.addEventListener('click', function (ev) {
+    var b = ev.target;
+    while (b && b !== icons && !b.getAttribute('data-act')) b = b.parentNode;
+    if (!b || b === icons) return;
+    var act = b.getAttribute('data-act');
+    if (act === 'asset' || act === 'ledger' || act === 'garage') openPanel(act);
+    else if (act === 'eye') toggleEye();
+    else if (act === 'home') villageHome();
+    else if (act === 'full') setFull(!full);
+  });
+
+  $('panelClose').onclick = closePanel;
+  $('eyePrev').onclick = function () { switchEye(-1); };
+  $('eyeNext').onclick = function () { switchEye(1); };
+  $('eyeExit').onclick = function () { exitEye('마을 시점으로 돌아왔어요'); };
+  $('buildingExit').onclick = exitBuilding;
+  $('fullExit').onclick = function () { setFull(false); };
+
+  $('sayForm').addEventListener('submit', function (ev) { ev.preventDefault(); submitSay(); });
+  $('teachBtn').addEventListener('click', openTeach);
+  $('teachCancel').addEventListener('click', function () { $('teachModal').hidden = true; });
+  $('teachToOne').addEventListener('click', function () { tAll = false; buildTeach(); });
+  $('teachToAll').addEventListener('click', function () { tAll = true; buildTeach(); });
+  $('teachApply').addEventListener('click', applyTeach);
+  $('teachModal').addEventListener('click', function (ev) { if (ev.target === $('teachModal')) $('teachModal').hidden = true; });
+
+  $('resetBtn').addEventListener('click', function () {
+    if (!window.confirm('마을을 처음부터 다시 시작할까요?\n이 브라우저에 저장된 진행이 지워집니다.')) return;
+    RP.reset();
+    closePanel();
+    if (eyePet >= 0) setEye(-1);
+    if (inBuilding) exitBuilding();
+    toast('마을을 처음부터 다시 시작했어요');
+  });
+
+  document.addEventListener('fullscreenchange', function () {
+    if (!document.fullscreenElement && full) {
+      full = false;
+      document.body.classList.remove('full');
+      $('fullExit').hidden = true;
+      syncIcons();
+    }
+  });
+  window.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape') {
+      if (!$('teachModal').hidden) { $('teachModal').hidden = true; return; }
+      if (panelMode) { closePanel(); return; }
+      if (full) { setFull(false); return; }
+      if (inBuilding) { exitBuilding(); return; }
+      if (eyePet >= 0) exitEye('마을 시점으로 돌아왔어요');
+    }
+  });
+
+  RP.on('world', onWorld);
+  RP.on('pick', onPick);
+  RP.on('building', enterBuilding);
+  RP.on('buildingInfo', onBuildingInfo);
+  RP.on('eyeChanged', function (id) { eyePet = (id | 0) >= 0 ? (id | 0) : -1; refreshEyeBar(); syncIcons(); });
+  RP.on('cable', onCable);
+  RP.on('error', onError);
+  RP.on('toast', toast);
+  RP.on('saved', onSaved);
+  RP.on('open', function () {
+    var st = RP.status();
+    if (st.lastSavedAt) onSaved(st.lastSavedAt);
+  });
+
+  if (RP.game.world) onWorld(RP.game.world);
+})();

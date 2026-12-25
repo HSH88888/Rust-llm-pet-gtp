@@ -1,5 +1,9 @@
 # Rust
 rust-pet/target/
+# 웹(WASM) 빌드 산출물 — web/build.sh 가 만든다
+web/target/
+web/dist/
+web/wasm/target/
 # Android/Gradle
 android/.gradle/
 android/build/

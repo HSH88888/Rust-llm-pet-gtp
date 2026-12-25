@@ -7,6 +7,7 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -67,13 +68,22 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
     private final Handler ticker = new Handler(Looper.getMainLooper());
     private int tickCount = 0;
     /**
-     * 화면 글자용 타이머 — 세계는 GL 스레드가 매 프레임 제 속도로 굴리므로, 이 타이머는
-     * 읽기만 한다(상단 칩·패널·이름표·말풍선 글 갱신). 3D 는 60fps 로 흐른다.
+     * 세계 틱 전용 백그라운드 스레드 하나 — 무거운 월드 틱·저장·JSON 파싱·WebView 문자열
+     * 이스케이프를 모두 이곳에서 차례로 실행한다. UI 스레드는 결과 반영만 한다.
+     */
+    private HandlerThread workerThread;
+    private Handler worker;
+    /** 지금 백그라운드 틱 하나가 돌고 있는가 — 같은 시각의 틱이 겹쳐 쌓이지 않게. */
+    private volatile boolean worldBusy;
+    private volatile boolean destroyed;
+    /**
+     * 화면 글자용 타이머 — UI 스레드에서는 "이번 틱 해 달라"만 넘기고 곧바로 돌아간다
+     * (상단 칩·패널·이름표·말풍선 글 갱신은 백그라운드 결과를 받아 UI 스레드에서). 3D 는 60fps.
      */
     private final Runnable tickTask = new Runnable() {
         @Override
         public void run() {
-            refreshWorld();
+            requestWorldTick();
             ticker.postDelayed(this, VillageLife.catchingUp ? 30 : TICK_MS);
         }
     };
@@ -101,6 +111,9 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
             return;
         }
         petView.setHandle(handle);
+        workerThread = new HandlerThread("pet-world");
+        workerThread.start();
+        worker = new Handler(workerThread.getLooper());
         loadStates();
         String firstJson = NativePet.nativeWorld(handle);
         petView.push(firstJson);
@@ -252,23 +265,95 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
 
     // ------------------------------------------------------------ 월드
 
-    /** 0.5초마다 세계를 굴리고 화면에 넘긴다 — v3.0.0 부터 틱은 이곳에서 돈다. */
-    private void refreshWorld() {
-        if (handle == 0) return;
-        try {
-            String json = VillageLife.advance(this, false);
-            WorldSnapshot fresh = parseWorld(json);
-            if (fresh == null) return;
-            world = fresh;
-            petView.push(json);
-            hud.update(world);
-            if (world != null) hud.setChrome(VillageLife.catchingUp ? "지난 마을 생활을 불러오는 중…" : world.summary);
-            // 사고로 꺼져도 생활이 남게 — 10초에 한 번 마지막 틱 시각을 적어 둔다.
-            if (++tickCount % 20 == 0 || VillageLife.catchingUp && tickCount % 4 == 0) VillageLife.save(this, world);
-        } catch (RuntimeException e) {
-            hud.toast("생활 갱신 오류: " + e.getMessage());
-        }
+    /** 0.5초마다 세계를 굴리고 화면에 넘긴다 — 굴리기·저장·파싱·이스케이프는 pet-world 스레드. */
+    private void requestWorldTick() {
+        if (handle == 0 || worker == null || destroyed) return;
+        if (worldBusy) return;
+        worldBusy = true;
+        worker.post(worldTickWork);
     }
+
+    private final Runnable worldTickWork = new Runnable() {
+        @Override
+        public void run() {
+            if (handle == 0 || destroyed) { worldBusy = false; return; }
+            try {
+                String json = VillageLife.advance(MainActivity.this, false);
+                boolean caught = VillageLife.catchingUp;
+                WorldSnapshot fresh = null;
+                String parseError = null;
+                try {
+                    fresh = WorldSnapshot.parse(json);
+                } catch (RuntimeException e) {
+                    parseError = e.getMessage();
+                }
+                String quoted = json == null ? null : Pet3DView.quote(json);
+                tickCount++;
+                // 사고로 꺼져도 생활이 남게 — 10초에 한 번 마지막 틱 시각을 적어 둔다(따라잡기 중엔 더 자주).
+                if (fresh != null && (tickCount % 20 == 0 || (caught && tickCount % 4 == 0))) {
+                    VillageLife.save(MainActivity.this, fresh);
+                }
+                final WorldSnapshot fFresh = fresh;
+                final String fJson = json, fQuoted = quoted, fErr = parseError;
+                final boolean fCaught = caught;
+                ticker.post(() -> applyWorldFrame(fFresh, fJson, fQuoted, fCaught, fErr));
+            } catch (RuntimeException e) {
+                final String msg = e.getMessage();
+                ticker.post(() -> {
+                    worldBusy = false;
+                    if (!destroyed && hud != null) hud.toast("생활 갱신 오류: " + msg);
+                });
+            }
+        }
+    };
+
+    /** 백그라운드에서 파싱·이스케이프를 끝낸 장면을 UI 스레드에서 화면에만 반영한다. */
+    private void applyWorldFrame(WorldSnapshot fresh, String json, String quoted, boolean catching, String parseError) {
+        worldBusy = false;
+        if (destroyed || handle == 0) return;
+        if (fresh == null) {
+            if (parseError != null && !worldParseWarned) {
+                worldParseWarned = true;
+                hud.toast("생활 장면을 읽지 못했어요: " + parseError);
+            }
+            return;
+        }
+        world = fresh;
+        if (petView != null) petView.pushQuoted(json, quoted);
+        hud.update(world);
+        hud.setChrome(catching ? "지난 마을 생활을 불러오는 중…" : world.summary);
+    }
+
+    /** 화면에 돌아왔을 때 — 그 사이 흐른 시간을 백그라운드에서 따라잡고 UI 에 반영한다. */
+    private final Runnable resumeWork = new Runnable() {
+        @Override
+        public void run() {
+            if (handle == 0 || destroyed) { worldBusy = false; return; }
+            try {
+                String json = VillageLife.advance(MainActivity.this, true);
+                WorldSnapshot fresh = null;
+                String parseError = null;
+                try {
+                    fresh = WorldSnapshot.parse(json);
+                } catch (RuntimeException e) {
+                    parseError = e.getMessage();
+                }
+                String quoted = json == null ? null : Pet3DView.quote(json);
+                boolean caught = VillageLife.catchingUp;
+                if (fresh != null) VillageLife.save(MainActivity.this, fresh);
+                final WorldSnapshot fFresh = fresh;
+                final String fJson = json, fQuoted = quoted, fErr = parseError;
+                final boolean fCaught = caught;
+                ticker.post(() -> applyWorldFrame(fFresh, fJson, fQuoted, fCaught, fErr));
+            } catch (RuntimeException e) {
+                final String msg = e.getMessage();
+                ticker.post(() -> {
+                    worldBusy = false;
+                    if (!destroyed && hud != null) hud.toast("생활 갱신 오류: " + msg);
+                });
+            }
+        }
+    };
 
     /**
      * 네이티브가 준 장면을 읽는다 — 형식이 어긋난 장면 하나 때문에 앱이 죽지 않도록,
@@ -852,16 +937,9 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
         }
         if (PetWorldService.isEnabled(this)) startWorldService(PetWorldService.ACTION_PAUSE);
-        if (handle != 0) {
-            String json = VillageLife.advance(this, true);
-            WorldSnapshot fresh = parseWorld(json);
-            if (fresh != null) {
-                world = fresh;
-                petView.push(json);
-                hud.update(world);
-                hud.setChrome(world.summary);
-            }
-            VillageLife.save(this, world);
+        if (handle != 0 && worker != null) {
+            worldBusy = true;
+            worker.post(resumeWork);
         }
         ticker.removeCallbacks(tickTask);
         ticker.postDelayed(tickTask, TICK_MS);
@@ -872,7 +950,10 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         VillageLife.visible = false;
         ticker.removeCallbacks(tickTask);
         if (listening) stopListening();
-        if (handle != 0) VillageLife.save(this, world);
+        if (handle != 0 && worker != null) {
+            final WorldSnapshot w = world;
+            worker.post(() -> { if (w != null) VillageLife.save(MainActivity.this, w); });
+        }
         if (PetWorldService.isEnabled(this)) startWorldService(PetWorldService.ACTION_RESUME);
         petView.onPause();
         super.onPause();
@@ -880,6 +961,7 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
 
     @Override
     protected void onDestroy() {
+        destroyed = true;
         ticker.removeCallbacks(tickTask);
         if (recognizer != null) {
             try {
@@ -889,9 +971,19 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
             recognizer = null;
         }
         if (hud != null) hud.destroy();
-        if (handle != 0) {
+        final long h = handle;
+        handle = 0;
+        final Handler w = worker;
+        final HandlerThread wt = workerThread;
+        worker = null;
+        if (w != null) {
+            // 대기 중인 저장이 있으면 먼저 끝내고, 같은 스레드에서 세션을 닫은 뒤 스레드를 끝낸다.
+            w.post(() -> {
+                if (h != 0) VillageLife.release();
+                if (wt != null) wt.quitSafely();
+            });
+        } else if (h != 0) {
             VillageLife.release();
-            handle = 0;
         }
         super.onDestroy();
     }

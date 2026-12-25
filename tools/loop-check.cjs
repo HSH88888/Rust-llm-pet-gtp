@@ -76,18 +76,44 @@ for(const d of stops){
 }
 M.loop.tick(18);
 // 외곽 순환선 열차 2편만 운행한다(다리 위 직행 열차는 역 4곳 제거와 함께 없앴다).
-assert(drivers.length===2 && drivers.every(d=>d.now===18000 && !d.label.visible));
+// v5.5.0 — 버스 기사 4명이 먼저(빌드 때) 만들어지고, 그 뒤 열차 기관사 2명이 붙는다.
+const trainDrivers=drivers.slice(-2);
+assert(drivers.length===6 && trainDrivers.every(d=>d.now===18000 && !d.label.visible));
+assert(drivers.slice(0,4).every(d=>d && d.group), 'bus drivers 4');
 for(let i=0;i<2;i++){
   const [x,z]=point(position(i,18),i?-2.25:2.25);
   rideAt(x,z,'탑승');
 }
 M.cityFrame({clock:90,city:{books:[0,0,0]}},0);
+// v5.5.0 — 무상 버스 4대: 클릭 → 탑승 패널(왼쪽/정면/오른쪽/하차) → 1인칭 시점.
+assert.equal(M.buses.length,4);
+for(let k=0;k<4;k++){
+  const b=M.buses[k],pos=b.g.position;
+  assert(b.service && !b.parked,'bus '+k+' service at clock 90');
+  buttons.clear();
+  assert(M.loop.pick(new T.Ray(new T.Vector3(pos.x,200,pos.z),new T.Vector3(0,-1,0)),cam),'bus '+k+' pick');
+  assert(buttons.has('탑승'),[...buttons.keys()]);
+  buttons.get('탑승')();
+  assert(M.loop.active());
+  const camera=new T.PerspectiveCamera();
+  M.loop.view(camera);
+  assert(camera.position.distanceTo(pos)<12,'bus cam '+k+' '+camera.position.distanceTo(pos));
+  for(const lab of ['왼쪽','정면','오른쪽'])buttons.get(lab)();
+  cam.dist=10;
+  buttons.get('하차')();
+  assert(!M.loop.active() && cam.dist===50);
+}
+// 밤(23시)에는 버스 4대가 차고지 베이에 주차하고 다리 위에서 잡히지 않는다.
+M.cityFrame({clock:17*300+60,city:{books:[0,0,0]}},0);
+assert(M.buses.every(b=>b.parked&&!b.service),'night parked');
+assert(M.buses.every(b=>Math.abs(b.g.position.y-0.2)<0.01),'depot bay y');
+assert(M.buses.filter(b=>b.g.position.x<300).length===2 && M.buses.filter(b=>b.g.position.x>500).length===2,'two buses per depot');
 // 다리 양끝 역 4곳이 없어졌으므로 그 자리에서 열차를 태우는 화면(hit)이 없어야 한다.
 for(let z of [-111.7,-108.3]){buttons.clear();assert(!M.loop.pick(new T.Ray(new T.Vector3(370,200,z),new T.Vector3(0,-1,0)),cam));}
 for(let x of [240,500])for(let z of [-104,-56]){
   buttons.clear();assert(!M.loop.pick(new T.Ray(new T.Vector3(x,200,z),new T.Vector3(0,-1,0)),cam));
 }
-console.log('Board and exit checks passed');
+console.log('Board, exit, bus ride and depot night parking checks passed');
 for(let stage=0;stage<=6;stage++){
   M.cityFrame({clock:120+stage,city:{stage}},.01);
   assert.equal(M.works.filter(g=>g.visible).length,stage);

@@ -275,7 +275,7 @@ pub fn world_json(w: &World) -> String {
             ));
         }
         pets.push_str(&format!(
-            "{{\"id\":{},\"name\":\"{}\",\"role\":\"{}\",\"personality\":\"{}\",\"key\":\"{}\",\"color\":{},\"accent\":{},\"x\":{},\"y\":{},\"z\":{},\"yaw\":{},\"face\":{},\"energy\":{},\"homeX\":{},\"homeZ\":{},\"atHome\":{},\"mode\":\"{}\",\"state\":{},\"confidence\":{},\"friend\":\"{}\",\"friendAffinity\":{},\"money\":{},\"worth\":{},\"deposit\":{},\"loan\":{},\"netWorth\":{},\"house\":{},\"houseName\":\"{}\",\"houseStyle\":{},\"houseStyleName\":\"{}\",\"gear\":{},\"gearName\":\"{}\",\"wins\":{},\"races\":{},\"jobs\":{},\"furniture\":[{}],\"room\":{},\"homeActivity\":\"{}\",\"homeActivityLabel\":\"{}\",\"errand\":{},\"cheerSlot\":{},\"chest\":{},\"car\":{},\"carName\":\"{}\",\"motor\":{},\"motorName\":\"{}\",\"tires\":{},\"tireName\":\"{}\",\"parts\":{},\"partsName\":\"{}\",\"carTop\":{},\"carGrip\":{},\"carAccel\":{},\"carCost\":{},\"motorCost\":{},\"tireCost\":{},\"partCost\":{},\"skill\":{},\"skillLevel\":{},\"tendency\":\"{}\",\"tendencyTag\":\"{}\",\"say\":\"{}\",\"ride\":\"{}\",\"rideLabel\":\"{}\",\"driving\":{},\"comfort\":{},\"voiceLines\":{},\"souvenirs\":[{}],\"ledger\":[{}],\"income\":{},\"spent\":{},\"hint\":\"{}\"}}",
+            "{{\"id\":{},\"name\":\"{}\",\"role\":\"{}\",\"personality\":\"{}\",\"key\":\"{}\",\"color\":{},\"accent\":{},\"x\":{},\"y\":{},\"z\":{},\"yaw\":{},\"face\":{},\"energy\":{},\"homeX\":{},\"homeZ\":{},\"atHome\":{},\"mode\":\"{}\",\"state\":{},\"confidence\":{},\"friend\":\"{}\",\"friendAffinity\":{},\"money\":{},\"worth\":{},\"deposit\":{},\"loan\":{},\"netWorth\":{},\"house\":{},\"houseName\":\"{}\",\"houseStyle\":{},\"houseStyleName\":\"{}\",\"gear\":{},\"gearName\":\"{}\",\"wins\":{},\"races\":{},\"jobs\":{},\"furniture\":[{}],\"room\":{},\"homeActivity\":\"{}\",\"homeActivityLabel\":\"{}\",\"errand\":{},\"cheerSlot\":{},\"chest\":{},\"car\":{},\"carName\":\"{}\",\"motor\":{},\"motorName\":\"{}\",\"tires\":{},\"tireName\":\"{}\",\"parts\":{},\"partsName\":\"{}\",\"carTop\":{},\"carGrip\":{},\"carAccel\":{},\"carCost\":{},\"motorCost\":{},\"tireCost\":{},\"partCost\":{},\"skill\":{},\"skillLevel\":{},\"tendency\":\"{}\",\"tendencyTag\":\"{}\",\"say\":\"{}\",\"ride\":\"{}\",\"rideLabel\":\"{}\",\"driving\":{},\"comfort\":{},\"voiceLines\":{},\"souvenirs\":[{}],\"ledger\":[{}],\"income\":{},\"spent\":{},\"mileage\":{},\"mileageTotal\":{},\"mileageGrade\":\"{}\",\"mileageDiscount\":{},\"crown\":{},\"busDriver\":{},\"hint\":\"{}\"}}",
             p.id,
             esc(p.name),
             p.role,
@@ -347,6 +347,12 @@ pub fn world_json(w: &World) -> String {
             ledger,
             income,
             spent,
+            p.mileage_today,
+            p.mileage_total,
+            crate::econ::mileage_grade_key(p.mileage_total),
+            crate::econ::mileage_discount_bps(p.mileage_total) / 100,
+            p.crown,
+            crate::world::driver_bus_of(i).map(|k| k as i64).unwrap_or(-1),
             esc(&p.hint)
         ));
     }
@@ -738,15 +744,121 @@ pub fn world_json(w: &World) -> String {
         talk,
         PARAM_COUNT
     );
-    // 그랑프리·시상식·카메라 초점은 상점 앞에 끼워 넣는다(거대한 format! 문자열을 건드리지 않게).
+    // 그랑프리·시상식·카메라 초점·무상교통·자산 격차는 상점 앞에 끼워 넣는다(거대한 format! 문자열을 건드리지 않게).
     let j=j.replacen("{",&format!("{{{}",w.city_json()),1);
+    let (ratio10, ratio_mm, wealth_alert) = w.wealth_spread();
+    let transit = transit_json(w);
     j.replacen(
         "\"shop\":{",
         &format!(
-            "\"grand\":{},\"focus\":{},\"ceremony\":{},{}",
-            grand, focus, ceremony, "\"shop\":{"
+            "\"grand\":{},\"focus\":{},\"ceremony\":{},\"transit\":{},\"wealth_ratio_top10_bot10\":{},\"wealth_ratio_max_min\":{},\"wealth_alert\":{},{}",
+            grand, focus, ceremony, transit, num(ratio10), num(ratio_mm), wealth_alert, "\"shop\":{"
         ),
         1,
+    )
+}
+
+/// v5.5.0 — 무상교통 요약 · 버스 기사 4명 · 오늘의 이동·교류왕 · 마일리지 등급 분포.
+fn transit_json(w: &World) -> String {
+    use crate::world::{bus_name, BUS_DRIVERS};
+    let mut drivers = String::with_capacity(720);
+    for k in 0..4usize {
+        if k > 0 {
+            drivers.push(',');
+        }
+        let i = BUS_DRIVERS[k].min(w.pets.len().saturating_sub(1));
+        let p = &w.pets[i];
+        let pose = crate::world::bus_pose(k, w.clock);
+        drivers.push_str(&format!(
+            "{{\"bus\":{},\"busName\":\"{}\",\"id\":{},\"name\":\"{}\",\"trips\":{},\"tripsTotal\":{},\"wageToday\":{},\"wageTotal\":{},\"driving\":{},\"parked\":{},\"x\":{},\"z\":{}}}",
+            k,
+            esc(bus_name(k)),
+            i,
+            esc(p.name),
+            w.driver_trips[k],
+            w.driver_trips_total[k],
+            w.driver_wage_today / 4,
+            w.driver_wages / 4,
+            pose.service,
+            pose.parked,
+            num(pose.x),
+            num(pose.z)
+        ));
+    }
+    // 오늘의 이동·교류왕(실시간 상위 10명)
+    let mut order: Vec<usize> = (0..w.pets.len()).filter(|&i| w.pets[i].mileage_today > 0).collect();
+    order.sort_by(|&a, &b| {
+        w.pets[b].mileage_today.cmp(&w.pets[a].mileage_today)
+            .then(w.pets[b].mileage_total.cmp(&w.pets[a].mileage_total))
+            .then(a.cmp(&b))
+    });
+    let mut top = String::with_capacity(900);
+    for (rank, &i) in order.iter().take(10).enumerate() {
+        if rank > 0 {
+            top.push(',');
+        }
+        let p = &w.pets[i];
+        top.push_str(&format!(
+            "{{\"rank\":{},\"id\":{},\"name\":\"{}\",\"mileage\":{},\"total\":{},\"grade\":\"{}\",\"crown\":{}}}",
+            rank + 1,
+            i,
+            esc(p.name),
+            p.mileage_today,
+            p.mileage_total,
+            crate::econ::mileage_grade_key(p.mileage_total),
+            p.crown
+        ));
+    }
+    let mut last = String::with_capacity(500);
+    for (rank, k) in w.last_kings.iter().enumerate() {
+        if rank > 0 {
+            last.push(',');
+        }
+        let name = w.pets.get(k.id.min(w.pets.len().saturating_sub(1))).map(|p| p.name).unwrap_or("-");
+        last.push_str(&format!(
+            "{{\"rank\":{},\"id\":{},\"name\":\"{}\",\"mileage\":{},\"prize\":{}}}",
+            rank + 1,
+            k.id,
+            esc(name),
+            k.mileage,
+            k.prize
+        ));
+    }
+    let (mut gold, mut silver, mut bronze, mut none) = (0u32, 0u32, 0u32, 0u32);
+    for p in &w.pets {
+        match crate::econ::mileage_grade_key(p.mileage_total) {
+            "gold" => gold += 1,
+            "silver" => silver += 1,
+            "bronze" => bronze += 1,
+            _ => none += 1,
+        }
+    }
+    let waived = w.bus_rides as i64 * crate::econ::BUS_FARE_OLD
+        + w.train_rides as i64 * crate::econ::TRAIN_FARE_OLD;
+    format!(
+        "{{\"free\":true,\"busFare\":0,\"trainFare\":0,\"busRides\":{},\"trainRides\":{},\"todayBus\":{},\"todayTrain\":{},\"waived\":{},\"driverWages\":{},\"driverWageToday\":{},\"kingPaid\":{},\"kingPaidToday\":{},\"stampPaid\":{},\"stampPaidToday\":{},\"stampClaims\":{},\"stampLimit\":{},\"stampBonusCap\":{},\"drivers\":[{}],\"top\":[{}],\"last\":[{}],\"grades\":{{\"gold\":{},\"silver\":{},\"bronze\":{},\"none\":{}}},\"mileageTotal\":{}}}",
+        w.bus_rides,
+        w.train_rides,
+        w.bus_rides_today,
+        w.train_rides_today,
+        waived,
+        w.driver_wages,
+        w.driver_wage_today,
+        w.king_paid,
+        w.king_paid_today,
+        w.stamp_paid,
+        w.stamp_paid_today,
+        w.stamp_claims_today,
+        crate::econ::STAMP_LIMIT,
+        crate::econ::STAMP_BONUS_CAP,
+        drivers,
+        top,
+        last,
+        gold,
+        silver,
+        bronze,
+        none,
+        w.pets.iter().map(|p| p.mileage_total as u64).sum::<u64>()
     )
 }
 

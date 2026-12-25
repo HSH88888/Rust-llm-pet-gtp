@@ -11,10 +11,10 @@
   const stops=[0,2,9].map(i=>lengths[i*200]);
   const names=['윤슬호역','미래시역','솔빛산역'], colors=[0x087e91,0xd44b29,0x6252a2];
   const trains=[], wrap=d=>(d%L+L)%L;
-  let ride=-1, yaw=0, pitch=0, time=0;
+  let ride=-1, busRide=-1, yaw=0, pitch=0, time=0;
   const drivers=[], express=[], platforms=[], labels=['순환선 상행','순환선 하행','해솔·미래 직행 1','해솔·미래 직행 2','윤슬호 · 3항 순환'];
   let panel,previous;
-  function controls(label,options){
+  function controls(label,options,note){
     if(!panel){
       panel=document.createElement('div');
       panel.style.cssText='position:fixed;bottom:21%;left:50%;transform:translateX(-50%);z-index:50;background:#102e40ee;border:1px solid #ffffff55;color:white;font:600 14px sans-serif;text-align:center;padding:9px 12px;border-radius:19px;white-space:nowrap;box-shadow:0 5px 18px #09243550';
@@ -22,6 +22,7 @@
     }
     panel.style.display='block';panel.textContent='';
     const title=document.createElement('div');title.textContent=label;panel.appendChild(title);
+    if(note){const sub=document.createElement('div');sub.textContent=note;sub.style.cssText='font:500 12px sans-serif;color:#ffe3a6;margin-top:3px';panel.appendChild(sub);}
     for(const [text,click] of options){
       const b=document.createElement('button');b.textContent=text;
       b.style.cssText='font:bold 14px sans-serif;color:#102e40;background:'+(text==='닫기'?'#d2dfdf':'#ffcf68')+';margin:7px 3px 0;padding:11px 14px;border-radius:22px;border:0';
@@ -29,12 +30,31 @@
     }
   }
   function board(i,cam){
-    if(ride<0)previous=Object.assign({},cam);
-    ride=i;yaw=0;pitch=-.11;
+    if(ride<0&&busRide<0)previous=Object.assign({},cam);
+    busRide=-1;ride=i;yaw=0;pitch=-.11;
     controls(labels[i],[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
       [i===4?'하선':'하차',()=>{ride=-1;Object.assign(cam,previous);panel.style.display='none';}]
     ]);
+  }
+  // v5.5.0 — 노란 버스 탑승: 이름·담당 기사·오늘 운행 횟수·무상교통 안내.
+  function busInfo(k){
+    const b=M.buses&&M.buses[k];
+    const t=M.transit?M.transit():null;
+    const d=t&&t.drivers?t.drivers[k]:null;
+    return {name:b?b.name:'버스',driver:d&&d.name?d.name:'기사',trips:d?d.trips:0,driving:d?d.driving:false};
+  }
+  function busNote(k){
+    const i=busInfo(k);
+    return '기사 '+i.driver+' · 오늘 '+i.trips+'회 운행 · 무상교통 0원';
+  }
+  function boardBus(k,cam){
+    if(ride<0&&busRide<0)previous=Object.assign({},cam);
+    ride=-1;busRide=k;yaw=0;pitch=-.08;
+    controls('🚌 '+busInfo(k).name,[
+      ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
+      ['하차',()=>{busRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
+    ],busNote(k));
   }
   function pick(ray,cam){
     const inverse=new T.Matrix4(), local=new T.Ray(), hit=new V(), bounds=new T.Box3();
@@ -48,12 +68,18 @@
       if(distance<best){best=distance;choice=item;}
     }
     trains.concat(express).forEach((cars,i)=>cars.forEach(g=>test(g,2,4.2,4.8,i)));
+    if(M.buses)M.buses.forEach((b,k)=>test(b.g,4.2,3.0,1.55,100+k));
     if(M.tour){
       test(M.tour.ship,3.6,6.7,10,4);
       for(const p of M.tour.ports)test(p.g,10,5,7,4);
     }
     if(choice===undefined)for(const p of platforms)test(p.g,p.w,p.h,p.l,p);
     if(choice===undefined){if(panel)panel.style.display='none';return false;}
+    if(typeof choice==='number'&&choice>=100){
+      const k=choice-100;
+      controls('🚌 '+busInfo(k).name,[['탑승',()=>boardBus(k,cam)],['닫기',()=>panel.style.display='none']],busNote(k));
+      return true;
+    }
     const direct=typeof choice==='number';
     const options=direct?[['탑승',()=>board(choice,cam)]]:
       choice.ids.map(i=>[(i<2?(i?'하행':'상행'):(i-1)+'호차')+' 탑승',()=>board(i,cam)]);
@@ -232,7 +258,7 @@
     },
     select(name,cam){
       if(panel)panel.style.display='none';
-      ride=-1;yaw=0;pitch=-.11;
+      ride=-1;busRide=-1;yaw=0;pitch=-.11;
       if(name==='cruise'){board(4,cam);return true;}
       if(/^port[0-2]$/.test(name)){
         const p=M.tour.ports[+name.slice(-1)].g.position;
@@ -243,9 +269,16 @@
       const [x,z,a]=point(stops[+name.slice(-1)],0);
       Object.assign(cam,{tx:x,tz:z,ty:H+2,dist:75,az:a+.54,el:.47});return true;
     },
-    active:()=>ride>=0,
+    active:()=>ride>=0||busRide>=0,
     drag(dx,dy){yaw-=dx*.007;pitch=Math.max(-.54,Math.min(.38,pitch+dy*.004));},
     view(camera){
+      if(busRide>=0&&M.buses&&M.buses[busRide]){
+        const g=M.buses[busRide].g,a=g.rotation.y+yaw;
+        g.updateWorldMatrix(true,false);
+        camera.position.copy(g.localToWorld(new V(4.32,2.08,-.5)));
+        camera.lookAt(camera.position.clone().add(new V(Math.cos(a),Math.tan(pitch),-Math.sin(a))));
+        return;
+      }
       if(ride===4){
         const ship=M.tour.ship,a=ship.rotation.y+yaw;
         ship.updateWorldMatrix(true,false);

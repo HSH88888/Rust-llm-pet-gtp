@@ -90,6 +90,14 @@ public final class WorldPet {
     public long spent;
     /** 보유 가구 이름 */
     public final List<String> furniture = new ArrayList<>();
+    // ---- v5.5.0 무상교통 마일리지·그린 등급·이동왕 왕관·버스 기사
+    public int mileage;
+    public int mileageTotal;
+    public String mileageGrade = "none";
+    public int mileageDiscount;
+    public boolean crown;
+    /** 버스 기사면 0~3 (버스 번호), 아니면 -1 */
+    public int busDriver = -1;
 
     /** 장부 한 줄. */
     public static final class Deal {
@@ -122,6 +130,9 @@ public final class WorldPet {
             case "tune": return "튜닝";
             case "repair": return "수리";
             case "park": return "놀이공원";
+            case "wage": return "기사 급여";
+            case "king": return "이동왕 상금";
+            case "stamp": return "스탬프 보너스";
             default: return kind;
         }
     }
@@ -204,6 +215,12 @@ public final class WorldPet {
         }
         p.income = MiniJson.l(m.get("income"), 0L);
         p.spent = MiniJson.l(m.get("spent"), 0L);
+        p.mileage = MiniJson.i(m.get("mileage"), 0);
+        p.mileageTotal = MiniJson.i(m.get("mileageTotal"), 0);
+        p.mileageGrade = MiniJson.str(m.get("mileageGrade"), "none");
+        p.mileageDiscount = MiniJson.i(m.get("mileageDiscount"), 0);
+        p.crown = MiniJson.bool(m.get("crown"), false);
+        p.busDriver = MiniJson.i(m.get("busDriver"), -1);
         p.shownX = p.x;
         p.shownZ = p.z;
         p.shownYaw = p.yaw;
@@ -239,6 +256,16 @@ public final class WorldPet {
 
     public String record() {
         return races > 0 ? (wins + "승/" + races + "전") : "—";
+    }
+
+    /** 그린 마일리지 한 줄: "🌿 그린 마일리지 오늘 55 · 누적 410 · 실버(10% 할인)" */
+    public String mileageLine() {
+        String grade = "gold".equals(mileageGrade) ? "골드" : "silver".equals(mileageGrade) ? "실버"
+                : "bronze".equals(mileageGrade) ? "브론즈" : "일반";
+        String s = "🌿 그린 마일리지 오늘 " + mileage + " · 누적 " + mileageTotal + " · " + grade;
+        if (mileageDiscount > 0) s += "(" + mileageDiscount + "% 할인)";
+        if (crown) s += " 👑 오늘의 이동왕";
+        return s;
     }
 
     /** 살림 한 줄: "💰 1,024만 · 정원 저택 · 랠리카 · 3승/5전" */
@@ -284,6 +311,7 @@ public final class WorldPet {
         b.append("🎭 성향  ").append(tendency.isEmpty() ? personality : tendency);
         if (!tendencyTag.isEmpty()) b.append(" — ").append(tendencyTag);
         b.append('\n');
+        b.append(mileageLine()).append('\n');
         b.append("🏠 집 만족감  ").append(Math.round(comfort * 100)).append("% · ")
                 .append(houseName).append(" · 가구 ").append(furniture.size()).append('\n');
         if (rideLabel != null && !rideLabel.isEmpty()) {

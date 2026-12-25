@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.4.1 — 웹 HUD (hud.js)
+ * 러스트 펫 GTP v5.5.0 — 웹 HUD (hud.js)
  *
  * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
  *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼
@@ -58,9 +58,13 @@
   var KIND_LABEL = {
     buy: '상가', race: '경주', cheer: '응원', job: '알바', support: '지원금', factory: '공장 생산',
     dividend: '생산 배당', deposit: '예금', interest: '이자', loan: '대출', vehicle: '차 구매',
-    tune: '튜닝', repair: '수리', park: '놀이공원'
+    tune: '튜닝', repair: '수리', park: '놀이공원', wage: '기사 급여', king: '이동왕 상금',
+    stamp: '스탬프 보너스'
   };
   function kindLabel(k) { return KIND_LABEL[k] || k; }
+  function gradeLabel(g) {
+    return g === 'gold' ? '골드' : g === 'silver' ? '실버' : g === 'bronze' ? '브론즈' : '일반';
+  }
 
   // ------------------------------------------------------------ 토스트
   function toast(text) {
@@ -187,6 +191,8 @@
     var sub = p.state ? p.state.name : '';
     if (p.rideLabel) sub += ' · ' + p.rideLabel + ' 타는 중';
     else if (p.atHome) sub += ' · 집에서 쉬는 중';
+    if (p.mileageTotal) sub += ' · 🌿 ' + gradeLabel(p.mileageGrade);
+    if (p.crown) sub += ' 👑';
     if (p.tendency) sub += ' · ' + p.tendency;
     $('selSub').textContent = sub;
     $('sayInput').placeholder = p.name + '에게 말해 보세요…';
@@ -398,7 +404,7 @@
   function setLedgerTab(tab) { ledgerTab = tab; renderPanel(); }
 
   function summaryRows(w) {
-    return [
+    var rows = [
       '🌱 마을 자산 ' + won(w.totalWorth) + ' · 행복도 ' + Math.round((w.happiness || 0) * 100) + '%',
       '🏭 공장 금고 ' + won(w.factory.vault) + ' · 생산 누계 ' + won(w.factory.production),
       '🎁 생산 배당 누계 ' + won(w.factory.dividends) + ' · 상인 수수료 ' + won(w.factory.merchant),
@@ -407,6 +413,43 @@
       '🎡 놀이공원 ' + w.park.visits + '회 · 입장료 ' + won(w.park.revenue),
       '🏁 경기 ' + w.racesRun + '회 · 일하는 중 ' + w.activity.work + ' / 노는 중 ' + w.activity.play
     ];
+    rows.push('');
+    rows = rows.concat(transitRows(w));
+    return rows;
+  }
+  /** v5.5.0 — 무상교통 · 기사 급여 · 이동·교류왕 Top 10 · 마일리지 등급 · 자산 격차. */
+  function transitRows(w) {
+    var t = w.transit;
+    var out = [];
+    if (t) {
+      out.push('🚌 무상교통 — 버스 0원 · 열차 0원 · 오늘 버스 ' + (t.todayBus || 0) + '회 · 열차 ' + (t.todayTrain || 0) + '회');
+      out.push('🚌 누적 버스 ' + (t.busRides || 0) + '회 · 열차 ' + (t.trainRides || 0) + '회 · 면제 운임 ' + won(t.waived || 0));
+      out.push('🧑‍✈️ 버스 기사 급여 — 오늘 ' + won(t.driverWageToday || 0) + ' · 누계 ' + won(t.driverWages || 0));
+      (t.drivers || []).forEach(function (d) {
+        out.push('   · ' + d.name + ' — ' + d.busName + ' · 오늘 ' + d.trips + '회 · 급여 ' + won(d.wageToday || 0)
+          + (d.driving ? ' · 운전 중' : d.parked ? ' · 차고지 대기' : ''));
+      });
+      out.push('🏅 오늘의 이동·교류왕 — 상금 누계 ' + won(t.kingPaid || 0) + ' · 오늘 ' + won(t.kingPaidToday || 0));
+      var top = t.top || [];
+      if (!top.length) out.push('   · 아직 오늘 이동 기록이 없어요');
+      top.forEach(function (k) {
+        out.push('   ' + k.rank + '위 ' + k.name + ' · 오늘 ' + k.mileage + '마일 · 누적 ' + k.total
+          + ' · ' + gradeLabel(k.grade) + (k.crown ? ' 👑' : ''));
+      });
+      if ((t.last || []).length) {
+        var k0 = t.last[0];
+        out.push('   · 지난 자정 1위 ' + k0.name + ' (' + k0.mileage + '마일 · 상금 ' + won(k0.prize || 0) + ')');
+      }
+      var g = t.grades || {};
+      out.push('🌿 그린 마일리지 등급 — 골드 ' + (g.gold || 0) + ' · 실버 ' + (g.silver || 0) + ' · 브론즈 ' + (g.bronze || 0)
+        + ' · 일반 ' + (g.none || 0) + ' (브론즈 5% · 실버 10% · 골드 15% 할인)');
+      out.push('🎟 일일 스탬프 릴레이 — 오늘 ' + (t.stampClaims || 0) + '/' + (t.stampLimit || 20) + '명 · 보너스 '
+        + won(t.stampPaidToday || 0) + ' (선착순 · 금고 여력 연동)');
+    }
+    out.push('⚖️ 자산 격차 상위10%/하위10% ' + (Number(w.wealth_ratio_top10_bot10) || 0).toFixed(1)
+      + '× · 최고/최저 ' + (Number(w.wealth_ratio_max_min) || 0).toFixed(1) + '×');
+    if (w.wealth_alert) out.push('⚠️ 자산 격차 10배 초과 · 경제 점검 필요');
+    return out;
   }
   function raceLine(r) {
     if (!r) return '';
@@ -436,7 +479,8 @@
     var sorted = w.pets.slice().sort(function (a, b) { return (b.worth || 0) - (a.worth || 0); });
     return sorted.map(function (p) {
       return p.name + '  ' + won(p.money) + '  ' + p.houseName + '  ' + p.carName
-        + '  부품' + p.parts + '  지능' + p.skillLevel + '  ' + record(p);
+        + '  부품' + p.parts + '  지능' + p.skillLevel + '  ' + record(p)
+        + (p.crown ? '  👑' : '') + '  🌿' + gradeLabel(p.mileageGrade) + '(' + (p.mileageTotal || 0) + ')';
     });
   }
 
@@ -470,7 +514,13 @@
         return '<button type="button" data-tab="' + t[0] + '"' + (ledgerTab === t[0] ? ' class="on"' : '') + '>' + t[1] + '</button>';
       }).join('');
       var rows = ledgerTab === 'big' ? bigRows(w) : ledgerTab === 'wallet' ? walletRows(w) : summaryRows(w);
-      html = rowsHtml(rows);
+      if (w.wealth_alert) {
+        html += '<div class="row" style="color:#c0392b;font-weight:700">'
+          + esc('⚠️ 자산 격차 10배 초과 · 경제 점검 필요 (상위10%/하위10% '
+            + (Number(w.wealth_ratio_top10_bot10) || 0).toFixed(1) + '× · 최고/최저 '
+            + (Number(w.wealth_ratio_max_min) || 0).toFixed(1) + '×)') + '</div>';
+      }
+      html += rowsHtml(rows);
       if (w.ceremony && w.ceremony.winnerName) {
         html += '<div class="row muted">🏆 시상식 — 우승 ' + esc(w.ceremony.winnerName) + '</div>';
       }

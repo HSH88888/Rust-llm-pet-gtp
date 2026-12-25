@@ -46,6 +46,47 @@ public final class WorldSnapshot {
     public int workCount;
     public int playCount;
 
+    // ---- v5.5.0 무상교통 · 버스 기사 · 이동왕 · 자산 격차
+    public Transit transit = new Transit();
+    public float wealthRatioTop10Bot10 = 1f;
+    public float wealthRatioMaxMin = 1f;
+    public boolean wealthAlert;
+
+    /** 무상교통 요약 · 버스 기사 4명 · 오늘의 이동·교류왕 · 그린 마일리지 등급. */
+    public static final class Transit {
+        public boolean free = true;
+        public long busRides, trainRides, waived;
+        public int todayBus, todayTrain;
+        public long driverWages, driverWageToday, kingPaid, kingPaidToday, stampPaid, stampPaidToday;
+        public int stampClaims, stampLimit = 20;
+        public long stampBonusCap = 10000;
+        public final List<Driver> drivers = new ArrayList<>();
+        public final List<King> top = new ArrayList<>();
+        public final List<King> last = new ArrayList<>();
+        public int gold, silver, bronze, none;
+        public long mileageTotal;
+    }
+
+    /** 버스 한 대의 기사 — 이름·오늘 운행 횟수·급여. */
+    public static final class Driver {
+        public int bus;
+        public String busName = "";
+        public String name = "";
+        public int trips, tripsTotal;
+        public long wageToday, wageTotal;
+        public boolean driving, parked;
+    }
+
+    /** 이동·교류왕 한 줄 (오늘 실시간 Top 10 또는 지난 자정 정산). */
+    public static final class King {
+        public int rank, id;
+        public String name = "";
+        public String grade = "";
+        public int mileage, total;
+        public long prize;
+        public boolean crown;
+    }
+
     /** 공장이 만든 물건 한 가지 — 재고·누적 생산·사용. */
     public static final class FactoryItem {
         public String name = "";
@@ -106,7 +147,110 @@ public final class WorldSnapshot {
         Map<String, Object> act = MiniJson.asObject(m.get("activity"));
         w.workCount = MiniJson.i(act.get("work"), 0);
         w.playCount = MiniJson.i(act.get("play"), 0);
+        // v5.5.0 — 무상교통·기사·이동왕·자산 격차 (없는 옛 JSON 도 기본값으로 안전)
+        Map<String, Object> tr = MiniJson.asObject(m.get("transit"));
+        Transit t = w.transit;
+        t.free = MiniJson.bool(tr.get("free"), true);
+        t.busRides = MiniJson.l(tr.get("busRides"), 0L);
+        t.trainRides = MiniJson.l(tr.get("trainRides"), 0L);
+        t.waived = MiniJson.l(tr.get("waived"), 0L);
+        t.todayBus = MiniJson.i(tr.get("todayBus"), 0);
+        t.todayTrain = MiniJson.i(tr.get("todayTrain"), 0);
+        t.driverWages = MiniJson.l(tr.get("driverWages"), 0L);
+        t.driverWageToday = MiniJson.l(tr.get("driverWageToday"), 0L);
+        t.kingPaid = MiniJson.l(tr.get("kingPaid"), 0L);
+        t.kingPaidToday = MiniJson.l(tr.get("kingPaidToday"), 0L);
+        t.stampPaid = MiniJson.l(tr.get("stampPaid"), 0L);
+        t.stampPaidToday = MiniJson.l(tr.get("stampPaidToday"), 0L);
+        t.stampClaims = MiniJson.i(tr.get("stampClaims"), 0);
+        t.stampLimit = MiniJson.i(tr.get("stampLimit"), 20);
+        t.stampBonusCap = MiniJson.l(tr.get("stampBonusCap"), 10000L);
+        t.mileageTotal = MiniJson.l(tr.get("mileageTotal"), 0L);
+        Map<String, Object> grades = MiniJson.asObject(tr.get("grades"));
+        t.gold = MiniJson.i(grades.get("gold"), 0);
+        t.silver = MiniJson.i(grades.get("silver"), 0);
+        t.bronze = MiniJson.i(grades.get("bronze"), 0);
+        t.none = MiniJson.i(grades.get("none"), 0);
+        for (Object o : MiniJson.asArray(tr.get("drivers"))) {
+            Map<String, Object> d = MiniJson.asObject(o);
+            Driver dr = new Driver();
+            dr.bus = MiniJson.i(d.get("bus"), 0);
+            dr.busName = MiniJson.str(d.get("busName"), "");
+            dr.name = MiniJson.str(d.get("name"), "");
+            dr.trips = MiniJson.i(d.get("trips"), 0);
+            dr.tripsTotal = MiniJson.i(d.get("tripsTotal"), 0);
+            dr.wageToday = MiniJson.l(d.get("wageToday"), 0L);
+            dr.wageTotal = MiniJson.l(d.get("wageTotal"), 0L);
+            dr.driving = MiniJson.bool(d.get("driving"), false);
+            dr.parked = MiniJson.bool(d.get("parked"), false);
+            t.drivers.add(dr);
+        }
+        for (Object o : MiniJson.asArray(tr.get("top"))) t.top.add(king(o));
+        for (Object o : MiniJson.asArray(tr.get("last"))) t.last.add(king(o));
+        w.wealthRatioTop10Bot10 = MiniJson.f(m.get("wealth_ratio_top10_bot10"), 1f);
+        w.wealthRatioMaxMin = MiniJson.f(m.get("wealth_ratio_max_min"), 1f);
+        w.wealthAlert = MiniJson.bool(m.get("wealth_alert"), false);
         return w;
+    }
+
+    private static King king(Object o) {
+        Map<String, Object> d = MiniJson.asObject(o);
+        King k = new King();
+        k.rank = MiniJson.i(d.get("rank"), 0);
+        k.id = MiniJson.i(d.get("id"), 0);
+        k.name = MiniJson.str(d.get("name"), "");
+        k.grade = MiniJson.str(d.get("grade"), "");
+        k.mileage = MiniJson.i(d.get("mileage"), 0);
+        k.total = MiniJson.i(d.get("total"), 0);
+        k.prize = MiniJson.l(d.get("prize"), 0L);
+        k.crown = MiniJson.bool(d.get("crown"), false);
+        return k;
+    }
+
+    public static String gradeLabel(String key) {
+        if ("gold".equals(key)) return "골드";
+        if ("silver".equals(key)) return "실버";
+        if ("bronze".equals(key)) return "브론즈";
+        return "일반";
+    }
+
+    /** 자산 격차 한 줄 — "⚖️ 자산 격차 상위10%/하위10% 1.4× · 최고/최저 2.1×". */
+    public String wealthLine() {
+        return String.format(java.util.Locale.KOREA, "⚖️ 자산 격차 상위10%%/하위10%% %.1f× · 최고/최저 %.1f×",
+                wealthRatioTop10Bot10, wealthRatioMaxMin);
+    }
+
+    /** 무상교통·기사·이동왕·등급 요약 줄들 (장부 요약 탭). */
+    public List<String> transitRows() {
+        List<String> out = new ArrayList<>();
+        Transit t = transit;
+        out.add("🚌 무상교통 — 버스 0원 · 열차 0원 · 오늘 버스 " + t.todayBus + "회 · 열차 " + t.todayTrain + "회");
+        out.add("🚌 누적 버스 " + t.busRides + "회 · 열차 " + t.trainRides + "회 · 면제 운임 " + WorldPet.won(t.waived));
+        out.add("🧑‍✈️ 버스 기사 급여 — 오늘 " + WorldPet.won(t.driverWageToday) + " · 누계 " + WorldPet.won(t.driverWages));
+        for (Driver d : t.drivers) {
+            out.add("   · " + d.name + " — " + d.busName + " · 오늘 " + d.trips + "회 · 급여 "
+                    + WorldPet.won(d.wageToday) + (d.driving ? " · 운전 중" : d.parked ? " · 차고지 대기" : ""));
+        }
+        out.add("🏅 오늘의 이동·교류왕 — 상금 누계 " + WorldPet.won(t.kingPaid) + " · 오늘 " + WorldPet.won(t.kingPaidToday));
+        if (t.top.isEmpty()) {
+            out.add("   · 아직 오늘 이동 기록이 없어요");
+        } else {
+            for (King k : t.top) {
+                out.add("   " + k.rank + "위 " + k.name + " · 오늘 " + k.mileage + "마일 · 누적 " + k.total
+                        + " · " + gradeLabel(k.grade) + (k.crown ? " 👑" : ""));
+            }
+        }
+        if (!t.last.isEmpty()) {
+            King k = t.last.get(0);
+            out.add("   · 지난 자정 1위 " + k.name + " (" + k.mileage + "마일 · 상금 " + WorldPet.won(k.prize) + ")");
+        }
+        out.add("🌿 그린 마일리지 등급 — 골드 " + t.gold + " · 실버 " + t.silver + " · 브론즈 " + t.bronze + " · 일반 " + t.none
+                + " (브론즈 5% · 실버 10% · 골드 15% 할인)");
+        out.add("🎟 일일 스탬프 릴레이 — 오늘 " + t.stampClaims + "/" + t.stampLimit + "명 · 보너스 "
+                + WorldPet.won(t.stampPaidToday) + " (선착순 · 금고 여력 연동)");
+        out.add(wealthLine());
+        if (wealthAlert) out.add("⚠️ 자산 격차 10배 초과 · 경제 점검 필요");
+        return out;
     }
 
     public Talk talkOf(int petId) {
@@ -162,6 +306,8 @@ public final class WorldSnapshot {
         out.add("🛒 상가 방문 " + shopVisits + "회 · 매출 " + WorldPet.won(shopRevenue));
         out.add("🎡 놀이공원 " + parkVisits + "회 · 입장료 " + WorldPet.won(parkRevenue));
         out.add("🏁 경기 " + racesRun + "회 · 일하는 중 " + workCount + " / 노는 중 " + playCount);
+        out.add("");
+        out.addAll(transitRows());
         return out;
     }
 

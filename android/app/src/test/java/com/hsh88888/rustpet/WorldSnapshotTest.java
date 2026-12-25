@@ -41,6 +41,60 @@ public class WorldSnapshotTest {
             + "\"paramCount\":64248}";
 
     @Test
+    public void parsesTransitWealthAndLedgerRows() {
+        String json = "{\"ok\":true,\"version\":\"5.5.0\",\"tick\":3,\"clock\":600,\"selected\":0,"
+                + "\"summary\":\"요약\",\"pets\":[{\"id\":0,\"name\":\"모모\",\"mileage\":55,\"mileageTotal\":410,"
+                + "\"mileageGrade\":\"silver\",\"mileageDiscount\":10,\"crown\":true,\"busDriver\":-1}],"
+                + "\"transit\":{\"free\":true,\"busRides\":12,\"trainRides\":3,\"todayBus\":2,\"todayTrain\":1,"
+                + "\"waived\":20400,\"driverWages\":90000,\"driverWageToday\":20000,"
+                + "\"kingPaid\":42000,\"kingPaidToday\":42000,\"stampPaid\":5000,\"stampPaidToday\":5000,"
+                + "\"stampClaims\":1,\"stampLimit\":20,\"stampBonusCap\":10000,"
+                + "\"drivers\":[{\"bus\":0,\"busName\":\"해솔 1호 · 큰다리\",\"name\":\"여울\",\"trips\":8,"
+                + "\"tripsTotal\":16,\"wageToday\":5000,\"wageTotal\":10000,\"driving\":true,\"parked\":false}],"
+                + "\"top\":[{\"rank\":1,\"id\":0,\"name\":\"모모\",\"mileage\":55,\"total\":410,\"grade\":\"silver\",\"crown\":true}],"
+                + "\"last\":[{\"rank\":1,\"id\":0,\"name\":\"모모\",\"mileage\":40,\"prize\":2000}],"
+                + "\"grades\":{\"gold\":0,\"silver\":1,\"bronze\":2,\"none\":197},\"mileageTotal\":410},"
+                + "\"wealth_ratio_top10_bot10\":1.4,\"wealth_ratio_max_min\":2.1,\"wealth_alert\":false}";
+        WorldSnapshot w = WorldSnapshot.parse(json);
+        assertTrue(w.ok);
+        assertEquals(12L, w.transit.busRides);
+        assertEquals(20400L, w.transit.waived);
+        assertEquals(1, w.transit.drivers.size());
+        assertEquals("여울", w.transit.drivers.get(0).name);
+        assertTrue(w.transit.drivers.get(0).driving);
+        assertEquals(1, w.transit.top.size());
+        assertEquals("모모", w.transit.top.get(0).name);
+        assertEquals(40, w.transit.last.get(0).mileage);
+        assertEquals(410L, w.transit.mileageTotal);
+        assertEquals(1.4f, w.wealthRatioTop10Bot10, 1e-4f);
+        assertEquals(2.1f, w.wealthRatioMaxMin, 1e-4f);
+        assertFalse(w.wealthAlert);
+        WorldPet p = w.pet(0);
+        assertEquals(55, p.mileage);
+        assertEquals(410, p.mileageTotal);
+        assertEquals("silver", p.mileageGrade);
+        assertEquals(10, p.mileageDiscount);
+        assertTrue(p.crown);
+        assertEquals(-1, p.busDriver);
+        String rows = String.join("\n", w.summaryRows());
+        assertTrue(rows.contains("무상교통"));
+        assertTrue(rows.contains("버스 기사 급여"));
+        assertTrue(rows.contains("오늘의 이동·교류왕"));
+        assertTrue(rows.contains("그린 마일리지 등급"));
+        assertTrue(rows.contains("자산 격차"));
+        assertFalse(rows.contains("10배 초과"));
+        // 10배 이상이면 경고 배지가 붙는다.
+        WorldSnapshot hot = WorldSnapshot.parse(json.replace("\"wealth_alert\":false", "\"wealth_alert\":true"));
+        assertTrue(hot.wealthAlert);
+        assertTrue(String.join("\n", hot.summaryRows()).contains(" 자산 격차 10배 초과"));
+        // 옛 JSON(무상교통·자산 격차 없음)도 기본값으로 안전하게 읽힌다.
+        WorldSnapshot old = WorldSnapshot.parse(WORLD);
+        assertEquals(0L, old.transit.busRides);
+        assertEquals(1f, old.wealthRatioTop10Bot10, 1e-4f);
+        assertFalse(old.wealthAlert);
+    }
+
+    @Test
     public void parsesTenPetWorldShape() {
         WorldSnapshot w = WorldSnapshot.parse(WORLD);
         assertTrue(w.ok);

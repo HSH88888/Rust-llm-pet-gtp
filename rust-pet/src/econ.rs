@@ -36,6 +36,119 @@ pub const BANK_START: i64 = 6_000_000;
 pub const POOR_LINE: i64 = 500_000;
 /// 상점에서 사고도 남겨 두는 생활비.
 pub const RESERVE: i64 = 400_000;
+
+// ---------------------------------------------------------------- 무상교통 · 마일리지 · 자산 격차 (v5.5.0)
+
+/// v5.5.0 — 도시 버스·열차는 **무상교통(0원)**. 아래 옛 요금은 '면제 운임' 안내에만 쓴다.
+pub const BUS_FARE_OLD: i64 = 1_200;
+pub const TRAIN_FARE_OLD: i64 = 2_000;
+/// 이동·교류 마일리지 적립 값.
+pub const MILEAGE_BUS: u32 = 10;
+pub const MILEAGE_TRAIN: u32 = 15;
+pub const MILEAGE_VISIT: u32 = 25;
+pub const MILEAGE_INTERACT: u32 = 15;
+pub const MILEAGE_SOCIAL: u32 = 5;
+/// 그린 마일리지 등급 — 누적 마일리지 기준(브론즈·실버·골드)과 상점 할인(bps).
+pub const MILEAGE_BRONZE: u32 = 100;
+pub const MILEAGE_SILVER: u32 = 400;
+pub const MILEAGE_GOLD: u32 = 1_200;
+pub const DISCOUNT_BRONZE_BPS: i64 = 500; // 5%
+pub const DISCOUNT_SILVER_BPS: i64 = 1_000; // 10%
+pub const DISCOUNT_GOLD_BPS: i64 = 1_500; // 15%
+/// 버스 기사 일급 — 하루 상한과 1인당 금고 여력 비율(bps).
+pub const BUS_DRIVER_DAILY_CAP: i64 = 20_000;
+pub const BUS_DRIVER_VAULT_BPS: i64 = 150;
+/// 오늘의 이동·교류왕 — 1~10위 상금 상한(원)과 금고 풀 비율(bps).
+pub const KING_PRIZES: [i64; 10] = [
+    100_000, 80_000, 65_000, 55_000, 45_000, 40_000, 35_000, 30_000, 25_000, 20_000,
+];
+pub const KING_VAULT_BPS: i64 = 800;
+/// 일일 스탬프 릴레이 — 선착순 인원, 보너스 상한, 1인당 금고 비율(bps).
+pub const STAMP_LIMIT: u32 = 20;
+pub const STAMP_BONUS_CAP: i64 = 10_000;
+pub const STAMP_VAULT_BPS: i64 = 50;
+/// 자산 격차 경고 배수 — 상위 10% 평균 ÷ 하위 10% 평균이 이 이상이면 경제 점검.
+pub const WEALTH_ALERT_RATIO: f32 = 10.0;
+
+/// 누적 마일리지 등급 키 — none | bronze | silver | gold.
+pub fn mileage_grade_key(total: u32) -> &'static str {
+    if total >= MILEAGE_GOLD {
+        "gold"
+    } else if total >= MILEAGE_SILVER {
+        "silver"
+    } else if total >= MILEAGE_BRONZE {
+        "bronze"
+    } else {
+        "none"
+    }
+}
+
+/// 누적 마일리지 등급 이름 — 일반 | 브론즈 | 실버 | 골드.
+pub fn mileage_grade_label(total: u32) -> &'static str {
+    if total >= MILEAGE_GOLD {
+        "골드"
+    } else if total >= MILEAGE_SILVER {
+        "실버"
+    } else if total >= MILEAGE_BRONZE {
+        "브론즈"
+    } else {
+        "일반"
+    }
+}
+
+/// 그린 마일리지 상점 할인(bps) — 브론즈 5% · 실버 10% · 골드 15%.
+pub fn mileage_discount_bps(total: u32) -> i64 {
+    if total >= MILEAGE_GOLD {
+        DISCOUNT_GOLD_BPS
+    } else if total >= MILEAGE_SILVER {
+        DISCOUNT_SILVER_BPS
+    } else if total >= MILEAGE_BRONZE {
+        DISCOUNT_BRONZE_BPS
+    } else {
+        0
+    }
+}
+
+/// 할인된 실제 구매가 — 상점 구매에서 이 값을 쓴다(내림).
+pub fn discount_price(price: i64, bps: i64) -> i64 {
+    (price.max(0) * (10_000 - bps.clamp(0, 9_999)) / 10_000).max(0)
+}
+
+/// 금고 여력 안에서만 지급 — `want` 와 `vault × bps/10000` 중 작은 값(절대 금고를 넘지 않는다).
+pub fn vault_capped(vault: i64, want: i64, bps: i64) -> i64 {
+    want.max(0).min(vault.max(0) * bps.clamp(0, 10_000) / 10_000).max(0)
+}
+
+/// 자산 격차 — (상위 10% 평균 ÷ 하위 10% 평균, 최고 ÷ 최저, 경고).
+///
+/// `worths` 는 로봇별 자산(음수는 0으로 본다). 하위 평균·최저가 0이면 0 나눗셈을 피해
+/// 유한한 상한값(999.0)으로 안전 처리한다 — 상위가 남아 있으면 그 자체가 경고 대상.
+pub fn wealth_spread(worths: &[i64]) -> (f32, f32, bool) {
+    if worths.is_empty() {
+        return (1.0, 1.0, false);
+    }
+    let mut w: Vec<i64> = worths.iter().map(|v| (*v).max(0)).collect();
+    w.sort_unstable();
+    let n = w.len();
+    let k = (((n as f64) * 0.10).ceil() as usize).clamp(1, n);
+    let bot: i64 = w[..k].iter().sum();
+    let top: i64 = w[n - k..].iter().sum();
+    let bot_avg = bot as f64 / k as f64;
+    let top_avg = top as f64 / k as f64;
+    let ratio10 = if bot_avg <= 0.0 {
+        if top_avg <= 0.0 { 1.0 } else { 999.0 }
+    } else {
+        top_avg / bot_avg
+    };
+    let (lo, hi) = (w[0], w[n - 1]);
+    let ratio_mm = if lo <= 0 {
+        if hi <= 0 { 1.0 } else { 999.0 }
+    } else {
+        hi as f64 / lo as f64
+    };
+    let alert = ratio10 >= WEALTH_ALERT_RATIO as f64;
+    (ratio10 as f32, ratio_mm as f32, alert)
+}
 /// 알바 한 번의 품삯.
 pub const JOB_PAY: i64 = 180_000;
 /// 공장·상점 자발적 알바는 조금 더 준다(더 벌고 싶은 로봇이 스스로 나선다).
@@ -2301,6 +2414,12 @@ pub enum DealKind {
     Repair,
     /// 놀이공원 입장
     Park,
+    /// v5.5.0 — 버스 기사 일급 (공장 금고 → 기사)
+    Wage,
+    /// v5.5.0 — 오늘의 이동·교류왕 상금 (공장 금고 → 수상자)
+    King,
+    /// v5.5.0 — 일일 스탬프 릴레이 보너스 (공장 금고 → 달성자)
+    Stamp,
 }
 
 impl DealKind {
@@ -2320,6 +2439,9 @@ impl DealKind {
             DealKind::Tune => "tune",
             DealKind::Repair => "repair",
             DealKind::Park => "park",
+            DealKind::Wage => "wage",
+            DealKind::King => "king",
+            DealKind::Stamp => "stamp",
         }
     }
 
@@ -2338,6 +2460,10 @@ impl DealKind {
             10 => DealKind::Vehicle,
             11 => DealKind::Tune,
             12 => DealKind::Repair,
+            13 => DealKind::Park,
+            14 => DealKind::Wage,
+            15 => DealKind::King,
+            16 => DealKind::Stamp,
             _ => DealKind::Park,
         }
     }
@@ -2358,6 +2484,9 @@ impl DealKind {
             DealKind::Tune => 11,
             DealKind::Repair => 12,
             DealKind::Park => 13,
+            DealKind::Wage => 14,
+            DealKind::King => 15,
+            DealKind::Stamp => 16,
         }
     }
 
@@ -3178,5 +3307,81 @@ mod coop_tests {
             assert!(*g <= 180_000, "한 로봇 상한 18%: {g}");
         }
         assert!(give.iter().sum::<i64>() <= 1_000_000);
+    }
+}
+
+#[cfg(test)]
+mod transit_econ_tests {
+    use super::*;
+
+    #[test]
+    fn green_mileage_grades_give_five_to_fifteen_percent() {
+        assert_eq!(mileage_grade_key(0), "none");
+        assert_eq!(mileage_discount_bps(0), 0);
+        assert_eq!(mileage_grade_key(MILEAGE_BRONZE), "bronze");
+        assert_eq!(mileage_discount_bps(MILEAGE_BRONZE), 500);
+        assert_eq!(mileage_grade_key(MILEAGE_SILVER), "silver");
+        assert_eq!(mileage_discount_bps(MILEAGE_SILVER), 1_000);
+        assert_eq!(mileage_grade_key(MILEAGE_GOLD), "gold");
+        assert_eq!(mileage_discount_bps(MILEAGE_GOLD), 1_500);
+        assert_eq!(mileage_grade_label(MILEAGE_GOLD), "골드");
+        // 실제 상점 구매가에 반영(내림)
+        assert_eq!(discount_price(10_000, 0), 10_000);
+        assert_eq!(discount_price(10_000, 500), 9_500);
+        assert_eq!(discount_price(10_000, 1_000), 9_000);
+        assert_eq!(discount_price(10_000, 1_500), 8_500);
+        assert_eq!(discount_price(2_300, 1_500), 1_955);
+    }
+
+    #[test]
+    fn vault_capped_never_exceeds_the_vault_or_makes_money() {
+        assert_eq!(vault_capped(0, 20_000, 150), 0);
+        assert_eq!(vault_capped(1_000, 20_000, 150), 15); // 1,000 × 1.5%
+        assert_eq!(vault_capped(10_000_000, 20_000, 150), 20_000); // 상한
+        assert_eq!(vault_capped(490_000, 100_000, 800), 39_200); // 8%
+        for vault in [0, 1, 199, 1_000, 100_000, 5_000_000] {
+            for bps in [0, 50, 150, 800, 10_000] {
+                let g = vault_capped(vault, 100_000, bps);
+                assert!(g >= 0 && g <= vault, "vault {vault} bps {bps} -> {g}");
+            }
+        }
+    }
+
+    #[test]
+    fn wealth_spread_is_normal_under_ten_and_alerts_at_ten() {
+        // 모두 같은 자산 → 1.0×, 경고 없음
+        let equal = vec![10_000_000i64; 200];
+        let (r10, rmm, alert) = wealth_spread(&equal);
+        assert!((r10 - 1.0).abs() < 1e-4, "{r10}");
+        assert!((rmm - 1.0).abs() < 1e-4, "{rmm}");
+        assert!(!alert);
+        // 격차 9.5× → 아직 정상
+        let mut mild = vec![10_000i64; 180];
+        mild.extend(vec![95_000i64; 20]);
+        let (r10, _, alert) = wealth_spread(&mild);
+        assert!(r10 > 9.0 && r10 < 10.0, "{r10}");
+        assert!(!alert);
+        // 격차 10× 이상 → 경고
+        let mut wide = vec![10_000i64; 180];
+        wide.extend(vec![100_000i64; 20]);
+        let (r10, rmm, alert) = wealth_spread(&wide);
+        assert!(r10 >= 10.0, "{r10}");
+        assert!(alert);
+        assert!(rmm >= 10.0, "{rmm}");
+        // 하위가 0이어도 0 나눗셈·무한대 없이 안전하게 경고
+        let mut broke = vec![0i64; 20];
+        broke.extend(vec![5_000_000i64; 180]);
+        let (r10, rmm, alert) = wealth_spread(&broke);
+        assert!(r10.is_finite() && rmm.is_finite());
+        assert!(r10 <= 999.0 && rmm <= 999.0);
+        assert!(alert);
+        // 전부 0이면 경고 없음(분모 0 안전)
+        let (r10, rmm, alert) = wealth_spread(&vec![0i64; 200]);
+        assert_eq!((r10, rmm, alert), (1.0, 1.0, false));
+        // 음수 자산(대출)은 0으로 본다
+        let neg = vec![-500_000i64; 200];
+        let (r10, _, alert) = wealth_spread(&neg);
+        assert_eq!(r10, 1.0);
+        assert!(!alert);
     }
 }

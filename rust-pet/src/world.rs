@@ -71,7 +71,7 @@ pub const WORLD_MAGIC: &[u8; 8] = b"RUSTWLD1";
 /// v7: 로봇 부품·자동차·차량 튜닝·LLM 숙련도·놀이공원·자동차 S자 서킷
 /// v8: 태양광 협동조합 · v9: v4.0 대형 마을
 /// v11: 기존 33명 + 해솔마을 67명
-pub const WORLD_VERSION: u32 = 14;
+pub const WORLD_VERSION: u32 = 15;
 /// 서로 인식하는 거리
 pub const MEET_DISTANCE: f32 = 1.0;
 /// 한 번의 신호 대화가 이어지는 시간(초) — 이 동안 둘은 마주 서서 움직이지 않는다.
@@ -655,6 +655,22 @@ pub struct Pet {
     /// 최근 교류 한 줄
     pub hint: String,
     pub bias: [f32; EMOTION_COUNT],
+    /// v5.5.0 — 오늘의 이동·교류 마일리지(자정 정산 뒤 0으로)
+    pub mileage_today: u32,
+    /// v5.5.0 — 누적 마일리지(그린 등급 산정)
+    pub mileage_total: u32,
+    /// v5.5.0 — 오늘의 스탬프 비트(1=타 도시 방문, 2=탑승, 4=교류, 8=보상 수령)
+    pub stamps: u8,
+    /// v5.5.0 — 오늘의 이동·교류왕 배지
+    pub crown: bool,
+}
+
+/// v5.5.0 — 자정 정산에서 남는 이동·교류왕 기록 한 줄.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct KingEntry {
+    pub id: usize,
+    pub mileage: u32,
+    pub prize: i64,
 }
 
 #[derive(Clone)]
@@ -812,6 +828,37 @@ pub struct World {
     pub heard: Option<Heard>,
     /// 방금 사용자가 시킨 일(차량 튜닝 등)의 결과 한 줄 — 화면이 한 번 띄운다(v4.1.4).
     pub toast_note: Option<String>,
+    // ---- v5.5.0 무상교통 · 마일리지 보상 · 자산 격차
+    /// 누적 무상 버스 탑승 횟수
+    pub bus_rides: u64,
+    /// 누적 무상 열차 탑승 횟수
+    pub train_rides: u64,
+    /// 오늘 버스·열차 탑승 횟수(자정에 0으로)
+    pub bus_rides_today: u32,
+    pub train_rides_today: u32,
+    /// 버스 기사에게 지급한 일급 누계·오늘치
+    pub driver_wages: i64,
+    pub driver_wage_today: i64,
+    /// 버스별 오늘 운행 횟수·누적
+    pub driver_trips: [u32; 4],
+    pub driver_trips_total: [u32; 4],
+    /// 일일 스탬프 릴레이 보너스 누계·오늘치·오늘 수령 인원
+    pub stamp_paid: i64,
+    pub stamp_paid_today: i64,
+    pub stamp_claims_today: u32,
+    /// 오늘의 이동·교류왕 상금 누계·오늘치
+    pub king_paid: i64,
+    pub king_paid_today: i64,
+    /// 마지막 자정 정산의 이동·교류왕 (1~10위)
+    pub last_kings: Vec<KingEntry>,
+    /// 자산 격차 10배 경고를 로그에 남겼는가(교차할 때 1회)
+    pub wealth_alert_logged: bool,
+    /// v5.5.0 — 자율 타 도시 나들이(저장하지 않음)
+    trips: Vec<Option<CityTrip>>,
+    /// v5.5.0 — 짝꿍 교류 쿨다운(초, 저장하지 않음)
+    pair_meet_at: [f32; 12],
+    /// v5.5.0 — 다음 자산 격차 점검 시각(초, 저장하지 않음)
+    next_wealth_check_at: f32,
 }
 
 /// [`Race`] 가 걸치지 않은지 확인하기 위한 도우미.
@@ -1313,6 +1360,10 @@ pub fn new_pet(id: usize, rng: &mut Rng) -> Pet {
             format!("{}는 {}예요", d.name, d.personality)
         },
         bias: bias_for(d.tweaks),
+        mileage_today: 0,
+        mileage_total: 0,
+        stamps: 0,
+        crown: false,
     }
 }
 
@@ -1402,7 +1453,31 @@ impl World {
             pending_absorb: Vec::new(),
             heard: None,
             toast_note: None,
+            bus_rides: 0,
+            train_rides: 0,
+            bus_rides_today: 0,
+            train_rides_today: 0,
+            driver_wages: 0,
+            driver_wage_today: 0,
+            driver_trips: [0; 4],
+            driver_trips_total: [0; 4],
+            stamp_paid: 0,
+            stamp_paid_today: 0,
+            stamp_claims_today: 0,
+            king_paid: 0,
+            king_paid_today: 0,
+            last_kings: Vec::new(),
+            wealth_alert_logged: false,
+            trips: vec![None; ACTOR_COUNT],
+            pair_meet_at: [-999.0; 12],
+            next_wealth_check_at: 0.0,
         }
+    }
+
+    /// v5.5.0 — 자산 격차(상위 10% ÷ 하위 10%, 최고 ÷ 최저, 경고).
+    pub fn wealth_spread(&self) -> (f32, f32, bool) {
+        let worths: Vec<i64> = self.pets.iter().map(|p| p.wallet.worth()).collect();
+        econ::wealth_spread(&worths)
     }
 
     /// 지금 시각(0..24시) — 고정 시각이 있으면 그것을.
@@ -1835,14 +1910,17 @@ impl World {
             // 차를 타는 중인지는 이번 틱의 이동이 정한다(서 있으면 내린다).
             self.pets[i].driving = false;
             if city_resident(i) {continue;}
+            if self.driving_bus(i) {continue;}
             if !self.talking(i) {
                 self.walk(i, dt);
             }
         }
         self.city_tick(dt);
+        self.transit_tick(dt);
         self.civic_tick(dt);
         self.separate();
         for i in 0..self.pets.len() {
+            if self.driving_bus(i) {continue;}
             let p=&mut self.pets[i];
             if city_resident(i) && p.pos[1]==0. && !p.at_home {
                 for r in &layout::scenery().rects {
@@ -3205,6 +3283,7 @@ impl World {
         let chance = dt.min(6.0);
         for i in 0..ACTOR_COUNT {
             if city_resident(i) {continue;}
+            if self.driving_bus(i) {continue;}
             if self.pets[i].role != "villager" {
                 continue;
             }
@@ -3609,13 +3688,16 @@ impl World {
             return;
         };
         // 가게 앞에 오는 사이 사정이 바뀌었으면(돈이 줄었거나 이미 샀거나) 그냥 돌아간다.
+        // v5.5.0 — 그린 마일리지 등급이 있으면 상점 구매가에 5~15% 할인이 실제로 붙는다.
+        let discount = econ::mileage_discount_bps(self.pets[i].mileage_total);
+        let price = econ::discount_price(purchase.price(), discount);
         let w = self.pets[i].wallet;
         let still = match purchase {
-            Purchase::Gear(g) => g == w.gear + 1 && w.money - purchase.price() >= econ::RESERVE,
-            Purchase::House(h) => h == w.house + 1 && w.money - purchase.price() >= econ::RESERVE,
-            Purchase::Furniture(f) => !w.has(f as usize) && w.room_left() > 0 && w.money - purchase.price() >= econ::RESERVE,
+            Purchase::Gear(g) => g == w.gear + 1 && w.money - price >= econ::RESERVE,
+            Purchase::House(h) => h == w.house + 1 && w.money - price >= econ::RESERVE,
+            Purchase::Furniture(f) => !w.has(f as usize) && w.room_left() > 0 && w.money - price >= econ::RESERVE,
             Purchase::Food(_) | Purchase::Drink(_) | Purchase::Hobby(_) | Purchase::Charge => {
-                w.money >= purchase.price()
+                w.money >= price
             }
         };
         let name = self.pets[i].name;
@@ -3625,7 +3707,6 @@ impl World {
             self.pets[i].hint = format!("{}는 {}에서 구경만 하고 나왔어요", name, SHOPS[shop].name);
             return;
         }
-        let price = purchase.price();
         {
             let w = &mut self.pets[i].wallet;
             w.money -= price;

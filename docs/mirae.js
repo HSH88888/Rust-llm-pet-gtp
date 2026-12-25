@@ -4,7 +4,11 @@
   const group=M.group,box=M.box,cyl=M.cyl,round=M.rbox,tau=Math.PI*2;
   const pearl=0xf9f8ee,blue=0x236387,mint=0x19b6a5,ink=0x243956,sun=0xffae35;
   const colors=[mint,0x588ed8,0xee8660,0x7275bb,0x2a9d78];
-  let root,lanes=[],kids=[],orb,last=-1,elapsed=0;
+  let root,kids=[],orb,last=-1,elapsed=0,lastWorld=null;
+  // v5.5.0 — 무상교통 버스 4대 · 차고지 좌표(러스트 cities.rs 의 bus_pose/depot_slot 과 1:1).
+  const buses=[];
+  const BUS_NAMES=['해솔 1호 · 큰다리','미래 1호 · 큰다리','해솔 2호 · 작은다리','미래 2호 · 작은다리'];
+  const DEPOT_SLOTS=[[206,-128],[516,-128],[206,-131.4],[516,-131.4]];
   function road(pts,w,c=0xe6d7ba,y=.12){
     const curve=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(p[0],0,p[1])));
     M.ribbon(root,curve.getPoints(52).map(v=>[v.x,v.z]),w,y,c);
@@ -304,6 +308,11 @@
     '바다 수족관','모빌리티 공방','빛의 공연장','구름 호텔','미래 시계탑'];
   const stages=[];
   M.landmarkView=function(name,cam){
+    if(name==='busdepot0'||name==='busdepot1'){
+      const cx=name==='busdepot0'?206:516;
+      Object.assign(cam,{tx:cx,tz:-127.5,ty:2.4,az:.28,el:.42,dist:44});
+      return true;
+    }
     if(/^amenity[0-3]$/.test(name)){
       const a=tau*stops[+name.slice(-1)]/10;
       Object.assign(cam,{tx:548+21*Math.sin(a),tz:-187+21*Math.cos(a),ty:1.4,az:a+Math.PI+.3,el:.43,dist:15});
@@ -787,18 +796,84 @@
       };
       if(high){ramp(212,240,.17,base);ramp(528,500,.17,base);}
       else{ramp(224,240,.17,base);ramp(516,500,.17,base);}
-      // 두 다리 모두 일반 도로 — 버스가 양쪽 차선을 오간다(기존 버스 모양 그대로).
-      for(const side of [-1,1]){
-        const g=group(M.actors,0,base,z+side*1.7,side===1?0:Math.PI);
-        const car=group(g,0,0,0,0);
-        round(car,8,.76,2.85,.36,sun,0,.63,0);
-        round(car,7.93,1.52,2.73,.43,blue,0,1.72,0);
-        round(car,8,.48,2.85,.21,sun,0,2.61,0);
-        for(let s of [-1,1])for(let k=-2;k<=2;k++)box(car,.12,1.54,.09,pearl,k*1.37,1.68,s*1.38);
-        for(let s of [-1,1])for(let t of [-1,1])cyl(car,.43,.43,.29,ink,s*2.46,.43,t*1.33,{rx:Math.PI/2});
-        lanes.push({g,z,high,i:side===1?1:0});
-      }
     }
+    // ── 버스 4대 — 0·1 큰다리(z=-110) · 2·3 작은다리(z=-50). 짝수 0·2 해솔 차고지, 홀수 1·3 미래 차고지.
+    for(let k=0;k<4;k++){
+      const high=k<2,zBase=high?-110:-50,base=high?2.8:.74,p=k%2;
+      const g=group(M.actors,0,0,0,0);
+      const car=group(g,0,0,0,0);
+      round(car,8,.76,2.85,.36,sun,0,.63,0);
+      round(car,7.93,1.52,2.73,.43,blue,0,1.72,0);
+      round(car,8,.48,2.85,.21,sun,0,2.61,0);
+      for(let s of [-1,1])for(let n=-2;n<=2;n++)box(car,.12,1.54,.09,pearl,n*1.37,1.68,s*1.38);
+      for(let s of [-1,1])for(let t of [-1,1])cyl(car,.43,.43,.29,ink,s*2.46,.43,t*1.33,{rx:Math.PI/2});
+      // 앞유리 · 앞머리등 · 문 · 지붕 장치 · 노선 표시
+      box(car,.14,1.04,2.44,0x274566,3.97,1.93,0);
+      for(const s of [-1,1])box(car,.18,.24,.52,0xfff2b0,4.02,.86,s*.95);
+      for(const s of [-1,1])box(car,1.0,1.5,.06,ink,-1.3,1.62,s*1.44);
+      box(car,2.0,.24,1.6,pearl,0,2.97,0);
+      box(car,1.1,.18,.1,0xffd578,0,2.99,1.4);
+      // 작은 기사 로봇 — 운전석(앞 왼쪽)에 앉아 버스와 함께 움직인다.
+      let driver=null;
+      if(window.PetRig){
+        const seat=group(car,2.35,1.04,-0.62,0);
+        seat.scale.setScalar(.5);
+        const data={id:-(40+k),color:[136,180,206],accent:[255,207,120],yaw:Math.PI,driving:true,state:{id:0,color:[130,234,255]}};
+        driver=new window.PetRig.Robot(data,seat);
+        driver.tint(data);driver.paint(data);
+        driver.label.visible=driver.bubble.visible=driver.ring.visible=false;
+        M.bakeRig(driver.group,[driver.pupils,driver.tips,driver.wheels,driver.ring,driver.shadow,driver.label]);
+      }
+      buses.push({g,k,high,zBase,p,z:zBase,y:base,x:0,yaw:0,driver,name:BUS_NAMES[k],service:false,parked:false});
+    }
+    // ── 버스 차고지 2곳 — 다리 입구 옆 빈 공간(해솔·미래).
+    busDepot(206,-128,'해솔 버스 차고지',0,212);
+    busDepot(516,-128,'미래 버스 차고지',13,528);
+  }
+  // 지붕 캐노피 · 베이 2칸 + 정비 베이 1칸 · 차선 · 조명 · 간판 · 정비 도구/콘.
+  function busDepot(cx,cz,title,driveX,joinX){
+    const g=group(root,cx,0,cz,0);
+    box(g,24,.06,16.2,0x39414a,0,.15,-1.9);              // 아스팔트 마당
+    box(g,4.8,.06,8.6,0x4a5560,driveX,.158,10.2);         // 진입로(남쪽 다리 큰길 쪽)
+    road([[cx+driveX,cz+14],[cx+driveX,-110],[joinX,-110]],2.5,0x4a5560,.17);
+    for(let z=6.4;z<13.6;z+=2.2)box(g,.17,.02,1.1,0xf2c84b,driveX,.192,z);
+    const lines=[5.1,1.7,-1.7,-5.1];
+    for(const lz of lines)for(let i=0;i<7;i++)box(g,.94,.02,.13,0xf0eadb,-8.6+i*2.85,.192,lz);
+    for(const bz of [0,-3.4,3.4]){
+      box(g,.22,.02,3.0,0xf2c84b,-9.7,.192,bz);
+      cyl(g,.56,.56,.012,0xfff4db,-5.6,.192,bz,{seg:20});
+      cyl(g,.44,.44,.014,0x39414a,-5.6,.197,bz,{seg:20});
+    }
+    // 캐노피 지붕 · 기둥 · 들보
+    round(g,20.6,.34,13.8,.18,0x2f6f80,0,5.28,-1.2);
+    box(g,20.9,.12,14.1,0xfff4db,0,5.06,-1.2);
+    for(const px of [-9.1,9.1])for(const pz of [-7.3,-1.2,4.9]){
+      box(g,.4,5.02,.4,ink,px,2.6,pz);
+      box(g,.62,.18,.62,0xfff4db,px,5.02,pz);
+    }
+    for(const pz of [-7.3,4.9])box(g,18.6,.24,.24,ink,0,4.98,pz);
+    // 천장 조명 3줄
+    for(const lz of [-4.8,-1.2,2.4])for(let i=-1;i<=1;i++)box(g,4.6,.08,.28,0xfff3c8,i*6.2,4.86,lz);
+    // 간판
+    box(g,11.6,1.52,.26,ink,0,6.28,5.7);
+    box(g,11.9,.1,.36,0xfff4db,0,7.09,5.7);
+    sign(g,title,9.8,6.28,5.86);
+    // 뒤쪽 낮은 벽
+    box(g,23.2,1.5,.3,0x6f7b88,0,.9,-10.0);
+    for(let i=-5;i<=5;i++)box(g,.34,1.7,.44,0x8b96a2,i*4.5,.95,-10.0);
+    // 정비 베이(세 번째 칸) — 작업대 · 공구함 · 기름통 · 콘
+    box(g,2.6,.2,1.3,0x274566,-3.2,.29,4.2);
+    box(g,1.9,.95,.95,0xc23b2e,-2.0,.78,3.9);
+    box(g,1.2,.62,.8,0x2f3e4e,-4.1,.62,4.0);
+    cyl(g,.36,.36,1.02,0x3d77b8,1.0,.71,4.1,{seg:12});
+    cyl(g,.36,.36,1.02,0xd9a02d,1.9,.71,4.2,{seg:12});
+    box(g,4.2,.16,.62,0x8b96a2,-6.6,.3,4.2);
+    for(let i=0;i<4;i++)cyl(g,.2,.26,.52,0xd7dde3,-7.6+i*1.05,.56,4.2,{seg:8});
+    box(g,.14,1.7,.14,ink,3.2,1.1,5.0);
+    M.textPlane(g,['정비 베이'],1.9,3.2,2.15,5.08,{color:'#fff7d7',bg:'#123248',px:80});
+    const cones=[[-1.3,5.8],[0.1,5.9],[1.5,5.8],[8.6,-8.6],[-8.8,6.1]];
+    for(const [qx,qz] of cones){cyl(g,.3,.4,.7,0xff7a2e,qx,.5,qz,{seg:10});cyl(g,.17,.2,.16,0xffffff,qx,.64,qz,{seg:10});}
+    M.lamp(cx-12.4,cz+6.4,3.6);M.lamp(cx+12.4,cz+6.4,3.6);
   }
   M.buildMirae=function(buildings){
     root=M.far;
@@ -865,9 +940,13 @@
     const radius=1.4+kid.mix[2]*1.4;
     return [hx+radius*Math.cos(angle),hy,hz+radius*Math.sin(angle),angle];
   }
+  M.buses=buses;
+  M.busAt=function(k){const b=buses[k];return b?{k:b.k,name:b.name,x:b.x,y:b.y,z:b.z,yaw:b.yaw,service:b.service,parked:b.parked}:null;};
+  M.transit=function(){return lastWorld&&lastWorld.transit;};
   M.kidState=()=>({clock:kidClock,kids:kidPos.map(p=>p?{x:p.x,y:p.y,z:p.z,host:p.host,blend:p.blend,angle:p.angle}:null)});
   M.cityFrame=function(w,dt,robots){
     if(!w)return;
+    lastWorld=w;
     if(last!==w.clock){
       works.forEach((g,i)=>{g.visible=i<((w.city||{}).stage||0);});
       const sales=w.city && w.city.books ? w.city.books[2] : 0;
@@ -879,13 +958,30 @@
       }
       elapsed=0;last=w.clock;}
     elapsed=Math.min(.6,elapsed+dt);
-    const t=(last+elapsed)%7200,h=Math.floor(t/300),v=Math.max(0,Math.min(1,(t%300-30)/120));
-    const f=h>=17?1:(h%2===0?v:1-v);
-    for(const lane of lanes){
-      const x=240+260*(lane.i?f:1-f),high=lane.high;
-      lane.g.position.set(x,deck(x,high),lane.z+(lane.i?1:-1)*1.7);
-      lane.g.rotation.order='ZXY';
-      lane.g.rotation.z=Math.atan2(deck(x+1,high)-deck(x-1,high),2);
+    const t=(last+elapsed)%7200,h=Math.floor(t/300),u=t-h*300;
+    // v5.5.0 — 버스 4대: 06:00 출차 → 06:06~21:30 매시 왕복(짝/홀 시 교대) → 22:00 차고지 입고 → 밤 대기.
+    // 러스트 cities.rs 의 bus_pose() 와 같은 시각표·좌표다.
+    for(const b of buses){
+      const k=b.k,high=b.high,zb=b.zBase,p=b.p,slot=DEPOT_SLOTS[k];
+      const east=((h+p)%2)===0;
+      const zLane=zb+(east?1.7:-1.7),yawE=east?0:Math.PI;
+      let x,y,z=zLane,ry=yawE,svc=true,parked=false;
+      if(h<=15){
+        if(h===0&&u<30){
+          const sx=east?240:500,f=Math.max(0,Math.min(1,u/30)),s=f*f*(3-2*f);
+          x=slot[0]+(sx-slot[0])*s;y=0.2+(deck(sx,high)-0.2)*s;z=slot[1]+(zLane-slot[1])*s;
+        }else if(u<30){x=east?240:500;y=deck(x,high);}
+        else if(u<150){const f=(u-30)/120;x=240+260*(east?f:1-f);y=deck(x,high);}
+        else{x=east?500:240;y=deck(x,high);}
+      }else if(h===16){
+        const z15=zb+(p===1?1.7:-1.7),hx=p===0?240:500,yaw15=p===1?0:Math.PI;
+        if(u<30){x=hx;y=deck(hx,high);z=z15;ry=yaw15;}
+        else if(u<150){const f=(u-30)/120,s=f*f*(3-2*f);x=hx+(slot[0]-hx)*s;y=deck(hx,high)*(1-s)+0.2*s;z=z15+(slot[1]-z15)*s;ry=yaw15;}
+        else{x=slot[0];y=0.2;z=slot[1];ry=0;svc=false;parked=true;}
+      }else{x=slot[0];y=0.2;z=slot[1];ry=0;svc=false;parked=true;}
+      b.g.position.set(x,y,z);b.g.rotation.y=ry;
+      b.x=x;b.y=y;b.z=z;b.yaw=ry;b.service=svc;b.parked=parked;
+      if(b.driver)b.driver.update(Math.min(Math.max(dt,0),.1),t*1000,false,false);
     }
     orb.rotation.y+=dt*.44;
     // 자녀 공전 시계 — 프레임마다 dt를 그대로 누적하고, 스냅샷 시계와는 천천히 맞춘다.

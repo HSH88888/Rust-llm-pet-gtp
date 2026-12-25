@@ -342,6 +342,13 @@ pub fn encode_world_as(w: &World, version: u32) -> Vec<u8> {
         if version >= 9 {
             out.push(p.wallet.style.min(9));
         }
+        // v15: 무상교통 마일리지·스탬프·이동왕 왕관 (v5.5.0)
+        if version >= 15 {
+            out.extend_from_slice(&p.mileage_today.to_le_bytes());
+            out.extend_from_slice(&p.mileage_total.to_le_bytes());
+            out.push(p.stamps);
+            out.push(if p.crown { 1 } else { 0 });
+        }
     }
     out.extend_from_slice(&(w.log.len() as u32).to_le_bytes());
     for l in &w.log {
@@ -444,6 +451,29 @@ fn encode_v4_tail(w: &World, out: &mut Vec<u8>, version: u32) {
                     out.extend_from_slice(&value.to_le_bytes());
                 }
             }
+        }
+    }
+    // v15: 무상교통 집계 · 버스 기사 일급/운행 · 스탬프 릴레이 · 이동왕 · 자산 격차 로그 (v5.5.0)
+    if version >= 15 {
+        out.extend_from_slice(&w.bus_rides.to_le_bytes());
+        out.extend_from_slice(&w.train_rides.to_le_bytes());
+        out.extend_from_slice(&w.bus_rides_today.to_le_bytes());
+        out.extend_from_slice(&w.train_rides_today.to_le_bytes());
+        out.extend_from_slice(&w.driver_wages.to_le_bytes());
+        out.extend_from_slice(&w.driver_wage_today.to_le_bytes());
+        for k in 0..4 { out.extend_from_slice(&w.driver_trips[k].to_le_bytes()); }
+        for k in 0..4 { out.extend_from_slice(&w.driver_trips_total[k].to_le_bytes()); }
+        out.extend_from_slice(&w.stamp_paid.to_le_bytes());
+        out.extend_from_slice(&w.stamp_paid_today.to_le_bytes());
+        out.extend_from_slice(&w.stamp_claims_today.to_le_bytes());
+        out.extend_from_slice(&w.king_paid.to_le_bytes());
+        out.extend_from_slice(&w.king_paid_today.to_le_bytes());
+        out.push(if w.wealth_alert_logged { 1 } else { 0 });
+        out.extend_from_slice(&(w.last_kings.len() as u32).to_le_bytes());
+        for k in &w.last_kings {
+            out.extend_from_slice(&(k.id.min(ACTOR_COUNT - 1) as u16).to_le_bytes());
+            out.extend_from_slice(&k.mileage.to_le_bytes());
+            out.extend_from_slice(&k.prize.to_le_bytes());
         }
     }
 }
@@ -621,6 +651,16 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
             // 옛 저장 — 성향에 맞는 모양을 새로 골라 준다(세이브가 깨지지 않게).
             p.wallet.style = crate::econ::pick_house_style(p.key, p.id as u32);
         }
+        // v15: 무상교통 마일리지·스탬프·왕관. 옛 저장은 0·false 로 안전 폴백.
+        if version >= 15 {
+            p.mileage_today = read_u32(bytes, &mut at)?;
+            p.mileage_total = read_u32(bytes, &mut at)?;
+            p.stamps = *bytes.get(at)?;
+            at += 1;
+            p.crown = *bytes.get(at)? != 0;
+            at += 1;
+            if p.mileage_today > 100_000_000 || p.mileage_total > 1_000_000_000 { return None; }
+        }
     }
     let n = read_u32(bytes, &mut at)? as usize;
     if n > 200 {
@@ -769,6 +809,42 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
         c.built = read_u64(bytes, &mut at)? as i64;
         if c.president >= ACTOR_COUNT || c.votes > ACTOR_COUNT ||
             !(0..=crate::world::BUILD_LIMIT).contains(&c.built) { return None; }
+    }
+    if version >= 15 {
+        world.bus_rides = read_u64(bytes, &mut at)?;
+        world.train_rides = read_u64(bytes, &mut at)?;
+        world.bus_rides_today = read_u32(bytes, &mut at)?;
+        world.train_rides_today = read_u32(bytes, &mut at)?;
+        world.driver_wages = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.driver_wage_today = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        for k in 0..4 { world.driver_trips[k] = read_u32(bytes, &mut at)?; }
+        for k in 0..4 { world.driver_trips_total[k] = read_u32(bytes, &mut at)?; }
+        world.stamp_paid = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.stamp_paid_today = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.stamp_claims_today = read_u32(bytes, &mut at)?;
+        world.king_paid = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.king_paid_today = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.wealth_alert_logged = *bytes.get(at)? != 0;
+        at += 1;
+        let n = read_u32(bytes, &mut at)? as usize;
+        if n > 10 { return None; }
+        let mut kings = Vec::with_capacity(n);
+        for _ in 0..n {
+            let id = u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?) as usize;
+            at += 2;
+            let mileage = read_u32(bytes, &mut at)?;
+            let prize = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+            at += 8;
+            if id >= ACTOR_COUNT { return None; }
+            kings.push(crate::world::KingEntry { id, mileage, prize });
+        }
+        world.last_kings = kings;
     }
     // 남는 바이트가 있으면(옛 저장에 없는 꼬리) 무시하지 않고 손상으로 본다.
     if at != body_end {

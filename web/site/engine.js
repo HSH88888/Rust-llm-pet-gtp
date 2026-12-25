@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.4.1 — 브라우저 WASM 경계 (engine.js)
+ * 러스트 펫 GTP v5.5.0 — 브라우저 WASM 경계 (engine.js)
  *
  *  · 순수 러스트 마을 엔진(rust-pet → web/wasm)을 wasm32-unknown-unknown 으로 빌드한
  *    `rust-pet-web.wasm` 을 불러온다. 외부 크레이트·CDN 0개.
@@ -159,7 +159,7 @@
       ex.rpw_export();
       var blob = resultBytes();
       if (!blob.length) return false;
-      var rec = { v: 1, version: 5.41, savedAt: Date.now(), lastTickWall: lastTickWall, data: b64encode(blob) };
+      var rec = { v: 1, version: 5.55, savedAt: Date.now(), lastTickWall: lastTickWall, data: b64encode(blob) };
       localStorage.setItem(STORE_KEY, JSON.stringify(rec));
       lastSavedAt = rec.savedAt;
       emit('saved', lastSavedAt);

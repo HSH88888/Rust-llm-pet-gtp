@@ -371,8 +371,8 @@ public class PetHud {
             if (glue != null) glue.destination("fish");
         });
         addIconAuto("🧭", "지도와 목적지", iconSize, iconGap, v -> {
-            String[] places = {"전체 지도", "두 도시 전경", "🚆 순환선 상행 탑승 · 밀어서 창밖 보기", "🚆 순환선 하행 탑승 · 밀어서 창밖 보기", "순환선 윤슬호역", "순환선 미래시역", "순환선 솔빛산역", "🛳 유람선 탑승", "해솔항", "미래항", "솔빛사항", "미래시", "미래시 중앙공원", "새봄마을 건설 현장", "대통령 찾기", "미래시 생활시설", "미래시 테마 건물 10곳", "철도와 도로", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승"};
-            String[] keys = {"map", "twin", "loopUp", "loopDown", "loop0", "loop1", "loop2", "cruise", "port0", "port1", "port2", "mirae", "central", "spring", "president", "amenities", "landmarks", "rail", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable"};
+            String[] places = {"전체 지도", "두 도시 전경", "🚆 순환선 상행 탑승 · 밀어서 창밖 보기", "🚆 순환선 하행 탑승 · 밀어서 창밖 보기", "순환선 윤슬호역", "순환선 미래시역", "순환선 솔빛산역", "🛳 유람선 탑승", "해솔항", "미래항", "솔빛사항", "미래시", "미래시 중앙공원", "새봄마을 건설 현장", "대통령 찾기", "미래시 생활시설", "미래시 테마 건물 10곳", "철도와 도로", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "솔빛사", "솔빛산 전경", "정상 정자", "🚡 케이블카 탑승", "🚌 해솔 버스 차고지", "🚌 미래 버스 차고지"};
+            String[] keys = {"map", "twin", "loopUp", "loopDown", "loop0", "loop1", "loop2", "cruise", "port0", "port1", "port2", "mirae", "central", "spring", "president", "amenities", "landmarks", "rail", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "cable", "busdepot0", "busdepot1"};
             new android.app.AlertDialog.Builder(ctx).setTitle("어디로 갈까요?").setItems(places, (dialog, i) -> {
                 if ("president".equals(keys[i]) || "spring".equals(keys[i])) {
                     if (world == null || world.city == null) return;
@@ -1199,7 +1199,7 @@ public class PetHud {
             MiniJson.i(world.city.get("term"),0), MiniJson.str(world.city.get("leader"),"선거 준비 중"),
             MiniJson.i(world.city.get("votes"),0), MiniJson.i(world.city.get("stage"),0),
             MiniJson.str(world.city.get("work"),""), MiniJson.l(world.city.get("built"),0)));
-        b.append("06:06~22:06 매시 06분 출발 · 30분 도착\n교류를 선택한 날만 08시 출발 · 14시 만남 · 18시 귀가\n열차 2,000원 · 버스 1,200원\n\n");
+        b.append("무상교통 — 버스 0원 · 열차 0원 (요금 징수 없음)\n버스 4대 06:06~21:30 매시 왕복 · 밤에는 해솔·미래 차고지 대기\n도시 주민은 각자 자율로 이동·산책·상점·나들이를 다녀요\n\n");
         String[] labels = {"교통 수입", "해솔 특산품 매출", "미래 부품 매출"};
         for(int i=0;i<3;i++) b.append(labels[i]).append("  ").append(String.format(java.util.Locale.KOREA,"%,d원\n",MiniJson.l(accounts.get(i),0)));
         b.append(String.format(java.util.Locale.KOREA,"미래시 생활 상점 매출  %,d원\n",MiniJson.l(world.city.get("living"),0)));
@@ -1677,6 +1677,11 @@ public class PetHud {
             ledgerTabs.get(i).setText(names[i]);
         }
         StringBuilder b = new StringBuilder();
+        if (world.wealthAlert) {
+            b.append(String.format(java.util.Locale.KOREA,
+                    "⚠️ 자산 격차 10배 초과 · 경제 점검 필요 (상위10%%/하위10%% %.1f× · 최고/최저 %.1f×)\n\n",
+                    world.wealthRatioTop10Bot10, world.wealthRatioMaxMin));
+        }
         List<String> rows;
         if ("big".equals(ledgerTab)) rows = world.bigRows();
         else if ("wallet".equals(ledgerTab)) rows = world.walletRows();

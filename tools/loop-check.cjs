@@ -103,17 +103,40 @@ for(let k=0;k<4;k++){
   buttons.get('하차')();
   assert(!M.loop.active() && cam.dist===50);
 }
-// 밤(23시)에는 버스 4대가 차고지 베이에 주차하고 다리 위에서 잡히지 않는다.
-M.cityFrame({clock:17*300+60,city:{books:[0,0,0]}},0);
-assert(M.buses.every(b=>b.parked&&!b.service),'night parked');
-assert(M.buses.every(b=>Math.abs(b.g.position.y-0.2)<0.01),'depot bay y');
-assert(M.buses.filter(b=>b.g.position.x<300).length===2 && M.buses.filter(b=>b.g.position.x>500).length===2,'two buses per depot');
+// v5.6.0 — 24시간 대순환 버스 4대: 낮·밤 언제나 운행 중(차고지 주차 없음).
+// 0·1 시계 방향, 2·3 반시계 방향 — 같은 방향 두 대는 정확히 반 바퀴씩 떨어져 고르게 돈다.
+const route=M.busRouteInfo, BL=route.len;
+assert(BL>3000&&BL<4000,'route length '+BL);
+for(const clock of [0,90,2400,4799,4800,5400,7199,7200]){
+  M.cityFrame({clock,city:{books:[0,0,0]}},0);
+  assert(M.buses.every(b=>b.service&&!b.parked),'24h service at '+clock);
+  for(let k=0;k<4;k++){
+    const p=M.busPoseAt(k,clock), b=M.buses[k];
+    assert(Math.hypot(b.x-p.x,b.z-p.z)<1e-6&&Math.abs(b.y-p.y)<1e-6,'bus render==route at '+k+'/'+clock);
+  }
+  const s=[0,1,2,3].map(k=>M.busS(k,clock));
+  const gap=(a,b)=>Math.min(Math.abs(a-b),BL-Math.abs(a-b));
+  assert(Math.abs(gap(s[0],s[1])-BL/2)<1.0,'cw buses opposite');
+  assert(Math.abs(gap(s[2],s[3])-BL/2)<1.0,'ccw buses opposite');
+}
+// 한 바퀴 표본 — 큰다리(z=-110)·작은다리(z=-50)를 각각 건너고, 높이는 다리 면 안에 머문다.
+let hi=0,lo=0;
+for(let i=0;i<4000;i++){
+  const p=route.at(i/4000*BL);
+  if(Math.abs(p[2]+110)<0.6&&p[0]>240&&p[0]<500)hi++;
+  if(Math.abs(p[2]+50)<0.6&&p[0]>240&&p[0]<500)lo++;
+  assert(p[1]>=-0.01&&p[1]<9.2,'route y '+p[1]);
+}
+assert(hi>50&&lo>50,'bridges '+hi+'/'+lo);
+assert(M.busS(0,100)>M.busS(0,0),'cw moves forward');
+assert(M.busS(2,100)<M.busS(2,0),'ccw moves backward');
+console.log('24h grand circular bus checks passed', {routeLen:+BL.toFixed(1)});
 // 다리 양끝 역 4곳이 없어졌으므로 그 자리에서 열차를 태우는 화면(hit)이 없어야 한다.
 for(let z of [-111.7,-108.3]){buttons.clear();assert(!M.loop.pick(new T.Ray(new T.Vector3(370,200,z),new T.Vector3(0,-1,0)),cam));}
 for(let x of [240,500])for(let z of [-104,-56]){
   buttons.clear();assert(!M.loop.pick(new T.Ray(new T.Vector3(x,200,z),new T.Vector3(0,-1,0)),cam));
 }
-console.log('Board, exit, bus ride and depot night parking checks passed');
+console.log('Board, exit, 24h circular bus ride checks passed');
 for(let stage=0;stage<=6;stage++){
   M.cityFrame({clock:120+stage,city:{stage}},.01);
   assert.equal(M.works.filter(g=>g.visible).length,stage);

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 러스트 펫 GTP v5.5.0 — 웹 페이지 빌드
+# 러스트 펫 GTP v5.6.0 — 웹 페이지 빌드
 #
 #   web/wasm (순수 러스트, 외부 크레이트 0개) → wasm32-unknown-unknown
 #   android/app/src/main/assets 의 v5.4.0 3D 리소스를 그대로 재사용한다.

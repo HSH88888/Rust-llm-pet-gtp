@@ -758,31 +758,44 @@ pub fn world_json(w: &World) -> String {
     )
 }
 
-/// v5.5.0 — 무상교통 요약 · 버스 기사 4명 · 오늘의 이동·교류왕 · 마일리지 등급 분포.
+/// v5.6.0 — 무상교통 요약 · 버스 기사 8명(주간조·야간조) · 24시간 대순환 노선 · 오늘의 이동·교류왕 · 마일리지 등급 분포.
 fn transit_json(w: &World) -> String {
-    use crate::world::{bus_name, BUS_DRIVERS};
-    let mut drivers = String::with_capacity(720);
-    for k in 0..4usize {
-        if k > 0 {
+    use crate::world::{
+        bus_name, bus_pose, bus_route_len, bus_shift_is_night, BUS_DRIVERS, BUS_NIGHT_DRIVERS, BUS_SPEED,
+    };
+    let night_now = bus_shift_is_night(w.clock);
+    let shift_now = if night_now { "야간조" } else { "주간조" };
+    let mut drivers = String::with_capacity(1600);
+    for slot in 0..8usize {
+        if slot > 0 {
             drivers.push(',');
         }
-        let i = BUS_DRIVERS[k].min(w.pets.len().saturating_sub(1));
+        let night = slot >= 4;
+        let k = slot % 4;
+        let i = if night { BUS_NIGHT_DRIVERS[k] } else { BUS_DRIVERS[k] };
+        let i = i.min(w.pets.len().saturating_sub(1));
         let p = &w.pets[i];
-        let pose = crate::world::bus_pose(k, w.clock);
+        let pose = bus_pose(k, w.clock);
+        let on_duty = night == night_now;
+        let shift = if night { "야간조" } else { "주간조" };
         drivers.push_str(&format!(
-            "{{\"bus\":{},\"busName\":\"{}\",\"id\":{},\"name\":\"{}\",\"trips\":{},\"tripsTotal\":{},\"wageToday\":{},\"wageTotal\":{},\"driving\":{},\"parked\":{},\"x\":{},\"z\":{}}}",
+            "{{\"bus\":{},\"busName\":\"{}\",\"id\":{},\"name\":\"{}\",\"shift\":\"{}\",\"night\":{},\"onDuty\":{},\"trips\":{},\"tripsTotal\":{},\"wageToday\":{},\"wageTotal\":{},\"driving\":{},\"parked\":{},\"x\":{},\"z\":{},\"slot\":{}}}",
             k,
             esc(bus_name(k)),
             i,
             esc(p.name),
+            shift,
+            night,
+            on_duty,
             w.driver_trips[k],
             w.driver_trips_total[k],
-            w.driver_wage_today / 4,
-            w.driver_wages / 4,
-            pose.service,
+            w.driver_each_today[slot],
+            w.driver_each_wages[slot],
+            on_duty,
             pose.parked,
             num(pose.x),
-            num(pose.z)
+            num(pose.z),
+            slot
         ));
     }
     // 오늘의 이동·교류왕(실시간 상위 10명)
@@ -836,7 +849,7 @@ fn transit_json(w: &World) -> String {
     let waived = w.bus_rides as i64 * crate::econ::BUS_FARE_OLD
         + w.train_rides as i64 * crate::econ::TRAIN_FARE_OLD;
     format!(
-        "{{\"free\":true,\"busFare\":0,\"trainFare\":0,\"busRides\":{},\"trainRides\":{},\"todayBus\":{},\"todayTrain\":{},\"waived\":{},\"driverWages\":{},\"driverWageToday\":{},\"kingPaid\":{},\"kingPaidToday\":{},\"stampPaid\":{},\"stampPaidToday\":{},\"stampClaims\":{},\"stampLimit\":{},\"stampBonusCap\":{},\"drivers\":[{}],\"top\":[{}],\"last\":[{}],\"grades\":{{\"gold\":{},\"silver\":{},\"bronze\":{},\"none\":{}}},\"mileageTotal\":{}}}",
+        "{{\"free\":true,\"bus24h\":true,\"busFare\":0,\"trainFare\":0,\"busRides\":{},\"trainRides\":{},\"todayBus\":{},\"todayTrain\":{},\"waived\":{},\"driverWages\":{},\"driverWageToday\":{},\"shift\":\"{}\",\"nightShift\":{},\"dayCap\":{},\"nightCap\":{},\"busSpeed\":{},\"routeLen\":{},\"kingPaid\":{},\"kingPaidToday\":{},\"stampPaid\":{},\"stampPaidToday\":{},\"stampClaims\":{},\"stampLimit\":{},\"stampBonusCap\":{},\"drivers\":[{}],\"top\":[{}],\"last\":[{}],\"grades\":{{\"gold\":{},\"silver\":{},\"bronze\":{},\"none\":{}}},\"mileageTotal\":{}}}",
         w.bus_rides,
         w.train_rides,
         w.bus_rides_today,
@@ -844,6 +857,12 @@ fn transit_json(w: &World) -> String {
         waived,
         w.driver_wages,
         w.driver_wage_today,
+        shift_now,
+        night_now,
+        crate::econ::BUS_DRIVER_DAILY_CAP,
+        crate::econ::BUS_DRIVER_NIGHT_CAP,
+        num(BUS_SPEED),
+        num(bus_route_len()),
         w.king_paid,
         w.king_paid_today,
         w.stamp_paid,

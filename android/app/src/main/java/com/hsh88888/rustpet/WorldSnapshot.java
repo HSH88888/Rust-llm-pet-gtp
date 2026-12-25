@@ -60,6 +60,9 @@ public final class WorldSnapshot {
         public long driverWages, driverWageToday, kingPaid, kingPaidToday, stampPaid, stampPaidToday;
         public int stampClaims, stampLimit = 20;
         public long stampBonusCap = 10000;
+        public String shift = "";
+        public boolean nightShift, bus24h;
+        public long dayCap = 20000, nightCap = 30000;
         public final List<Driver> drivers = new ArrayList<>();
         public final List<King> top = new ArrayList<>();
         public final List<King> last = new ArrayList<>();
@@ -67,11 +70,13 @@ public final class WorldSnapshot {
         public long mileageTotal;
     }
 
-    /** 버스 한 대의 기사 — 이름·오늘 운행 횟수·급여. */
+    /** 버스 한 대의 기사 — 이름·근무조(주간조/야간조)·오늘 운행 바퀴·급여. */
     public static final class Driver {
         public int bus;
         public String busName = "";
         public String name = "";
+        public String shift = "";
+        public boolean night, onDuty;
         public int trips, tripsTotal;
         public long wageToday, wageTotal;
         public boolean driving, parked;
@@ -166,6 +171,11 @@ public final class WorldSnapshot {
         t.stampLimit = MiniJson.i(tr.get("stampLimit"), 20);
         t.stampBonusCap = MiniJson.l(tr.get("stampBonusCap"), 10000L);
         t.mileageTotal = MiniJson.l(tr.get("mileageTotal"), 0L);
+        t.shift = MiniJson.str(tr.get("shift"), "");
+        t.nightShift = MiniJson.bool(tr.get("nightShift"), false);
+        t.bus24h = MiniJson.bool(tr.get("bus24h"), false);
+        t.dayCap = MiniJson.l(tr.get("dayCap"), 20000L);
+        t.nightCap = MiniJson.l(tr.get("nightCap"), 30000L);
         Map<String, Object> grades = MiniJson.asObject(tr.get("grades"));
         t.gold = MiniJson.i(grades.get("gold"), 0);
         t.silver = MiniJson.i(grades.get("silver"), 0);
@@ -181,6 +191,9 @@ public final class WorldSnapshot {
             dr.tripsTotal = MiniJson.i(d.get("tripsTotal"), 0);
             dr.wageToday = MiniJson.l(d.get("wageToday"), 0L);
             dr.wageTotal = MiniJson.l(d.get("wageTotal"), 0L);
+            dr.shift = MiniJson.str(d.get("shift"), "");
+            dr.night = MiniJson.bool(d.get("night"), false);
+            dr.onDuty = MiniJson.bool(d.get("onDuty"), dr.driving);
             dr.driving = MiniJson.bool(d.get("driving"), false);
             dr.parked = MiniJson.bool(d.get("parked"), false);
             t.drivers.add(dr);
@@ -226,10 +239,14 @@ public final class WorldSnapshot {
         Transit t = transit;
         out.add("🚌 무상교통 — 버스 0원 · 열차 0원 · 오늘 버스 " + t.todayBus + "회 · 열차 " + t.todayTrain + "회");
         out.add("🚌 누적 버스 " + t.busRides + "회 · 열차 " + t.trainRides + "회 · 면제 운임 " + WorldPet.won(t.waived));
-        out.add("🧑‍✈️ 버스 기사 급여 — 오늘 " + WorldPet.won(t.driverWageToday) + " · 누계 " + WorldPet.won(t.driverWages));
+        out.add("🧑‍✈️ 버스 기사 급여 — 오늘 " + WorldPet.won(t.driverWageToday) + " · 누계 " + WorldPet.won(t.driverWages)
+                + (t.shift.isEmpty() ? "" : " · 지금 " + t.shift));
+        out.add("🌙 야간조 수당 +50% — 주간 " + WorldPet.won(t.dayCap) + " · 야간 " + WorldPet.won(t.nightCap)
+                + " · 금고 여력 안에서 지급 · 4대 24시간 대순환");
         for (Driver d : t.drivers) {
-            out.add("   · " + d.name + " — " + d.busName + " · 오늘 " + d.trips + "회 · 급여 "
-                    + WorldPet.won(d.wageToday) + (d.driving ? " · 운전 중" : d.parked ? " · 차고지 대기" : ""));
+            out.add("   · [" + (d.shift.isEmpty() ? (d.night ? "야간조" : "주간조") : d.shift) + "] " + d.name
+                    + " — " + d.busName + " · 오늘 " + d.trips + "바퀴 · 급여 " + WorldPet.won(d.wageToday)
+                    + (d.driving ? " · 운전 중" : " · 휴무"));
         }
         out.add("🏅 오늘의 이동·교류왕 — 상금 누계 " + WorldPet.won(t.kingPaid) + " · 오늘 " + WorldPet.won(t.kingPaidToday));
         if (t.top.isEmpty()) {

@@ -476,6 +476,11 @@ fn encode_v4_tail(w: &World, out: &mut Vec<u8>, version: u32) {
             out.extend_from_slice(&k.prize.to_le_bytes());
         }
     }
+    // v16: 버스 기사 8명(주간조·야간조) 개인별 급여 누계·오늘치 (v5.6.0)
+    if version >= 16 {
+        for k in 0..8 { out.extend_from_slice(&w.driver_each_wages[k].to_le_bytes()); }
+        for k in 0..8 { out.extend_from_slice(&w.driver_each_today[k].to_le_bytes()); }
+    }
 }
 
 pub fn decode_world(bytes: &[u8]) -> Option<World> {
@@ -845,6 +850,16 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
             kings.push(crate::world::KingEntry { id, mileage, prize });
         }
         world.last_kings = kings;
+    }
+    if version >= 16 {
+        for k in 0..8 {
+            world.driver_each_wages[k] = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+            at += 8;
+        }
+        for k in 0..8 {
+            world.driver_each_today[k] = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+            at += 8;
+        }
     }
     // 남는 바이트가 있으면(옛 저장에 없는 꼬리) 무시하지 않고 손상으로 본다.
     if at != body_end {

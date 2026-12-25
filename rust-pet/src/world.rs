@@ -71,7 +71,8 @@ pub const WORLD_MAGIC: &[u8; 8] = b"RUSTWLD1";
 /// v7: 로봇 부품·자동차·차량 튜닝·LLM 숙련도·놀이공원·자동차 S자 서킷
 /// v8: 태양광 협동조합 · v9: v4.0 대형 마을
 /// v11: 기존 33명 + 해솔마을 67명
-pub const WORLD_VERSION: u32 = 15;
+/// v16: 버스 기사 8명(주간조·야간조) 개인별 급여 누계·오늘치 (v5.6.0)
+pub const WORLD_VERSION: u32 = 16;
 /// 서로 인식하는 거리
 pub const MEET_DISTANCE: f32 = 1.0;
 /// 한 번의 신호 대화가 이어지는 시간(초) — 이 동안 둘은 마주 서서 움직이지 않는다.
@@ -839,7 +840,10 @@ pub struct World {
     /// 버스 기사에게 지급한 일급 누계·오늘치
     pub driver_wages: i64,
     pub driver_wage_today: i64,
-    /// 버스별 오늘 운행 횟수·누적
+    /// v5.6.0 — 기사 8명(0~3 주간조 · 4~7 야간조) 개인별 급여 누계·오늘치
+    pub driver_each_wages: [i64; 8],
+    pub driver_each_today: [i64; 8],
+    /// 버스별 오늘 운행 횟수(한 바퀴=1회)·누적
     pub driver_trips: [u32; 4],
     pub driver_trips_total: [u32; 4],
     /// 일일 스탬프 릴레이 보너스 누계·오늘치·오늘 수령 인원
@@ -1151,24 +1155,34 @@ pub fn kst_hour_now() -> f32 {
     ((secs + KST_OFFSET_SECS) % 86_400) as f32 / 3600.0
 }
 
-/// A new village opens at 06:00. Five real minutes per village hour.
+/// v5.6.0 — 하루(한 사이클)의 실제 길이: 2시간(7,200초). 게임 시각 1시간 = 실제 5분.
+/// 밤이 길어 보인다는 지적에 맞춰 **하루 총 길이는 그대로** 두고, 밤을 실제 비율(8시간)로 줄였다.
+pub const DAY_SECONDS: f32 = 7_200.0;
+/// 낮 구간(06:00~22:00, 게임 16시간)의 실제 길이 — 80분.
+pub const DAYLIGHT_REAL_SECS: f32 = 4_800.0;
+/// 밤 구간(22:00~06:00, 게임 8시간)의 실제 길이 — 40분.
+pub const NIGHT_REAL_SECS: f32 = 2_400.0;
+
+/// A new village opens at 06:00. Five real minutes per village hour — linear all day.
 pub fn village_hour(clock: f32) -> f32 {
-    (6.0 + clock.rem_euclid(7200.0) / 300.0) % 24.0
+    (6.0 + clock.rem_euclid(DAY_SECONDS) / 300.0) % 24.0
 }
 
+/// v5.6.0 — 실제처럼 밤은 22:00~06:00(8시간), 낮은 06:00~22:00(16시간).
 pub fn is_night(hour: f32) -> bool {
-    !(6.0..20.0).contains(&hour)
+    !(6.0..22.0).contains(&hour)
 }
 
+/// 햇빛 세기(0.16~1.0) — 05:30~06:00 해돋이, 19:30~22:00 해넘이·황혼.
 pub fn daylight(hour: f32) -> f32 {
     let smooth = |t: f32| {
         let t = t.clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     };
     let raw = if hour < 12.0 {
-        smooth((hour - 5.5) / 2.0)
+        smooth((hour - 5.5) / 0.5)
     } else {
-        1.0 - smooth((hour - 17.5) / 2.5)
+        1.0 - smooth((hour - 19.5) / 2.5)
     };
     0.16 + 0.84 * raw
 }
@@ -1178,7 +1192,7 @@ pub fn sky_phase(hour: f32) -> &'static str {
     match hour {
         h if (5.0..9.0).contains(&h) => "morning",
         h if (9.0..17.0).contains(&h) => "day",
-        h if (17.0..20.0).contains(&h) => "sunset",
+        h if (17.0..22.0).contains(&h) => "sunset",
         _ => "evening",
     }
 }
@@ -1459,6 +1473,8 @@ impl World {
             train_rides_today: 0,
             driver_wages: 0,
             driver_wage_today: 0,
+            driver_each_wages: [0; 8],
+            driver_each_today: [0; 8],
             driver_trips: [0; 4],
             driver_trips_total: [0; 4],
             stamp_paid: 0,
@@ -5074,6 +5090,8 @@ mod tests {
             w.tick(0.5);
         }
         for (i, p) in w.pets.iter().enumerate() {
+            // v5.6.0 — 근무조 버스 기사는 24시간 대순환 버스 위에 있다(다리·도시 밖 노선).
+            if w.driving_bus(i) { continue; }
             assert!(on_ground(p.pos), "pet {i} escaped: {:?}", p.pos);
             assert!(p.pos[1] >= 0.0);
         }
@@ -5358,6 +5376,10 @@ mod tests {
             for (i, p) in w.pets.iter().enumerate() {
                 // 놀이기구를 타는 동안은 기구 위(공중)에 있다 — 땅 검사에서 뺀다.
                 if p.mode == Mode::Park {
+                    continue;
+                }
+                // v5.6.0 — 근무조 버스 기사는 24시간 대순환 버스 위에 있다.
+                if w.driving_bus(i) {
                     continue;
                 }
                 assert!(on_ground(p.pos), "{i}번이 마을 밖으로: {:?}", p.pos);
@@ -5963,13 +5985,27 @@ mod tests {
     fn village_days_follow_saved_simulation_time() {
         let mut w = World::new();
         w.time_override = None;
-        for (clock, hour, night) in [(0.,6.,false),(4199.,19.996666,false),
-            (4200.,20.,true),(5400.,0.,true),(7200.,6.,false),(86400.,6.,false)] {
+        // 하루 7,200초(실제 2시간) 그대로 · 밤은 22:00~06:00(게임 8시간 = 실제 40분).
+        assert_eq!(DAY_SECONDS, 7200.0);
+        assert_eq!(DAYLIGHT_REAL_SECS, 4800.0);
+        assert_eq!(NIGHT_REAL_SECS, 2400.0);
+        assert_eq!(DAYLIGHT_REAL_SECS + NIGHT_REAL_SECS, DAY_SECONDS);
+        for (clock, hour, night) in [(0.,6.,false),(3000.,16.,false),(4799.,21.996666,false),
+            (4800.,22.,true),(5400.,0.,true),(7199.,5.996666,true),(7200.,6.,false),(86400.,6.,false)] {
             w.clock = clock;
             assert!((w.hour()-hour).abs() < 0.001);
             assert_eq!(w.night(), night);
         }
-        assert!(daylight(0.) < daylight(6.) && daylight(6.) < daylight(12.));
+        // is_night 경계 — 21:30 은 낮, 22:00 부터 밤, 05:54 은 밤, 06:00 은 낮.
+        assert!(!is_night(21.5));
+        assert!(is_night(22.0));
+        assert!(is_night(5.9));
+        assert!(!is_night(6.0));
+        // 일조량 — 해돋이 05:30~06:00, 해넘이·황혼 19:30~22:00, 한낮이 가장 밝다.
+        assert!(daylight(0.) < daylight(6.0));
+        assert!(daylight(20.5) < daylight(12.));
+        assert!(daylight(22.0) < daylight(21.0) && daylight(21.0) < daylight(20.0));
+        assert!((daylight(23.0) - daylight(2.0)).abs() < 1e-4);
     }
 
     #[test]

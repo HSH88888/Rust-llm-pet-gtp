@@ -17,7 +17,7 @@ final class VillageCalendar {
     static String label(float seconds) {
         int m = minute(seconds);
         return String.format(Locale.KOREA, "%s %d일 %02d:%02d",
-                m < 360 || m >= 1200 ? "🌙" : "☀", day(seconds)%28+1, m/60, m%60);
+                m < 360 || m >= 1320 ? "🌙" : "☀", day(seconds)%28+1, m/60, m%60);
     }
     private static SharedPreferences diary(Context c) {
         return c.getSharedPreferences("village_diary", Context.MODE_PRIVATE);

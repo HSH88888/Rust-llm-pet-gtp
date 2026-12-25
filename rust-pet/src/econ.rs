@@ -58,6 +58,10 @@ pub const DISCOUNT_GOLD_BPS: i64 = 1_500; // 15%
 /// 버스 기사 일급 — 하루 상한과 1인당 금고 여력 비율(bps).
 pub const BUS_DRIVER_DAILY_CAP: i64 = 20_000;
 pub const BUS_DRIVER_VAULT_BPS: i64 = 150;
+/// v5.6.0 — 야간조 근무 수당 +50%: 상한 30,000원 · 금고 여력 225bps(150 × 1.5).
+/// 주간조와 똑같이 `vault_capped` 를 거치므로 금고는 절대 음수가 되지 않는다.
+pub const BUS_DRIVER_NIGHT_CAP: i64 = 30_000;
+pub const BUS_DRIVER_NIGHT_VAULT_BPS: i64 = 225;
 /// 오늘의 이동·교류왕 — 1~10위 상금 상한(원)과 금고 풀 비율(bps).
 pub const KING_PRIZES: [i64; 10] = [
     100_000, 80_000, 65_000, 55_000, 45_000, 40_000, 35_000, 30_000, 25_000, 20_000,

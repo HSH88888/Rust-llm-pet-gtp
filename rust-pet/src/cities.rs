@@ -23,17 +23,22 @@ struct Choice {
 }
 fn walk_lane(i:usize)->f32 { (i%10) as f32*0.22-0.99 }
 
-// ---------------------------------------------------------------- v5.5.0 무상교통 · 차고지 · 버스 기사
-/// 해솔·미래 다리 왕복 버스 4대의 전담 기사 — 해솔 2명(56·57) · 미래시 2명(112·113).
+// ---------------------------------------------------------------- v5.6.0 24시간 대순환 버스 · 주간/야간 교대 · 야간수당
+// (v5.5.0 무상교통 · 차고지 · 버스 기사 4명의 왕복 운행을 대순환 노선으로 교체)
+
+/// 주간조 버스 기사 4명 — 해솔 2명(56·57) · 미래시 2명(112·113). 06:00~22:00(게임 16시간) 근무.
 pub const BUS_DRIVERS: [usize; 4] = [56, 57, 112, 113];
-/// 버스 4대 이름 — 0·2는 해솔 차고지, 1·3은 미래 차고지. 0·1은 큰다리(z=-110), 2·3은 작은다리(z=-50).
+/// v5.6.0 — 야간조 버스 기사 4명 — 해솔 2명(54·55) · 미래시 2명(114·115). 22:00~06:00(게임 8시간) 근무, 야간수당 +50%.
+/// 8명 모두 일반 주민이며 경주·그랑프리·무료 나들이 대상에서 빠진다.
+pub const BUS_NIGHT_DRIVERS: [usize; 4] = [54, 55, 114, 115];
+/// 버스 4대 이름 — 0·1 시계 방향, 2·3 반시계 방향. 24시간 대순환(해솔 ↔ 미래시)을 돈다.
 pub fn bus_name(k: usize) -> &'static str {
-    ["해솔 1호 · 큰다리", "미래 1호 · 큰다리", "해솔 2호 · 작은다리", "미래 2호 · 작은다리"][k.min(3)]
+    ["해솔 1호 · 대순환", "미래 1호 · 대순환", "해솔 2호 · 대순환", "미래 2호 · 대순환"][k.min(3)]
 }
-/// 버스 차고지 기준점 — mirae.js 의 해솔·미래 버스 차고지와 같은 좌표.
+/// 버스 차고지 기준점 — mirae.js 의 해솔·미래 버스 차고지와 같은 좌표(차고지는 24시간 운행 중에도 그대로 남는다).
 pub const HAESOL_DEPOT: Point = (206.0, -128.0);
 pub const MIRAE_DEPOT: Point = (516.0, -128.0);
-/// 버스별 야간 주차 베이 — 같은 도시 차고지의 두 칸(mirae.js DEPOT_SLOTS 와 1:1).
+/// 버스별 차고지 베이 — 같은 도시 차고지의 두 칸(mirae.js DEPOT_SLOTS 와 1:1).
 pub fn depot_slot(k: usize) -> Point {
     match k { 0 => (206.0, -128.0), 2 => (206.0, -131.4), 1 => (516.0, -128.0), _ => (516.0, -131.4) }
 }
@@ -46,87 +51,202 @@ fn bridge_deck(x: f32, high: bool) -> f32 {
     let base = if high { 2.8 } else { 0.74 };
     base + (9.0 - base) * u * u * (3.0 - 2.0 * u)
 }
+
+// ---- 대순환 노선 — 사용자가 그린 빨간 큰 고리(해솔 외곽 → 큰다리 → 미래시 상단 → 중앙공원 남북 가장자리 → 미래시 하단 → 작은다리 → 해솔 외곽)
+/// 대순환 노선 중심선 제어점 (x, y, z) — 해솔마을 외곽을 한 바퀴 돌아 큰다리(z=-110)로 미래시에 건너가
+/// 미래시 상단 구역(북쪽 가장자리 → 동쪽 연구단지 옆 → 중앙공원 북쪽 큰길)을 돌고,
+/// 중앙공원 남쪽 큰길 → 미래시 하단 구역(동쪽 회랑 → 남쪽 가장자리 → 서쪽 강변)을 돌아
+/// 작은다리(z=-50)로 해솔마을에 돌아온다. 고리는 하나로 이어진다(교대 직전 큰다리 진입로에서 한 번 교차).
+/// 다리 위 y 는 bridge_deck() 값, 램프는 직선, 땅 위는 0.17(버스 바퀴가 닿는 노면 높이).
+pub const BUS_ROUTE_WP: [(f32, f32, f32); 210] = [
+    (-115.0, 0.17, 0.0), (-115.0, 0.17, -26.0), (-114.0, 0.17, -52.0), (-112.0, 0.17, -76.0),
+    (-104.0, 0.17, -98.0), (-88.0, 0.17, -114.0), (-64.0, 0.17, -124.0), (-36.0, 0.17, -130.0),
+    (-4.0, 0.17, -132.0), (30.0, 0.17, -132.0), (64.0, 0.17, -130.0), (100.0, 0.17, -128.0),
+    (135.0, 0.17, -125.0), (165.0, 0.17, -124.0), (186.0, 0.17, -121.0), (200.0, 0.17, -115.0),
+    (212.0, 0.17, -110.0), (217.0, 0.64, -110.0), (222.0, 1.109, -110.0), (227.0, 1.579, -110.0),
+    (232.0, 2.049, -110.0), (237.0, 2.518, -110.0), (240.0, 2.8, -110.0), (247.0, 2.8, -110.0),
+    (253.0, 2.8, -110.0), (259.0, 2.879, -110.0), (265.0, 3.259, -110.0), (271.0, 3.888, -110.0),
+    (277.0, 4.689, -110.0), (283.0, 5.59, -110.0), (289.0, 6.516, -110.0), (295.0, 7.393, -110.0),
+    (301.0, 8.145, -110.0), (307.0, 8.699, -110.0), (313.0, 8.98, -110.0), (318.0, 9.0, -110.0),
+    (330.0, 9.0, -110.0), (345.0, 9.0, -110.0), (360.0, 9.0, -110.0), (375.0, 9.0, -110.0),
+    (390.0, 9.0, -110.0), (405.0, 9.0, -110.0), (415.0, 9.0, -110.0), (422.0, 9.0, -110.0),
+    (427.0, 8.98, -110.0), (432.0, 8.767, -110.0), (437.0, 8.355, -110.0), (442.0, 7.789, -110.0),
+    (447.0, 7.111, -110.0), (452.0, 6.363, -110.0), (457.0, 5.59, -110.0), (462.0, 4.835, -110.0),
+    (467.0, 4.139, -110.0), (472.0, 3.547, -110.0), (477.0, 3.101, -110.0), (482.0, 2.845, -110.0),
+    (487.0, 2.8, -110.0), (492.0, 2.8, -110.0), (496.0, 2.8, -110.0), (500.0, 2.8, -110.0),
+    (504.0, 2.424, -110.0), (510.0, 1.861, -110.0), (516.0, 1.297, -110.0), (522.0, 0.734, -110.0),
+    (526.0, 0.358, -110.0), (528.0, 0.17, -110.0), (539.0, 0.17, -113.0), (541.0, 0.17, -123.0),
+    (540.0, 0.17, -135.0), (531.0, 0.17, -147.0), (520.0, 0.17, -156.0), (513.0, 0.17, -172.0),
+    (509.0, 0.17, -196.0), (504.0, 0.17, -218.0), (505.0, 0.17, -238.0), (515.0, 0.17, -250.0),
+    (535.0, 0.17, -258.0), (565.0, 0.17, -263.0), (610.0, 0.17, -264.0), (660.0, 0.17, -264.0),
+    (710.0, 0.17, -264.0), (760.0, 0.17, -264.0), (800.0, 0.17, -263.0), (828.0, 0.17, -259.0),
+    (846.0, 0.17, -247.0), (852.0, 0.17, -228.0), (851.0, 0.17, -205.0), (848.0, 0.17, -185.0),
+    (845.0, 0.17, -165.0), (838.0, 0.17, -150.0), (826.0, 0.17, -141.0), (800.0, 0.17, -139.0),
+    (760.0, 0.17, -139.0), (720.0, 0.17, -139.0), (680.0, 0.17, -139.0), (640.0, 0.17, -139.0),
+    (600.0, 0.17, -139.0), (560.0, 0.17, -139.0), (548.0, 0.17, -139.0), (538.0, 0.17, -136.0),
+    (534.0, 0.17, -128.0), (533.0, 0.17, -118.0), (533.0, 0.17, -110.0), (531.0, 0.17, -102.0),
+    (529.0, 0.17, -92.0), (525.0, 0.17, -84.0), (516.0, 0.17, -81.0), (540.0, 0.17, -81.0),
+    (575.0, 0.17, -81.0), (615.0, 0.17, -81.0), (660.0, 0.17, -81.0), (705.0, 0.17, -81.0),
+    (750.0, 0.17, -81.0), (795.0, 0.17, -81.0), (828.0, 0.17, -81.0), (841.0, 0.17, -76.0),
+    (847.0, 0.17, -62.0), (848.0, 0.17, -42.0), (850.0, 0.17, -22.0), (853.0, 0.17, -2.0),
+    (853.0, 0.17, 16.0), (846.0, 0.17, 28.0), (826.0, 0.17, 38.0), (790.0, 0.17, 44.0),
+    (745.0, 0.17, 47.0), (695.0, 0.17, 47.0), (645.0, 0.17, 46.0), (605.0, 0.17, 44.0),
+    (580.0, 0.17, 41.0), (567.0, 0.17, 33.0), (570.0, 0.17, 18.0), (565.0, 0.17, 2.0),
+    (555.0, 0.17, -2.0), (535.0, 0.17, -2.0), (518.0, 0.17, -6.0), (508.0, 0.17, -16.0),
+    (501.0, 0.17, -28.0), (502.0, 0.17, -40.0), (510.0, 0.17, -44.0), (516.0, 0.17, -48.0),
+    (516.0, 0.17, -50.0), (511.0, 0.348, -50.0), (506.0, 0.526, -50.0), (500.0, 0.74, -50.0),
+    (496.0, 0.74, -50.0), (492.0, 0.74, -50.0), (487.0, 0.74, -50.0), (482.0, 0.8, -50.0),
+    (477.0, 1.141, -50.0), (472.0, 1.735, -50.0), (467.0, 2.524, -50.0), (462.0, 3.451, -50.0),
+    (457.0, 4.458, -50.0), (452.0, 5.487, -50.0), (447.0, 6.483, -50.0), (442.0, 7.386, -50.0),
+    (437.0, 8.141, -50.0), (432.0, 8.689, -50.0), (427.0, 8.973, -50.0), (422.0, 9.0, -50.0),
+    (415.0, 9.0, -50.0), (405.0, 9.0, -50.0), (390.0, 9.0, -50.0), (375.0, 9.0, -50.0),
+    (360.0, 9.0, -50.0), (345.0, 9.0, -50.0), (330.0, 9.0, -50.0), (318.0, 9.0, -50.0),
+    (313.0, 8.973, -50.0), (307.0, 8.599, -50.0), (301.0, 7.861, -50.0), (295.0, 6.859, -50.0),
+    (289.0, 5.691, -50.0), (283.0, 4.458, -50.0), (277.0, 3.257, -50.0), (271.0, 2.189, -50.0),
+    (265.0, 1.352, -50.0), (259.0, 0.845, -50.0), (253.0, 0.74, -50.0), (247.0, 0.74, -50.0),
+    (243.0, 0.74, -50.0), (240.0, 0.74, -50.0), (237.0, 0.633, -50.0), (232.0, 0.455, -50.0),
+    (228.0, 0.312, -50.0), (224.0, 0.17, -50.0), (221.0, 0.17, -42.0), (220.0, 0.17, -30.0),
+    (220.0, 0.17, -16.0), (220.0, 0.17, -2.0), (221.0, 0.17, 14.0), (222.0, 0.17, 30.0),
+    (222.0, 0.17, 48.0), (222.0, 0.17, 64.0), (220.0, 0.17, 80.0), (215.0, 0.17, 96.0),
+    (200.0, 0.17, 108.0), (180.0, 0.17, 114.0), (155.0, 0.17, 116.0), (125.0, 0.17, 117.0),
+    (92.0, 0.17, 117.0), (60.0, 0.17, 116.0), (25.0, 0.17, 115.0), (-8.0, 0.17, 113.0),
+    (-42.0, 0.17, 109.0), (-74.0, 0.17, 101.0), (-96.0, 0.17, 89.0), (-110.0, 0.17, 72.0),
+    (-114.0, 0.17, 50.0), (-115.0, 0.17, 26.0),
+];
+/// 대순환 버스 4대 — 0·1 시계 방향(+), 2·3 반시계 방향(−). 24시간 쉬지 않는다.
+pub const BUS_COUNT: usize = 4;
+/// 버스 순항 속도(m/s) — 한 바퀴 3,434m 를 약 10.4분에 돈다(하루 11.5바퀴).
+pub const BUS_SPEED: f32 = 5.5;
+/// 버스별 출발 위상(한 바퀴 기준) — 시계 방향 두 대는 반 바퀴, 반시계 방향 두 대는 1/4·3/4 지점에서 출발해 네 대가 고르게 퍼진다.
+pub const BUS_PHASE: [f32; 4] = [0.0, 0.5, 0.25, 0.75];
+
+/// 버스 k 의 진행 방향(+1 시계 · −1 반시계).
+pub fn bus_dir(k: usize) -> f32 { if k < 2 { 1.0 } else { -1.0 } }
+
+/// 대순환 노선의 촘촘한 표본(닫힌 Catmull-Rom, 구간마다 10표본)과 누적 거리 — 러스트와 JS(mirae.js)가 같은 식을 쓴다.
+struct BusRoute {
+    pts: Vec<(f32, f32, f32)>,
+    cum: Vec<f32>,
+    len: f32,
+}
+fn bus_route() -> &'static BusRoute {
+    static ROUTE: std::sync::OnceLock<BusRoute> = std::sync::OnceLock::new();
+    ROUTE.get_or_init(|| {
+        const SEG: usize = 10;
+        let n = BUS_ROUTE_WP.len();
+        let mut pts = Vec::with_capacity(n * SEG);
+        for i in 0..n {
+            let p0 = BUS_ROUTE_WP[(i + n - 1) % n];
+            let p1 = BUS_ROUTE_WP[i];
+            let p2 = BUS_ROUTE_WP[(i + 1) % n];
+            let p3 = BUS_ROUTE_WP[(i + 2) % n];
+            for k in 0..SEG {
+                let t = k as f32 / SEG as f32;
+                let t2 = t * t;
+                let t3 = t2 * t;
+                let f = |a: f32, b: f32, c: f32, d: f32| {
+                    0.5 * ((2.0 * b) + (-a + c) * t + (2.0 * a - 5.0 * b + 4.0 * c - d) * t2
+                        + (-a + 3.0 * b - 3.0 * c + d) * t3)
+                };
+                pts.push((
+                    f(p0.0, p1.0, p2.0, p3.0),
+                    f(p0.1, p1.1, p2.1, p3.1),
+                    f(p0.2, p1.2, p2.2, p3.2),
+                ));
+            }
+        }
+        let mut cum = Vec::with_capacity(pts.len() + 1);
+        cum.push(0.0);
+        for i in 0..pts.len() {
+            let a = pts[i];
+            let b = pts[(i + 1) % pts.len()];
+            let d = ((a.0 - b.0).powi(2) + (a.1 - b.1).powi(2) + (a.2 - b.2).powi(2)).sqrt();
+            cum.push(cum[i] + d);
+        }
+        let len = *cum.last().unwrap();
+        BusRoute { pts, cum, len }
+    })
+}
+impl BusRoute {
+    /// 노선 거리 s(0..한 바퀴)에서의 (x, y, z).
+    fn at(&self, s: f32) -> (f32, f32, f32) {
+        let s = s.rem_euclid(self.len);
+        let i = match self.cum.binary_search_by(|c| c.partial_cmp(&s).unwrap_or(std::cmp::Ordering::Less)) {
+            Ok(i) => i.min(self.pts.len() - 1),
+            Err(i) => i.saturating_sub(1),
+        };
+        let seg = (self.cum[i + 1] - self.cum[i]).max(1e-4);
+        let f = (s - self.cum[i]) / seg;
+        let a = self.pts[i];
+        let b = self.pts[(i + 1) % self.pts.len()];
+        (a.0 + (b.0 - a.0) * f, a.1 + (b.1 - a.1) * f, a.2 + (b.2 - a.2) * f)
+    }
+}
+/// 대순환 노선 한 바퀴 길이(m).
+pub fn bus_route_len() -> f32 { bus_route().len }
+/// 버스 k 가 지금까지 달린 거리(한 바퀴 기준 누적, clock 이 흐르면 늘어난다).
+pub fn bus_travel(k: usize, clock: f32) -> f64 {
+    let l = bus_route().len as f64;
+    BUS_SPEED as f64 * clock as f64 + BUS_PHASE[k.min(3)] as f64 * l
+}
+/// 버스 k 의 현재 노선 거리 s(0..L) — 시계 방향은 그대로, 반시계 방향은 거꾸로.
+pub fn bus_s(k: usize, clock: f32) -> f32 {
+    let l = bus_route().len as f64;
+    let e = (bus_travel(k, clock).rem_euclid(l)) as f32;
+    if bus_dir(k) < 0.0 { (bus_route().len - e).rem_euclid(bus_route().len) } else { e }
+}
+/// 버스 k 가 완주한 누적 바퀴 수(운행 횟수 집계용).
+pub fn bus_laps(k: usize, clock: f32) -> i64 { (bus_travel(k, clock) / bus_route().len as f64).floor() as i64 }
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BusPose {
     pub x: f32,
     pub y: f32,
     pub z: f32,
     pub yaw: f32,
-    /// 운행 시간(06:00~22:30) — 기사가 타고 있다.
+    /// 24시간 운행 — 언제나 기사가 타고 있다.
     pub service: bool,
-    /// 차고지에 주차 중.
+    /// 차고지 주차는 없다(24시간 연속 운행).
     pub parked: bool,
 }
-/// 버스 한 대의 지금 자리 — 06:00 출차 → 06:06~21:30 매시 왕복 → 22:00 차고지 입고 → 밤에는 차고지 대기.
+/// 버스 k 의 지금 자리 — 24시간 대순환 노선 위를 쉬지 않고 돈다.
 pub fn bus_pose(k: usize, clock: f32) -> BusPose {
     let k = k.min(3);
-    let high = k < 2;
-    let zb = if high { -110.0 } else { -50.0 };
-    let p = k % 2;
-    let t = clock.rem_euclid(7200.0);
-    let h = (t / 300.0).floor() as usize;
-    let u = t - h as f32 * 300.0;
-    let east = (h + p) % 2 == 0;
-    let z = zb + if east { 1.7 } else { -1.7 };
-    let yaw = if east { 0.0 } else { std::f32::consts::PI };
-    let (dx, dz) = depot_slot(k);
-    if h <= 15 {
-        if h == 0 && u < 30.0 {
-            // 아침 출차 — 차고지에서 다리 입구로.
-            let sx = if east { BRIDGE_X0 } else { BRIDGE_X1 };
-            let f = (u / 30.0).clamp(0.0, 1.0);
-            let s = f * f * (3.0 - 2.0 * f);
-            return BusPose {
-                x: dx + (sx - dx) * s,
-                y: 0.2 + (bridge_deck(sx, high) - 0.2) * s,
-                z: dz + (z - dz) * s,
-                yaw,
-                service: true,
-                parked: false,
-            };
-        }
-        if u < 30.0 {
-            let x = if east { BRIDGE_X0 } else { BRIDGE_X1 };
-            BusPose { x, y: bridge_deck(x, high), z, yaw, service: true, parked: false }
-        } else if u < 150.0 {
-            let f = (u - 30.0) / 120.0;
-            let x = BRIDGE_X0 + (BRIDGE_X1 - BRIDGE_X0) * if east { f } else { 1.0 - f };
-            BusPose { x, y: bridge_deck(x, high), z, yaw, service: true, parked: false }
-        } else {
-            let x = if east { BRIDGE_X1 } else { BRIDGE_X0 };
-            BusPose { x, y: bridge_deck(x, high), z, yaw, service: true, parked: false }
-        }
-    } else if h == 16 {
-        // 22:00~22:30 차고지 입고.
-        let z15 = zb + if p == 1 { 1.7 } else { -1.7 };
-        let home_x = if p == 0 { BRIDGE_X0 } else { BRIDGE_X1 };
-        let yaw15 = if p == 1 { 0.0 } else { std::f32::consts::PI };
-        if u < 30.0 {
-            BusPose { x: home_x, y: bridge_deck(home_x, high), z: z15, yaw: yaw15, service: true, parked: false }
-        } else if u < 150.0 {
-            let f = (u - 30.0) / 120.0;
-            let s = f * f * (3.0 - 2.0 * f);
-            BusPose {
-                x: home_x + (dx - home_x) * s,
-                y: bridge_deck(home_x, high) * (1.0 - s) + 0.2 * s,
-                z: z15 + (dz - z15) * s,
-                yaw: yaw15,
-                service: true,
-                parked: false,
-            }
-        } else {
-            BusPose { x: dx, y: 0.2, z: dz, yaw: 0.0, service: false, parked: true }
-        }
-    } else {
-        BusPose { x: dx, y: 0.2, z: dz, yaw: 0.0, service: false, parked: true }
-    }
+    let r = bus_route();
+    let s = bus_s(k, clock);
+    let a = r.at(s);
+    let b = r.at(s + bus_dir(k) * 0.45);
+    let (dx, dz) = (b.0 - a.0, b.2 - a.2);
+    let yaw = (-dz).atan2(dx);
+    BusPose { x: a.0, y: a.1, z: a.2, yaw, service: true, parked: false }
 }
-pub fn is_bus_driver(i: usize) -> bool { BUS_DRIVERS.contains(&i) }
-pub fn driver_bus_of(i: usize) -> Option<usize> { BUS_DRIVERS.iter().position(|&d| d == i) }
+
+/// 버스 기사인가(주간조 4명 + 야간조 4명).
+pub fn is_bus_driver(i: usize) -> bool { BUS_DRIVERS.contains(&i) || BUS_NIGHT_DRIVERS.contains(&i) }
+/// 이 로봇이 맡은 버스 번호(주간조·야간조 모두 0..3).
+pub fn driver_bus_of(i: usize) -> Option<usize> {
+    BUS_DRIVERS.iter().position(|&d| d == i).or_else(|| BUS_NIGHT_DRIVERS.iter().position(|&d| d == i))
+}
+/// 기사 개인 번호(0~3 주간조 · 4~7 야간조) — 개인별 급여 배열 인덱스.
+pub fn driver_slot(i: usize) -> Option<usize> {
+    BUS_DRIVERS.iter().position(|&d| d == i).or_else(|| BUS_NIGHT_DRIVERS.iter().position(|&d| d == i).map(|k| k + 4))
+}
+/// 그 시각의 근무조 — 06:00~22:00 은 주간조, 22:00~06:00 은 야간조.
+pub fn bus_shift_is_night(clock: f32) -> bool { clock.rem_euclid(7200.0) >= 4800.0 }
+/// 지금 그 버스를 몰고 있는 기사(0..3).
+pub fn bus_driver_on_duty(k: usize, clock: f32) -> usize {
+    let k = k.min(3);
+    if bus_shift_is_night(clock) { BUS_NIGHT_DRIVERS[k] } else { BUS_DRIVERS[k] }
+}
+/// 이 로봇이 지금 근무조인가.
+pub fn driver_on_duty(i: usize, clock: f32) -> bool {
+    let night = bus_shift_is_night(clock);
+    if night { BUS_NIGHT_DRIVERS.contains(&i) } else { BUS_DRIVERS.contains(&i) }
+}
 impl World {
-    /// 이 로봇이 지금 버스를 몰고 있는가.
+    /// 이 로봇이 지금 버스를 몰고 있는가(근무조인 기사).
     pub fn driving_bus(&self, i: usize) -> bool {
-        driver_bus_of(i).map(|k| bus_pose(k, self.clock).service).unwrap_or(false)
+        driver_on_duty(i, self.clock)
     }
 }
 
@@ -641,27 +761,9 @@ impl World {
         self.stamp_bit(b, 4);
     }
 
-    /// 자정(24:00 · t=5400) 정산 — 버스 기사 일급 · 오늘의 이동·교류왕 Top 10 · 일일 기록 초기화.
+    /// 자정(24:00 · t=5400) 정산 — 오늘의 이동·교류왕 Top 10 · 일일 기록 초기화.
+    /// (v5.6.0 — 버스 기사 급여는 자정이 아니라 **근무조가 끝나는 교대 시각**(22:00 주간조 · 06:00 야간조)에 정산한다.)
     fn settle_midnight(&mut self) {
-        let mut total_wage = 0i64;
-        for k in 0..4 {
-            let i = BUS_DRIVERS[k];
-            if i >= self.pets.len() { continue; }
-            let wage = econ::vault_capped(self.factory_vault, econ::BUS_DRIVER_DAILY_CAP, econ::BUS_DRIVER_VAULT_BPS);
-            if wage > 0 {
-                self.factory_vault -= wage;
-                self.pets[i].wallet.money += wage;
-                self.driver_wages += wage;
-                self.driver_wage_today += wage;
-                total_wage += wage;
-                let trips = self.driver_trips[k];
-                let who = self.pets[i].name;
-                self.record(DealKind::Wage, i, MERCHANT, None, format!("버스 기사 일급 · {}", bus_name(k)), wage);
-                self.push_log(i, MERCHANT, format!("{}: 버스 기사 일급 {} ({}회 운행)", who, econ::short_money(wage), trips));
-                self.pets[i].hint = format!("🚌 버스 기사 · 오늘 {}회 운행 · 일급 {}", trips, econ::short_money(wage));
-            }
-            // 왕관 회수 — 오늘 상위 10명에게 새로 준다.
-        }
         // 오늘의 이동·교류왕 Top 10 — 마일리지 순. 상금은 금고의 8% 한도 안에서 비례 감액.
         let mut order: Vec<usize> = (0..self.pets.len()).filter(|&i| self.pets[i].mileage_today > 0).collect();
         order.sort_by(|&a, &b| {
@@ -695,11 +797,10 @@ impl World {
                 MERCHANT,
                 MERCHANT,
                 format!(
-                    "자정 정산 — 오늘의 이동·교류왕 1위 {} ({}마일 · {}원) · 기사 일급 {} · 상금 {}",
+                    "자정 정산 — 오늘의 이동·교류왕 1위 {} ({}마일 · {}원) · 상금 {}",
                     name,
                     first.mileage,
                     first.prize,
-                    econ::short_money(total_wage),
                     econ::short_money(paid_king)
                 ),
             );
@@ -707,7 +808,7 @@ impl World {
             self.push_log(
                 MERCHANT,
                 MERCHANT,
-                format!("자정 정산 — 오늘의 이동왕 없음 · 기사 일급 {}", econ::short_money(total_wage)),
+                "자정 정산 — 오늘의 이동왕 없음".to_string(),
             );
         }
         self.last_kings = kings;
@@ -722,41 +823,119 @@ impl World {
         self.stamp_claims_today = 0;
         self.stamp_paid_today = 0;
         self.driver_wage_today = 0;
+        self.driver_each_today = [0; 8];
         self.king_paid_today = 0;
     }
 
-    /// v5.5.0 — 무상교통 집계 · 버스 기사 위치 · 짝꿍 교류 · 자산 격차 경고(1분마다).
-    fn transit_tick(&mut self, dt: f32) {
-        let t = self.clock.rem_euclid(7200.);
-        let h = (t / 300.) as usize;
-        let u = t - h as f32 * 300.;
-        // 매시 06분 출발 — 버스별 오늘 운행 횟수.
-        if h <= 15 && u >= 30.0 && u - dt < 30.0 {
-            for k in 0..4 {
-                self.driver_trips[k] = self.driver_trips[k].saturating_add(1);
-                self.driver_trips_total[k] = self.driver_trips_total[k].saturating_add(1);
+    /// v5.6.0 — 근무조가 끝날 때(22:00 주간조 · 06:00 야간조) 그 조 4명의 급여를 금고 여력 안에서 정산한다.
+    /// 야간조는 야간근무 수당 +50%(상한 30,000원 · 금고 225bps) — 주간조(20,000원 · 150bps)와 똑같이 `vault_capped`.
+    fn end_bus_shift(&mut self, night: bool) {
+        let (crew, cap, bps, label) = if night {
+            (BUS_NIGHT_DRIVERS, econ::BUS_DRIVER_NIGHT_CAP, econ::BUS_DRIVER_NIGHT_VAULT_BPS, "야간조")
+        } else {
+            (BUS_DRIVERS, econ::BUS_DRIVER_DAILY_CAP, econ::BUS_DRIVER_VAULT_BPS, "주간조")
+        };
+        let mut total_wage = 0i64;
+        for k in 0..4 {
+            let i = crew[k];
+            let slot = if night { k + 4 } else { k };
+            if i >= self.pets.len() { continue; }
+            let wage = econ::vault_capped(self.factory_vault, cap, bps);
+            if wage <= 0 { continue; }
+            self.factory_vault -= wage;
+            self.pets[i].wallet.money += wage;
+            self.driver_wages += wage;
+            self.driver_wage_today += wage;
+            self.driver_each_wages[slot] += wage;
+            self.driver_each_today[slot] += wage;
+            total_wage += wage;
+            let trips = self.driver_trips[k];
+            let who = self.pets[i].name;
+            let item = if night {
+                format!("버스 야간수당 · {} (+50%)", bus_name(k))
+            } else {
+                format!("버스 주간 일급 · {}", bus_name(k))
+            };
+            self.record(DealKind::Wage, i, MERCHANT, None, item, wage);
+            self.push_log(
+                i,
+                MERCHANT,
+                format!("{}: {} 버스 급여 {} (오늘 {}바퀴 운행)", who, label, econ::short_money(wage), trips),
+            );
+            self.pets[i].hint = if night {
+                format!("🌙 야간조 운행 마침 · 야간수당 {} 받고 퇴근", econ::short_money(wage))
+            } else {
+                format!("☀️ 주간조 운행 마침 · 일급 {} 받고 퇴근", econ::short_money(wage))
+            };
+        }
+        // 다음 근무조가 버스를 그대로 이어받는다 — 버스 4대는 24시간 멈추지 않는다.
+        let (next, next_label) = if night { (BUS_DRIVERS, "주간조") } else { (BUS_NIGHT_DRIVERS, "야간조") };
+        for k in 0..4 {
+            let i = next[k];
+            if i < self.pets.len() {
+                self.pets[i].at_home = false;
+                self.pets[i].hint = format!("🚌 {} 출근 · {} 인계받음", next_label, bus_name(k));
             }
+        }
+        let (out, inc) = if night { ("야간조", "주간조") } else { ("주간조", "야간조") };
+        self.push_log(
+            MERCHANT,
+            MERCHANT,
+            format!(
+                "🔄 버스 기사 교대 — {} 퇴근 → {} 출근 · 4대 24시간 대순환 계속 · 급여 {}",
+                out,
+                inc,
+                econ::short_money(total_wage)
+            ),
+        );
+    }
+
+    /// v5.6.0 — 대순환 버스 운행 집계 · 근무조 교대·급여 · 기사 위치 · 자산 격차 경고(1분마다).
+    fn transit_tick(&mut self, dt: f32) {
+        let clock = self.clock;
+        let prev = clock - dt;
+        let t = clock.rem_euclid(7200.);
+        let pt = prev.rem_euclid(7200.);
+        // 한 바퀴 완주 = 1회 운행.
+        for k in 0..BUS_COUNT {
+            let d = bus_laps(k, clock) - bus_laps(k, prev);
+            if d > 0 {
+                let d = d.min(4) as u32;
+                self.driver_trips[k] = self.driver_trips[k].saturating_add(d);
+                self.driver_trips_total[k] = self.driver_trips_total[k].saturating_add(d);
+            }
+        }
+        // 교대 — 22:00(t=4800): 주간조 퇴근 · 06:00(7200 경계): 야간조 퇴근.
+        if ((clock - 4800.0) / 7200.0).floor() > ((prev - 4800.0) / 7200.0).floor() {
+            self.end_bus_shift(false);
+        }
+        if (clock / 7200.0).floor() > (prev / 7200.0).floor() {
+            self.end_bus_shift(true);
         }
         // 자정 정산(24:00).
-        if t >= 5400.0 && t - dt < 5400.0 {
+        if t >= 5400.0 && pt < 5400.0 {
             self.settle_midnight();
         }
-        // 버스 기사 — 운행 시간에는 자기 버스 자리에 함께 움직인다.
-        for k in 0..4 {
-            let i = BUS_DRIVERS[k];
+        // 지금 근무조 4명 — 24시간 대순환 버스 자리에 함께 움직인다.
+        let night_now = bus_shift_is_night(clock);
+        let crew = if night_now { BUS_NIGHT_DRIVERS } else { BUS_DRIVERS };
+        for k in 0..BUS_COUNT {
+            let i = crew[k];
             if i >= self.pets.len() { continue; }
-            let pose = bus_pose(k, self.clock);
-            if pose.service {
-                let trips = self.driver_trips[k];
-                let p = &mut self.pets[i];
-                p.at_home = false;
-                p.vel = [0.0; 3];
-                p.pos = [pose.x, pose.y + 0.85, pose.z];
-                p.target = p.pos;
-                p.yaw = pose.yaw;
-                p.energy = (p.energy - dt * 0.00002).clamp(0.3, 1.0);
-                p.hint = format!("🚌 버스 기사 · {} 운전 중 (오늘 {}회)", bus_name(k), trips);
-            }
+            let pose = bus_pose(k, clock);
+            let trips = self.driver_trips[k];
+            let p = &mut self.pets[i];
+            p.at_home = false;
+            p.vel = [0.0; 3];
+            p.pos = [pose.x, pose.y + 0.85, pose.z];
+            p.target = p.pos;
+            p.yaw = pose.yaw;
+            p.energy = (p.energy - dt * 0.00002).clamp(0.3, 1.0);
+            p.hint = if night_now {
+                format!("🌙 야간조 버스 기사 · {} 운전 중 · 야간수당 +50% (오늘 {}바퀴)", bus_name(k), trips)
+            } else {
+                format!("🚌 주간조 버스 기사 · {} 운전 중 (오늘 {}바퀴)", bus_name(k), trips)
+            };
         }
         // 자산 격차 10배 경고 — 넘어설 때 로그에 1회.
         if self.clock >= self.next_wealth_check_at {
@@ -986,38 +1165,71 @@ mod twin_tests{
 
     #[test]
     fn driver_wage_and_king_prizes_never_exceed_the_vault() {
+        // 금고가 0이면 아무도 받지 못한다(마이너스·무한 발행 금지) — 교대 급여 정산도 마찬가지.
         let mut w = World::new();
-        // 금고가 0이면 아무도 받지 못한다(마이너스·무한 발행 금지).
         let cash0 = w.total_money();
+        w.end_bus_shift(false);
+        w.end_bus_shift(true);
         w.settle_midnight();
         assert_eq!(w.driver_wages, 0);
         assert_eq!(w.king_paid, 0);
         assert_eq!(w.factory_vault, 0);
         assert_eq!(w.total_money(), cash0);
-        // 금고에 실제 매출이 쌓였을 때만 급여·상금이 나온다.
+
+        // 주간조(22:00 교대) — 금고 1,000,000원: 1인 1.5% 한도(최대 20,000원) 안에서 지급.
         w.factory_vault = 1_000_000;
         for k in 0..12 { w.pets[44 + k].mileage_today = 100 - k as u32 * 5; w.pets[100 + k].mileage_today = 90 - k as u32 * 5; }
         for k in 0..4 { w.driver_trips[k] = 16; }
         let before = w.total_money();
         let made = w.money_created();
-        w.settle_midnight();
-        // 기사 4명 — 1인 1.5% 한도(최대 20,000원) 안에서 지급.
+        w.end_bus_shift(false);
         let mut vault = 1_000_000i64;
-        let mut expect_wage = 0i64;
+        let mut expect_day = 0i64;
         let mut first_wage = 0i64;
         for k in 0..4 {
             let wge = econ::vault_capped(vault, econ::BUS_DRIVER_DAILY_CAP, econ::BUS_DRIVER_VAULT_BPS);
             if k == 0 { first_wage = wge; }
             vault -= wge;
-            expect_wage += wge;
+            expect_day += wge;
         }
         assert!(first_wage > 0 && first_wage <= 20_000);
-        assert_eq!(w.driver_wages, expect_wage);
+        assert_eq!(w.driver_wages, expect_day);
         assert_eq!(w.pets[BUS_DRIVERS[0]].wallet.money, econ::START_MONEY + first_wage);
+        assert_eq!(w.driver_each_wages[0], first_wage);
+
+        // 야간조(06:00 교대) — 같은 금고에서 +50% 야간수당(금고 225bps · 상한 30,000원).
+        let vault_before_night = w.factory_vault;
+        w.end_bus_shift(true);
+        let mut vault_n = vault_before_night;
+        let mut expect_night = 0i64;
+        let mut first_night = 0i64;
+        for k in 0..4 {
+            let wge = econ::vault_capped(vault_n, econ::BUS_DRIVER_NIGHT_CAP, econ::BUS_DRIVER_NIGHT_VAULT_BPS);
+            if k == 0 { first_night = wge; }
+            vault_n -= wge;
+            expect_night += wge;
+        }
+        assert!(first_night > 0);
+        let same_vault_day = econ::vault_capped(vault_before_night, econ::BUS_DRIVER_DAILY_CAP, econ::BUS_DRIVER_VAULT_BPS);
+        assert_eq!(first_night, same_vault_day * 3 / 2, "야간조는 같은 금고 기준 주간조의 +50% 수당");
+        assert!(first_night <= econ::BUS_DRIVER_NIGHT_CAP);
+        assert_eq!(w.driver_wages, expect_day + expect_night);
+        assert_eq!(w.driver_each_wages[4], first_night);
+        assert_eq!(w.pets[BUS_NIGHT_DRIVERS[0]].wallet.money, econ::START_MONEY + first_night);
+        // 큰 금액이면 상한에 닿는다 — 주간 20,000원 · 야간 30,000원.
+        assert_eq!(econ::vault_capped(10_000_000, econ::BUS_DRIVER_DAILY_CAP, econ::BUS_DRIVER_VAULT_BPS), 20_000);
+        assert_eq!(econ::vault_capped(10_000_000, econ::BUS_DRIVER_NIGHT_CAP, econ::BUS_DRIVER_NIGHT_VAULT_BPS), 30_000);
+        // 장부에 야간수당 줄이 명확히 남는다.
+        assert!(w.deals.iter().any(|d| d.kind == DealKind::Wage && d.item.contains("버스 야간수당")));
+        assert!(w.deals.iter().any(|d| d.kind == DealKind::Wage && d.item.contains("버스 주간 일급")));
+        assert!(w.factory_vault >= 0);
+
         // 이동왕 Top 10 — 금고의 8% 한도 안에서 비례 감액, 1위가 가장 많이.
-        let pool = econ::vault_capped(1_000_000 - expect_wage, econ::KING_PRIZES.iter().sum(), econ::KING_VAULT_BPS);
+        let vault_after = w.factory_vault;
+        let pool = econ::vault_capped(vault_after, econ::KING_PRIZES.iter().sum(), econ::KING_VAULT_BPS);
         let base_total: i64 = econ::KING_PRIZES.iter().sum();
         let expect_king: i64 = econ::KING_PRIZES.iter().map(|b| b * pool / base_total).sum();
+        w.settle_midnight();
         assert_eq!(w.king_paid, expect_king);
         assert!(w.king_paid <= pool);
         assert_eq!(w.last_kings.len(), 10);
@@ -1027,11 +1239,12 @@ mod twin_tests{
         assert_eq!(crown_count, 10);
         assert!(w.pets.iter().all(|p| p.mileage_today == 0), "오늘 마일리지는 자정에 초기화");
         // 엔진 밖 돈은 생기지 않았고 금고는 음수가 아니다(옮겨졌을 뿐).
-        assert_eq!(w.factory_vault, 1_000_000 - w.driver_wages - w.king_paid);
+        assert_eq!(w.factory_vault, vault_after - w.king_paid);
         assert!(w.factory_vault >= 0);
         assert_eq!(w.total_money(), before);
         assert_eq!(w.money_created(), made);
-        // 장부 기록이 남는다(급여 4줄 + 상금 10줄).
+        // 장부 기록이 남는다(급여 8줄 + 상금 10줄).
+        assert_eq!(w.deals.iter().filter(|d| d.kind == DealKind::Wage).count(), 8);
         assert!(w.deals.iter().any(|d| d.kind == DealKind::Wage && d.amount == first_wage));
         assert!(w.deals.iter().any(|d| d.kind == DealKind::King));
         // 금고가 작아도 비례해서만 지급한다.
@@ -1039,13 +1252,14 @@ mod twin_tests{
         small.factory_vault = 50_000;
         small.pets[44].mileage_today = 30;
         let small_before = small.total_money();
-        small.settle_midnight();
+        small.end_bus_shift(false);
         let mut sv = 50_000i64;
         let mut sw = 0i64;
         for _ in 0..4 { let g = econ::vault_capped(sv, 20_000, 150); sv -= g; sw += g; }
         assert_eq!(small.driver_wages, sw);
-        let small_pool = econ::vault_capped(50_000 - small.driver_wages, econ::KING_PRIZES.iter().sum(), 800);
+        let small_pool = econ::vault_capped(small.factory_vault, econ::KING_PRIZES.iter().sum(), 800);
         let small_expect: i64 = econ::KING_PRIZES.iter().take(1).map(|b| b * small_pool / base_total).sum();
+        small.settle_midnight();
         assert_eq!(small.king_paid, small_expect);
         assert!(small.factory_vault >= 0);
         assert_eq!(small.total_money(), small_before);
@@ -1166,5 +1380,171 @@ mod twin_tests{
         let b0 = plain.pets[i].wallet.money;
         plain.finish_shopping(i);
         assert_eq!(b0 - plain.pets[i].wallet.money, base);
+    }
+
+    // ---------------------------------------------------------------- v5.6.0 24시간 대순환 버스 · 주간/야간 교대
+    #[test]
+    fn grand_circular_route_crosses_both_bridges_and_covers_both_cities() {
+        let l = bus_route_len();
+        assert!(l > 3000.0 && l < 4000.0, "대순환 한 바퀴 {l}m");
+        let r = bus_route();
+        let (mut hi, mut lo) = (0usize, 0usize);
+        let mut top = 0.0f32;
+        for p in &r.pts {
+            let (x, y, z) = *p;
+            if (z + 110.0).abs() < 0.5 && x > 240.0 && x < 500.0 { hi += 1; }
+            if (z + 50.0).abs() < 0.5 && x > 240.0 && x < 500.0 { lo += 1; }
+            if y < 0.5 {
+                // 뭍에서 강 한가운데(다리 밖)를 지나면 안 된다.
+                assert!(!(x > 400.0 && x < 480.0 && z > -170.0 && z < -120.0), "강 위 {x},{z}");
+                assert!(!(x > 440.0 && x < 500.0 && z > -30.0 && z < 20.0), "강 위 {x},{z}");
+            }
+            top = top.max(y);
+        }
+        assert!(hi > 100 && lo > 100, "큰다리 {hi} · 작은다리 {lo} 표본");
+        assert!((top - 9.0).abs() < 0.05, "다리 정상 높이 {top}");
+        // 해솔 서쪽과 미래시 동쪽을 모두 돈다.
+        assert!(r.pts.iter().any(|p| p.0 < -105.0 && p.2.abs() < 45.0), "해솔 서쪽 순환");
+        assert!(r.pts.iter().any(|p| p.0 > 845.0 && p.2 < -140.0), "미래시 동북쪽 회랑");
+        assert!(r.pts.iter().any(|p| p.0 > 850.0 && p.2 > -50.0 && p.2 < 20.0), "미래시 동쪽 순환");
+        assert!(r.pts.iter().any(|p| p.0 > 650.0 && (p.2 + 139.0).abs() < 2.0), "중앙공원 북쪽 큰길");
+        assert!(r.pts.iter().any(|p| p.0 > 650.0 && (p.2 + 81.0).abs() < 2.0), "중앙공원 남쪽 큰길");
+        // 4대 — 0·1 시계, 2·3 반시계. 24시간 언제나 운행 중이고 같은 방향끼리 반 바퀴씩 떨어져 있다.
+        for k in 0..4 { assert_eq!(bus_dir(k) > 0.0, k < 2); }
+        for &clock in &[0.0f32, 30.0, 2400.0, 4799.0, 4800.0, 5400.0, 7199.0, 7200.0, 10000.0] {
+            for k in 0..4 {
+                let p = bus_pose(k, clock);
+                assert!(p.service && !p.parked, "clock {clock} 버스 {k} 24시간 운행");
+                assert!(p.x.is_finite() && p.y.is_finite() && p.z.is_finite() && p.yaw.is_finite());
+            }
+            let d01 = (bus_s(0, clock) - bus_s(1, clock)).abs();
+            assert!((d01.min(l - d01) - l * 0.5).abs() < 2.0, "bus0/1 간격 {d01}");
+            let d23 = (bus_s(2, clock) - bus_s(3, clock)).abs();
+            assert!((d23.min(l - d23) - l * 0.5).abs() < 2.0, "bus2/3 간격 {d23}");
+        }
+        assert!(bus_s(0, 10.0) > bus_s(0, 0.0));
+        assert!(bus_s(2, 10.0) < bus_s(2, 0.0));
+        // 다리 위 높이는 실제 다리 면과 어긋나지 않는다(바퀴가 파묻히지 않게 ±12cm 안).
+        for k in 0..4 {
+            for i in 0..420 {
+                let p = bus_pose(k, i as f32 * 1.4);
+                if (p.z + 110.0).abs() < 0.6 && p.x > 255.0 && p.x < 485.0 {
+                    assert!((p.y - bridge_deck(p.x, true)).abs() < 0.12, "큰다리 높이 {} vs {}", p.y, bridge_deck(p.x, true));
+                }
+                if (p.z + 50.0).abs() < 0.6 && p.x > 255.0 && p.x < 485.0 {
+                    assert!((p.y - bridge_deck(p.x, false)).abs() < 0.12, "작은다리 높이 {} vs {}", p.y, bridge_deck(p.x, false));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn day_and_night_crews_rotate_every_shift_and_buses_never_stop() {
+        let mut w = World::new();
+        w.time_override = None;
+        // 06:00 시작 — 주간조 4명이 운전, 야간조 4명은 쉰다.
+        w.tick(0.5);
+        for k in 0..4 { assert!(w.driving_bus(BUS_DRIVERS[k])); assert!(!w.driving_bus(BUS_NIGHT_DRIVERS[k])); }
+        assert!(w.pets[BUS_DRIVERS[0]].hint.contains("주간조"));
+        assert!(w.pets[BUS_DRIVERS[0]].hint.contains("운전 중"));
+        // 22:00 직전까지 주간조.
+        w.clock = 4799.0;
+        w.tick(1.0);
+        assert!(bus_shift_is_night(w.clock));
+        // 22:00 교대 — 주간조 퇴근 · 야간조 출근(야간수당 안내).
+        for k in 0..4 { assert!(!w.driving_bus(BUS_DRIVERS[k])); assert!(w.driving_bus(BUS_NIGHT_DRIVERS[k])); }
+        assert!(w.pets[BUS_NIGHT_DRIVERS[0]].hint.contains("야간조"));
+        assert!(w.pets[BUS_NIGHT_DRIVERS[0]].hint.contains("야간수당"));
+        for k in 0..4 { let p = bus_pose(k, w.clock); assert!(p.service && !p.parked, "교대 순간에도 버스 정지 없음"); }
+        // 야간조 기사는 자기 버스 자리에 타 있다.
+        let pose = bus_pose(0, w.clock);
+        assert!((w.pets[BUS_NIGHT_DRIVERS[0]].pos[0] - pose.x).abs() < 0.01);
+        assert!((w.pets[BUS_NIGHT_DRIVERS[0]].pos[2] - pose.z).abs() < 0.01);
+        // 06:00 교대 — 야간조 퇴근 · 주간조 출근.
+        w.clock = 7199.0;
+        w.tick(1.0);
+        assert!(!bus_shift_is_night(w.clock));
+        for k in 0..4 { assert!(w.driving_bus(BUS_DRIVERS[k])); assert!(!w.driving_bus(BUS_NIGHT_DRIVERS[k])); }
+        assert!(w.pets[BUS_DRIVERS[0]].hint.contains("주간조"));
+        // 8명 모두 버스 기사이고 서로 겹치지 않는다.
+        let mut all: Vec<usize> = BUS_DRIVERS.iter().chain(BUS_NIGHT_DRIVERS.iter()).copied().collect();
+        all.sort_unstable(); all.dedup();
+        assert_eq!(all.len(), 8);
+        assert!(all.iter().all(|&i| is_bus_driver(i)));
+        assert_eq!(driver_slot(BUS_DRIVERS[0]), Some(0));
+        assert_eq!(driver_slot(BUS_NIGHT_DRIVERS[3]), Some(7));
+        // 야간조 2명은 해솔(44..56)·2명은 미래시(>=100) 사람.
+        assert!(BUS_NIGHT_DRIVERS[0] >= 44 && BUS_NIGHT_DRIVERS[0] < 56);
+        assert!(BUS_NIGHT_DRIVERS[1] >= 44 && BUS_NIGHT_DRIVERS[1] < 56);
+        assert!(BUS_NIGHT_DRIVERS[2] >= 100 && BUS_NIGHT_DRIVERS[3] >= 100);
+        // 하루 동안 버스별 완주(운행) 횟수가 쌓인다 — 자정 전까지 한 바퀴=1회.
+        let mut w2 = World::new();
+        w2.time_override = None;
+        w2.catch_up(5399.0);
+        for k in 0..4 {
+            let exp = (BUS_SPEED * 5399.0 / bus_route_len() + BUS_PHASE[k]).floor() as u32;
+            assert_eq!(w2.driver_trips[k], exp, "bus {k} 운행 횟수");
+            assert!(exp >= 8, "하루 8바퀴 이상: {exp}");
+        }
+    }
+
+    #[test]
+    fn night_allowance_is_fifty_percent_more_and_vault_capped() {
+        // 금고가 비면 한 푼도 내지 못한다(교대 정산 모두).
+        let mut w = World::new();
+        w.end_bus_shift(false);
+        w.end_bus_shift(true);
+        assert_eq!(w.driver_wages, 0);
+        assert!(w.factory_vault >= 0);
+        // 금고 1,000,000 — 한 명씩 남은 금고의 1.5%(주간) · 2.25%(야간 +50%) 안에서 지급.
+        w.factory_vault = 1_000_000;
+        let before = w.total_money();
+        w.end_bus_shift(false);
+        let mut v = 1_000_000i64;
+        let mut day_expect = 0i64;
+        for _ in 0..4 { let g = econ::vault_capped(v, econ::BUS_DRIVER_DAILY_CAP, econ::BUS_DRIVER_VAULT_BPS); v -= g; day_expect += g; }
+        assert_eq!(w.driver_wages, day_expect);
+        let v_after_day = w.factory_vault;
+        w.end_bus_shift(true);
+        let night_each = w.driver_each_wages[4];
+        assert_eq!(night_each, econ::vault_capped(v_after_day, econ::BUS_DRIVER_NIGHT_CAP, econ::BUS_DRIVER_NIGHT_VAULT_BPS));
+        let same_vault_day = econ::vault_capped(v_after_day, econ::BUS_DRIVER_DAILY_CAP, econ::BUS_DRIVER_VAULT_BPS);
+        assert_eq!(night_each, same_vault_day * 3 / 2, "야간조는 같은 금고 기준 주간조 +50%");
+        let mut vn = v_after_day;
+        let mut night_expect = 0i64;
+        for _ in 0..4 { let g = econ::vault_capped(vn, econ::BUS_DRIVER_NIGHT_CAP, econ::BUS_DRIVER_NIGHT_VAULT_BPS); vn -= g; night_expect += g; }
+        assert_eq!(w.driver_wage_today, day_expect + night_expect);
+        assert!(w.factory_vault >= 0);
+        assert_eq!(w.total_money(), before, "급여는 금고에서 지갑으로 옮겨졌을 뿐");
+        // 금고가 넉넉하면 상한 — 주간 20,000원 · 야간 30,000원.
+        let mut rich = World::new();
+        rich.factory_vault = 10_000_000;
+        rich.end_bus_shift(false);
+        rich.end_bus_shift(true);
+        assert_eq!(rich.driver_each_wages[0], econ::BUS_DRIVER_DAILY_CAP);
+        assert_eq!(rich.driver_each_wages[4], econ::BUS_DRIVER_NIGHT_CAP);
+        assert_eq!(econ::BUS_DRIVER_NIGHT_CAP, 30_000);
+        assert_eq!(rich.driver_wages, 4 * 20_000 + 4 * 30_000);
+        assert!(rich.factory_vault >= 0);
+        // 금고가 아주 작아도 음수가 되지 않고 비례 지급.
+        let mut poor = World::new();
+        poor.factory_vault = 1_000;
+        poor.end_bus_shift(false);
+        poor.end_bus_shift(true);
+        assert!(poor.factory_vault >= 0);
+        assert!(poor.driver_wages <= 1_000);
+    }
+
+    #[test]
+    fn v16_driver_each_pays_save_round_trip() {
+        let mut w = World::new();
+        w.driver_each_wages = [1, 2, 3, 4, 5, 6, 7, 8];
+        w.driver_each_today = [8, 7, 6, 5, 4, 3, 2, 1];
+        let back = crate::store::decode_world(&crate::store::encode_world(&w)).unwrap();
+        assert_eq!(back.driver_each_wages, [1, 2, 3, 4, 5, 6, 7, 8]);
+        assert_eq!(back.driver_each_today, [8, 7, 6, 5, 4, 3, 2, 1]);
+        // v15 옛 저장은 0 으로 안전하게 읽힌다.
+        let old = crate::store::decode_world(&crate::store::encode_world_as(&w, 15)).unwrap();
+        assert_eq!(old.driver_each_wages, [0; 8]);
     }
 }

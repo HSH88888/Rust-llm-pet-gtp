@@ -5,10 +5,107 @@
   const pearl=0xf9f8ee,blue=0x236387,mint=0x19b6a5,ink=0x243956,sun=0xffae35;
   const colors=[mint,0x588ed8,0xee8660,0x7275bb,0x2a9d78];
   let root,kids=[],orb,last=-1,elapsed=0,lastWorld=null;
-  // v5.5.0 — 무상교통 버스 4대 · 차고지 좌표(러스트 cities.rs 의 bus_pose/depot_slot 과 1:1).
+  // v5.6.0 — 24시간 대순환 버스 4대 · 차고지 좌표(러스트 cities.rs 의 bus_pose/depot_slot 과 1:1).
   const buses=[];
-  const BUS_NAMES=['해솔 1호 · 큰다리','미래 1호 · 큰다리','해솔 2호 · 작은다리','미래 2호 · 작은다리'];
+  const BUS_NAMES=['해솔 1호 · 대순환','미래 1호 · 대순환','해솔 2호 · 대순환','미래 2호 · 대순환'];
   const DEPOT_SLOTS=[[206,-128],[516,-128],[206,-131.4],[516,-131.4]];
+  // 대순환 노선 제어점 [x,y,z] — 러스트 BUS_ROUTE_WP 와 같은 210개 점·같은 닫힌 Catmull-Rom(구간 10표본).
+  // 해솔마을 외곽 → 큰다리(z=-110) → 미래시 상단 → 중앙공원 북쪽 큰길 → 중앙공원 남쪽 큰길 → 미래시 하단 → 작은다리(z=-50) → 해솔마을.
+  const BUS_SPEED=5.5, BUS_PHASE=[0,0.5,0.25,0.75];
+  const BUS_ROUTE_WP=[
+    [-115,0.17,0], [-115,0.17,-26], [-114,0.17,-52], [-112,0.17,-76],
+    [-104,0.17,-98], [-88,0.17,-114], [-64,0.17,-124], [-36,0.17,-130],
+    [-4,0.17,-132], [30,0.17,-132], [64,0.17,-130], [100,0.17,-128],
+    [135,0.17,-125], [165,0.17,-124], [186,0.17,-121], [200,0.17,-115],
+    [212,0.17,-110], [217,0.64,-110], [222,1.109,-110], [227,1.579,-110],
+    [232,2.049,-110], [237,2.518,-110], [240,2.8,-110], [247,2.8,-110],
+    [253,2.8,-110], [259,2.879,-110], [265,3.259,-110], [271,3.888,-110],
+    [277,4.689,-110], [283,5.59,-110], [289,6.516,-110], [295,7.393,-110],
+    [301,8.145,-110], [307,8.699,-110], [313,8.98,-110], [318,9,-110],
+    [330,9,-110], [345,9,-110], [360,9,-110], [375,9,-110],
+    [390,9,-110], [405,9,-110], [415,9,-110], [422,9,-110],
+    [427,8.98,-110], [432,8.767,-110], [437,8.355,-110], [442,7.789,-110],
+    [447,7.111,-110], [452,6.363,-110], [457,5.59,-110], [462,4.835,-110],
+    [467,4.139,-110], [472,3.547,-110], [477,3.101,-110], [482,2.845,-110],
+    [487,2.8,-110], [492,2.8,-110], [496,2.8,-110], [500,2.8,-110],
+    [504,2.424,-110], [510,1.861,-110], [516,1.297,-110], [522,0.734,-110],
+    [526,0.358,-110], [528,0.17,-110], [539,0.17,-113], [541,0.17,-123],
+    [540,0.17,-135], [531,0.17,-147], [520,0.17,-156], [513,0.17,-172],
+    [509,0.17,-196], [504,0.17,-218], [505,0.17,-238], [515,0.17,-250],
+    [535,0.17,-258], [565,0.17,-263], [610,0.17,-264], [660,0.17,-264],
+    [710,0.17,-264], [760,0.17,-264], [800,0.17,-263], [828,0.17,-259],
+    [846,0.17,-247], [852,0.17,-228], [851,0.17,-205], [848,0.17,-185],
+    [845,0.17,-165], [838,0.17,-150], [826,0.17,-141], [800,0.17,-139],
+    [760,0.17,-139], [720,0.17,-139], [680,0.17,-139], [640,0.17,-139],
+    [600,0.17,-139], [560,0.17,-139], [548,0.17,-139], [538,0.17,-136],
+    [534,0.17,-128], [533,0.17,-118], [533,0.17,-110], [531,0.17,-102],
+    [529,0.17,-92], [525,0.17,-84], [516,0.17,-81], [540,0.17,-81],
+    [575,0.17,-81], [615,0.17,-81], [660,0.17,-81], [705,0.17,-81],
+    [750,0.17,-81], [795,0.17,-81], [828,0.17,-81], [841,0.17,-76],
+    [847,0.17,-62], [848,0.17,-42], [850,0.17,-22], [853,0.17,-2],
+    [853,0.17,16], [846,0.17,28], [826,0.17,38], [790,0.17,44],
+    [745,0.17,47], [695,0.17,47], [645,0.17,46], [605,0.17,44],
+    [580,0.17,41], [567,0.17,33], [570,0.17,18], [565,0.17,2],
+    [555,0.17,-2], [535,0.17,-2], [518,0.17,-6], [508,0.17,-16],
+    [501,0.17,-28], [502,0.17,-40], [510,0.17,-44], [516,0.17,-48],
+    [516,0.17,-50], [511,0.348,-50], [506,0.526,-50], [500,0.74,-50],
+    [496,0.74,-50], [492,0.74,-50], [487,0.74,-50], [482,0.8,-50],
+    [477,1.141,-50], [472,1.735,-50], [467,2.524,-50], [462,3.451,-50],
+    [457,4.458,-50], [452,5.487,-50], [447,6.483,-50], [442,7.386,-50],
+    [437,8.141,-50], [432,8.689,-50], [427,8.973,-50], [422,9,-50],
+    [415,9,-50], [405,9,-50], [390,9,-50], [375,9,-50],
+    [360,9,-50], [345,9,-50], [330,9,-50], [318,9,-50],
+    [313,8.973,-50], [307,8.599,-50], [301,7.861,-50], [295,6.859,-50],
+    [289,5.691,-50], [283,4.458,-50], [277,3.257,-50], [271,2.189,-50],
+    [265,1.352,-50], [259,0.845,-50], [253,0.74,-50], [247,0.74,-50],
+    [243,0.74,-50], [240,0.74,-50], [237,0.633,-50], [232,0.455,-50],
+    [228,0.312,-50], [224,0.17,-50], [221,0.17,-42], [220,0.17,-30],
+    [220,0.17,-16], [220,0.17,-2], [221,0.17,14], [222,0.17,30],
+    [222,0.17,48], [222,0.17,64], [220,0.17,80], [215,0.17,96],
+    [200,0.17,108], [180,0.17,114], [155,0.17,116], [125,0.17,117],
+    [92,0.17,117], [60,0.17,116], [25,0.17,115], [-8,0.17,113],
+    [-42,0.17,109], [-74,0.17,101], [-96,0.17,89], [-110,0.17,72],
+    [-114,0.17,50], [-115,0.17,26],
+  ];
+  const busRoute=(function(){
+    const n=BUS_ROUTE_WP.length, SEG=10, pts=[];
+    const cr=(p0,p1,p2,p3,t)=>{const t2=t*t,t3=t2*t;
+      const f=(a,b,c,d)=>0.5*((2*b)+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3);
+      return [f(p0[0],p1[0],p2[0],p3[0]),f(p0[1],p1[1],p2[1],p3[1]),f(p0[2],p1[2],p2[2],p3[2])];};
+    for(let i=0;i<n;i++){
+      const p0=BUS_ROUTE_WP[(i+n-1)%n],p1=BUS_ROUTE_WP[i],p2=BUS_ROUTE_WP[(i+1)%n],p3=BUS_ROUTE_WP[(i+2)%n];
+      for(let k=0;k<SEG;k++)pts.push(cr(p0,p1,p2,p3,k/SEG));
+    }
+    const cum=[0];
+    for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];cum.push(cum[i]+Math.hypot(b[0]-a[0],b[1]-a[1],b[2]-a[2]));}
+    return {pts,cum,L:cum[cum.length-1]};
+  })();
+  const busWrap=s=>((s%busRoute.L)+busRoute.L)%busRoute.L;
+  function busAtDist(s){
+    s=busWrap(s);
+    const cum=busRoute.cum, n=busRoute.pts.length;
+    let lo=0,hi=cum.length-1;
+    while(lo+1<hi){const mid=(lo+hi)>>1; if(cum[mid]<=s)lo=mid; else hi=mid;}
+    const i=Math.min(lo,n-1), seg=Math.max(1e-4,cum[i+1]-cum[i]), f=(s-cum[i])/seg;
+    const a=busRoute.pts[i], b=busRoute.pts[(i+1)%n];
+    return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f, a[2]+(b[2]-a[2])*f];
+  }
+  function busS(k,clock){const e=busWrap(BUS_SPEED*clock+BUS_PHASE[k]*busRoute.L); return k<2?e:busWrap(busRoute.L-e);}
+  function busPoseAt(k,clock){
+    const s=busS(k,clock), d=k<2?1:-1, a=busAtDist(s), b=busAtDist(s+d*0.45);
+    return {x:a[0],y:a[1],z:a[2],yaw:Math.atan2(-(b[2]-a[2]), b[0]-a[0])};
+  }
+  // 버스 전용 차로 — 지상 구간(y<=0.3)만 이어 붙여 그린다(다리·램프는 기존 다리 면 그대로).
+  function busLane(){
+    const pts=busRoute.pts, start=pts.findIndex(p=>p[1]>0.3);
+    let run=[];
+    const flush=()=>{ if(run.length>1){
+      M.ribbon(root,run.map(p=>[p[0],p[2]]),2.05,0.138,0x54626f,{rough:.95});
+      M.ribbon(root,run.map(p=>[p[0],p[2]]),0.14,0.146,0xffd166,{rough:.9});
+    } run=[]; };
+    for(let j=0;j<pts.length;j++){const p=pts[(start+j)%pts.length]; if(p[1]<=0.3) run.push(p); else flush();}
+    flush();
+  }
   function road(pts,w,c=0xe6d7ba,y=.12){
     const curve=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(p[0],0,p[1])));
     M.ribbon(root,curve.getPoints(52).map(v=>[v.x,v.z]),w,y,c);
@@ -878,6 +975,7 @@
   M.buildMirae=function(buildings){
     root=M.far;
     bridges();
+    busLane();
     for(let z of [-139,-81]){
       road([[519,z],[570,z-1],[678,z],[764,z+1],[833,z]],4.4,0x586776);
       for(let x=530;x<832;x+=8)box(root,4,.06,.22,pearl,x,.17,z);
@@ -942,6 +1040,9 @@
   }
   M.buses=buses;
   M.busAt=function(k){const b=buses[k];return b?{k:b.k,name:b.name,x:b.x,y:b.y,z:b.z,yaw:b.yaw,service:b.service,parked:b.parked}:null;};
+  M.busPoseAt=busPoseAt;
+  M.busS=busS;
+  M.busRouteInfo={len:busRoute.L,speed:BUS_SPEED,phase:BUS_PHASE,at:s=>busAtDist(s)};
   M.transit=function(){return lastWorld&&lastWorld.transit;};
   M.kidState=()=>({clock:kidClock,kids:kidPos.map(p=>p?{x:p.x,y:p.y,z:p.z,host:p.host,blend:p.blend,angle:p.angle}:null)});
   M.cityFrame=function(w,dt,robots){
@@ -958,30 +1059,14 @@
       }
       elapsed=0;last=w.clock;}
     elapsed=Math.min(.6,elapsed+dt);
-    const t=(last+elapsed)%7200,h=Math.floor(t/300),u=t-h*300;
-    // v5.5.0 — 버스 4대: 06:00 출차 → 06:06~21:30 매시 왕복(짝/홀 시 교대) → 22:00 차고지 입고 → 밤 대기.
-    // 러스트 cities.rs 의 bus_pose() 와 같은 시각표·좌표다.
+    const clk=last+elapsed;
+    // v5.6.0 — 버스 4대: 24시간 대순환 노선(러스트 cities.rs 의 bus_pose() 와 같은 노선·속도·위상).
+    // 기사 교대(06:00·22:00)는 러스트가 정하고, 버스는 밤에도 멈추지 않는다.
     for(const b of buses){
-      const k=b.k,high=b.high,zb=b.zBase,p=b.p,slot=DEPOT_SLOTS[k];
-      const east=((h+p)%2)===0;
-      const zLane=zb+(east?1.7:-1.7),yawE=east?0:Math.PI;
-      let x,y,z=zLane,ry=yawE,svc=true,parked=false;
-      if(h<=15){
-        if(h===0&&u<30){
-          const sx=east?240:500,f=Math.max(0,Math.min(1,u/30)),s=f*f*(3-2*f);
-          x=slot[0]+(sx-slot[0])*s;y=0.2+(deck(sx,high)-0.2)*s;z=slot[1]+(zLane-slot[1])*s;
-        }else if(u<30){x=east?240:500;y=deck(x,high);}
-        else if(u<150){const f=(u-30)/120;x=240+260*(east?f:1-f);y=deck(x,high);}
-        else{x=east?500:240;y=deck(x,high);}
-      }else if(h===16){
-        const z15=zb+(p===1?1.7:-1.7),hx=p===0?240:500,yaw15=p===1?0:Math.PI;
-        if(u<30){x=hx;y=deck(hx,high);z=z15;ry=yaw15;}
-        else if(u<150){const f=(u-30)/120,s=f*f*(3-2*f);x=hx+(slot[0]-hx)*s;y=deck(hx,high)*(1-s)+0.2*s;z=z15+(slot[1]-z15)*s;ry=yaw15;}
-        else{x=slot[0];y=0.2;z=slot[1];ry=0;svc=false;parked=true;}
-      }else{x=slot[0];y=0.2;z=slot[1];ry=0;svc=false;parked=true;}
-      b.g.position.set(x,y,z);b.g.rotation.y=ry;
-      b.x=x;b.y=y;b.z=z;b.yaw=ry;b.service=svc;b.parked=parked;
-      if(b.driver)b.driver.update(Math.min(Math.max(dt,0),.1),t*1000,false,false);
+      const p=busPoseAt(b.k,clk);
+      b.g.position.set(p.x,p.y,p.z);b.g.rotation.y=p.yaw;
+      b.x=p.x;b.y=p.y;b.z=p.z;b.yaw=p.yaw;b.service=true;b.parked=false;
+      if(b.driver)b.driver.update(Math.min(Math.max(dt,0),.1),clk*1000,false,false);
     }
     orb.rotation.y+=dt*.44;
     // 자녀 공전 시계 — 프레임마다 dt를 그대로 누적하고, 스냅샷 시계와는 천천히 맞춘다.

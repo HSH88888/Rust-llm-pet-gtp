@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.5.0 — 웹 HUD (hud.js)
+ * 러스트 펫 GTP v5.6.0 — 웹 HUD (hud.js)
  *
  * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
  *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼
@@ -48,7 +48,7 @@
   function calendarLabel(seconds) {
     var day = Math.floor((seconds + 1800) / 7200);
     var minute = (Math.floor(seconds / 5) + 360) % 1440;
-    return (minute < 360 || minute >= 1200 ? '🌙' : '☀') + ' ' + (day % 28 + 1) + '일 '
+    return (minute < 360 || minute >= 1320 ? '🌙' : '☀') + ' ' + (day % 28 + 1) + '일 '
       + pad2(Math.floor(minute / 60)) + ':' + pad2(minute % 60);
   }
   function pet(i) {
@@ -417,17 +417,21 @@
     rows = rows.concat(transitRows(w));
     return rows;
   }
-  /** v5.5.0 — 무상교통 · 기사 급여 · 이동·교류왕 Top 10 · 마일리지 등급 · 자산 격차. */
+  /** v5.6.0 — 무상교통 · 기사 급여 · 이동·교류왕 Top 10 · 마일리지 등급 · 자산 격차. */
   function transitRows(w) {
     var t = w.transit;
     var out = [];
     if (t) {
       out.push('🚌 무상교통 — 버스 0원 · 열차 0원 · 오늘 버스 ' + (t.todayBus || 0) + '회 · 열차 ' + (t.todayTrain || 0) + '회');
       out.push('🚌 누적 버스 ' + (t.busRides || 0) + '회 · 열차 ' + (t.trainRides || 0) + '회 · 면제 운임 ' + won(t.waived || 0));
-      out.push('🧑‍✈️ 버스 기사 급여 — 오늘 ' + won(t.driverWageToday || 0) + ' · 누계 ' + won(t.driverWages || 0));
+      out.push('🧑‍✈️ 버스 기사 급여 — 오늘 ' + won(t.driverWageToday || 0) + ' · 누계 ' + won(t.driverWages || 0)
+        + ' · 지금 ' + (t.shift || (t.nightShift ? '야간조' : '주간조')));
+      out.push('🌙 야간조 수당 +50% — 주간 ' + won(t.dayCap || 20000) + ' · 야간 ' + won(t.nightCap || 30000)
+        + ' · 금고 여력 안에서 지급 · 4대 24시간 대순환');
       (t.drivers || []).forEach(function (d) {
-        out.push('   · ' + d.name + ' — ' + d.busName + ' · 오늘 ' + d.trips + '회 · 급여 ' + won(d.wageToday || 0)
-          + (d.driving ? ' · 운전 중' : d.parked ? ' · 차고지 대기' : ''));
+        out.push('   · [' + (d.shift || (d.night ? '야간조' : '주간조')) + '] ' + d.name + ' — ' + d.busName
+          + ' · 오늘 ' + d.trips + '바퀴 · 급여 ' + won(d.wageToday || 0)
+          + (d.driving ? ' · 운전 중' : ' · 휴무'));
       });
       out.push('🏅 오늘의 이동·교류왕 — 상금 누계 ' + won(t.kingPaid || 0) + ' · 오늘 ' + won(t.kingPaidToday || 0));
       var top = t.top || [];
@@ -461,7 +465,7 @@
     var out = [];
     if (w.race) out.push(raceLine(w.race));
     if (w.grand) out.push('🏁 그랑프리 · ' + (w.grand.kindLabel || '경기') + ' · ' + (w.grand.count || 0) + '마리 · ' + (w.grand.laps || 0) + '바퀴');
-    var big = { race: 1, vehicle: 1, tune: 1, dividend: 1, park: 1 };
+    var big = { race: 1, vehicle: 1, tune: 1, dividend: 1, park: 1, wage: 1 };
     for (var i = 0; i < w.pets.length; i++) {
       var p = w.pets[i];
       var led = p.ledger || [];

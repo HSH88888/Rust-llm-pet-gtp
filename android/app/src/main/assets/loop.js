@@ -37,16 +37,18 @@
       [i===4?'하선':'하차',()=>{ride=-1;Object.assign(cam,previous);panel.style.display='none';}]
     ]);
   }
-  // v5.5.0 — 노란 버스 탑승: 이름·담당 기사·오늘 운행 횟수·무상교통 안내.
+  // v5.6.0 — 노란 버스 탑승: 이름·지금 근무조 기사(주간조/야간조)·오늘 운행 횟수·야간수당·무상교통 안내.
   function busInfo(k){
     const b=M.buses&&M.buses[k];
     const t=M.transit?M.transit():null;
-    const d=t&&t.drivers?t.drivers[k]:null;
-    return {name:b?b.name:'버스',driver:d&&d.name?d.name:'기사',trips:d?d.trips:0,driving:d?d.driving:false};
+    const ds=(t&&t.drivers)||[];
+    const d=ds.find(x=>x.bus===k&&x.onDuty)||ds.find(x=>x.bus===k)||null;
+    return {name:b?b.name:'버스',driver:d&&d.name?d.name:'기사',shift:d&&d.shift?d.shift:'',night:!!(d&&d.night),trips:d?d.trips:0,driving:d?d.driving:false};
   }
   function busNote(k){
     const i=busInfo(k);
-    return '기사 '+i.driver+' · 오늘 '+i.trips+'회 운행 · 무상교통 0원';
+    return (i.shift?i.shift+' 기사 ':'기사 ')+i.driver+' · 24시간 대순환 · 오늘 '+i.trips+'바퀴'
+      +(i.night?' · 야간수당 +50%':'')+' · 무상교통 0원';
   }
   function boardBus(k,cam){
     if(ride<0&&busRide<0)previous=Object.assign({},cam);

@@ -4429,7 +4429,7 @@ impl World {
         if self.grand_prix.is_some() || self.race.is_some() || self.night() {
             return false;
         }
-        let mut pool: Vec<usize> = (0..ACTOR_COUNT).filter(|&i|!city_resident(i))
+        let mut pool: Vec<usize> = (0..ACTOR_COUNT).filter(|&i|!city_resident(i) && !is_bus_driver(i))
             .filter(|&i| {
                 let p = &self.pets[i];
                 p.role == "villager"

@@ -196,7 +196,8 @@
   var scene = MV.scene;
   var camera = MV.camera;
   // 화소 상한은 MV.init 이 정한다(v1.4.2 와 같은 Math.min(dpr, 1.5)) — 예전엔 여기서 1 로 덮어썼다.
-  try { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); renderer.shadowMap.type = T.PCFSoftShadowMap; } catch (e) {}
+  // v5.7.1 — PCFSoft → PCF(가벼운 그림자) · 그림자 지도는 필요할 때만 다시 그린다(autoUpdate=false, updateSunShadow).
+  try { renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5)); renderer.shadowMap.type = T.PCFShadowMap; renderer.shadowMap.autoUpdate = false; } catch (e) {}
   camera.fov = 42;
   camera.near = 0.1;
   camera.far = 5000;
@@ -433,7 +434,18 @@
   // v4.1.3 — 30m 는 기본 시점(카메라 70m)에서 화면에 크게 보이는 중거리 로봇까지
   // 3조각 나무토막으로 바뀌어 팔·고개·눈·바퀴가 사라졌다. 68m 로 넓혀 화면에 보이는
   // 로봇은 모두 온전한 리그로 그린다(그리는 값은 perf-check 로 33마리 60fps 여유 확인).
+  // v5.7.1 — 이제 카메라 거리에 비례로 바꾼다(lodFarNow): 가까이 보면 68m 그대로(전과 같음),
+  //  기본 시점(카메라 70m)에선 42m, 전체 보기(110m+)에선 32m 라 먼 로봇이 대체 메시로 빠져
+  //  그리기 호출·삼각형·리그 갱신이 준다. 경계에서 깜빡이지 않게 로봇별 히스테리시스(12%)를 둔다.
   var LOD_FAR = 68;
+  function lodFarNow() {
+    if (app.eye >= 0 || app.interior >= 0) return LOD_FAR;
+    var d = app.cam.dist || 70;
+    if (d <= 30) return LOD_FAR;                     // 30m 안쪽(가까이 보기) — 온전한 리그 그대로
+    if (d >= 110) return 32;                         // 전체 보기
+    if (d <= 70) return LOD_FAR - (d - 30) * (26 / 40);   // 30m 68 → 70m 42
+    return 42 - (d - 70) * (10 / 40);                // 70m 42 → 110m 32
+  }
 
   // ------------------------------------------------------------ 카메라
   function eyeHeight(p) { return (p.ride ? 1.0 : 0.0); }
@@ -550,8 +562,26 @@
     camera.lookAt(target);
   }
 
-  /** 해 그림자 상자를 보는 곳으로 옮긴다 — 120m 상자라 발밑 그림자가 또렷하다. */
+  /** 해 그림자 상자를 보는 곳으로 옮긴다 — 120m 상자라 발밑 그림자가 또렷하다.
+   *  v5.7.1 — 그림자 지도를 매 프레임 다시 그리지 않는다(renderer.shadowMap.autoUpdate=false).
+   *   · 낮: 그림자 상자 중심이 0.6m 넘게 움직였거나 20프레임마다 한 번만 needsUpdate
+   *        (걷는 로봇 그림자는 반영되고, 그림자 패스는 1/20로 줄어든다).
+   *   · 밤: 그림자를 아예 끈다(shadowMap.enabled=false, sun.castShadow=false) — 밤 화면이 깨끗하고 패스 비용 0. */
   var SUN_DIR = null;
+  var shadowNight = false;
+  var shadowLastX = 1e9, shadowLastZ = 1e9, shadowAge = 999;
+  var SHADOW_REFRESH_FRAMES = 20;
+  function setShadowDay(night, daylight) {
+    var off = !!night || (daylight !== undefined && daylight < 0.30);
+    if (off === shadowNight) return;
+    shadowNight = off;
+    try {
+      renderer.shadowMap.enabled = !off;
+      if (MV.sun) MV.sun.castShadow = !off;
+      renderer.shadowMap.needsUpdate = true;
+    } catch (e) {}
+    shadowLastX = 1e9; shadowAge = 999;   // 다시 켤 때 곧바로 한 장 갱신
+  }
   function updateSunShadow() {
     var S = MV.sun;
     if (!S) return;
@@ -568,6 +598,13 @@
     S.position.set(cx + SUN_DIR.x, SUN_DIR.y, cz + SUN_DIR.z);
     S.target.position.set(cx, 0, cz);
     S.target.updateMatrixWorld();
+    if (shadowNight) return;
+    shadowAge++;
+    var moved = Math.abs(cx - shadowLastX) + Math.abs(cz - shadowLastZ);
+    if (moved > 0.6 || shadowAge >= SHADOW_REFRESH_FRAMES) {
+      shadowLastX = cx; shadowLastZ = cz; shadowAge = 0;
+      renderer.shadowMap.needsUpdate = true;
+    }
   }
 
   function panCamera(dx, dy) {
@@ -1606,6 +1643,8 @@
   function applyTime(hour, night, daylight) {
     app.night = !!night;
     var day = clamp(daylight === undefined ? 1 : daylight, 0, 1);
+    // v5.7.1 — 밤에는 그림자 끄기, 낮에는 그림자 지도 갱신을 띄엄띄엄(updateSunShadow).
+    setShadowDay(night, day);
     // v4.0.0 — v1.4.2 의 낮 조도 그대로: 해 1.0 · 하늘빛 0.5 · 찬 반사 0.26 · 따뜻한 반사 0.2.
     // (v3.x 는 해 0.82 · 하늘빛 0.32 · 반사 0.09 로 낮춰 두어 그늘이 회색으로 빠지고 창백했다)
     //  밤에는 세기를 낮추고 해 색을 찬 밤빛으로 바꿔 어둡게 만든다 — v1.4.2 는 빛 색으로 밤을 냈다.
@@ -1897,11 +1936,18 @@
 
   // 경기 중 두 로봇의 자리 — 이제 엔진(world.rs)이 pos·yaw 를 직접 밀어 준다(보간이 그대로 먹는다).
 
+  // v5.7.1 — 중거리 리그 갱신 주기(≈15Hz). 18m 안·선택·대화·운전·탑승 로봇은 매 프레임.
+  var RIG_INTERVAL = 0.066;
+  var RIG_FULL_RATE_DIST = 18;
+  /** 이름표 다시 그리기 최소 간격(3.0~5.0초) — 로봇마다 어긋나게 두어 한 프레임에 몰리지 않게. */
+  function labelGapMs(r) { return 3000 + ((r.id * 397 + 1237) % 2000); }
+
   var tmpTalk = null;
   function animatePets(dt, nowMs) {
     var rt = nowMs / 1000 - LAG;
     var talks = (app.world && app.world.talk) || [];
     var looks = app.listening || nowMs < app.glanceUntil;
+    var lodFar = lodFarNow();
     app.pets.forEach(function (p, i) {
       var r = app.robots[i];
       if (!r) return;
@@ -1975,29 +2021,54 @@
         }
       }
       // v4.1.0 — 먼 로봇은 대체 메시로(그리기 호출 절약). 선택·대화·운전·탑승 중이면 늘 상세히.
+      // v5.7.1 — LOD_FAR 는 카메라 거리에 비례(lodFarNow), 경계 깜빡임을 막는 회복 히스테리시스(12%).
       var far = false;
       var inCer = CER.active && CER.ids && CER.ids[p.id];
-      if (!hidden && visible && app.interior < 0 && !p.driving && !seat && !inCer && i !== app.selected && !talk) {
+      var isSel = i === app.selected;
+      if (!hidden && visible && app.interior < 0 && !p.driving && !seat && !inCer && !isSel && !talk) {
         var dx = g.position.x - camera.position.x, dz = g.position.z - camera.position.z;
-        far = (dx * dx + dz * dz) > LOD_FAR * LOD_FAR;
+        var d2 = dx * dx + dz * dz;
+        var back = lodFar * 0.88;
+        far = r.proxyOn ? d2 > back * back : d2 > lodFar * lodFar;
+      }
+      r.proxyOn = far;
+      if (hidden || !visible) {
+        // v5.7.1 — 숨은 로봇(집에 있거나 다른 로봇 1인칭)은 리그 갱신을 통째로 건너뛴다.
+        if (r.proxy) r.proxy.visible = false;
+        g.visible = false;
+        r.rigAcc = 0;
+        return;
       }
       if (far) {
+        // v5.7.1 — 먼 로봇: 이동(위치·방향)만 가볍게 보간하고 무거운 리그(고개·팔·눈·가슴 LED)는 건너뛴다.
         if (!r.proxy) { r.proxy = farProxyFor(p); MV.actors.add(r.proxy); }
         r.proxy.visible = true;
-        r.proxy.position.copy(g.position);
-        r.proxy.rotation.y = r.face;
         g.visible = false;
         r.label.visible = false;
         r.iconHolder.visible = false;
         if (r.kart) r.kart.visible = false;
-      } else if (hidden || !visible) {
-        if (r.proxy) r.proxy.visible = false;
-        g.visible = false;
-      } else {
-        if (r.proxy) r.proxy.visible = false;
-        g.visible = true;
+        r.rigAcc = 0;
+        r.update(dt, nowMs, false, null, null, false, 0);
+        r.proxy.position.copy(g.position);
+        r.proxy.rotation.y = r.face;
+        return;
       }
-      r.update(dt, nowMs, i === app.selected, talk, other, looks);
+      if (r.proxy) r.proxy.visible = false;
+      g.visible = true;
+      // v5.7.1 — 가까운·선택·대화·운전·탑승·시상식 로봇은 매 프레임, 그 밖의 중거리 리그는 ~15Hz 로만
+      //  무거운 리그를 갱신한다(위치·방향 보간은 늘 매 프레임 — 걷는 움직임은 끊기지 않는다).
+      var cdx = g.position.x - camera.position.x, cdz = g.position.z - camera.position.z;
+      var cd2 = cdx * cdx + cdz * cdz;
+      var fullRate = isSel || !!talk || !!seat || !!p.driving || !!inCer || cd2 < RIG_FULL_RATE_DIST * RIG_FULL_RATE_DIST;
+      var rigDt = 0;
+      if (fullRate) { rigDt = dt; r.rigAcc = 0; }
+      else {
+        r.rigAcc = (r.rigAcc || 0) + dt;
+        if (r.rigAcc >= RIG_INTERVAL) { rigDt = r.rigAcc; r.rigAcc = 0; }
+      }
+      // 가슴 LED 캔버스 갱신 간격 — 가까우면 매번, 멀수록 성기게.
+      r.chestGap = fullRate ? 0 : (cd2 < 28 * 28 ? 220 : 600);
+      r.update(dt, nowMs, isSel, talk, other, looks, rigDt);
       // 시상식 — 우승자는 포디움 위에서 깡증깡증(팔은 응원 상태가 이미 들고 있다).
       if (CER.active && CER.winner === p.id) {
         g.position.y += Math.abs(Math.sin(nowMs * 0.006)) * 0.24;
@@ -2039,11 +2110,19 @@
         }
       }
       // 이름표·이모지는 로봇이 설 때만, 화면을 향하게(먼 대체 메시에는 붙이지 않는다).
-      var showLabel = !hidden && visible && !far && app.interior < 0 && !p.ride;
+      var showLabel = visible && app.interior < 0 && !p.ride;
       r.label.visible = showLabel;
       r.iconHolder.visible = showLabel;
       if (showLabel) {
         r.iconHolder.position.y = 1.95 + Math.sin(nowMs * 0.0024 + i * 1.3) * 0.045;
+        // v5.7.1 — 이름·금액 이름표는 선택 로봇만 즉시, 나머지는 로봇마다 시점을 흩어 3~5초에 한 번만 다시 그린다
+        //  (0.5초 스냅숏마다 200장 텍스처를 한꺼번에 올려 생기던 마이크로 스터터 제거).
+        if (r.labelKey !== r.wantLabelKey) {
+          if (isSel || !r.labelAt || (nowMs - r.labelAt) >= labelGapMs(r)) {
+            r.drawLabel(r.data);
+            r.labelAt = nowMs;
+          }
+        }
       }
     });
   }
@@ -2330,13 +2409,59 @@
     audioFrame(dt);
     if (now - app.lastOverlay > 90) { app.lastOverlay = now; postOverlay(); }
   }
+  // ------------------------------------------------------------ v5.7.1 — 동적 DPR (해상도 자동 조절)
+  //  상한은 그대로 1.5(devicePixelRatio 가 1.5 보다 크면 1.5). 프레임이 오래걸리면
+  //  1.5 → 1.25 → 1.0 으로 한 단계씩 내리고(히스테리시스: 24ms 초과가 1.2초 지속),
+  //  여유가 돌아오면(14ms 미만 4초 지속) 한 단계씩 천천히 올린다. 1.0 아래로는 내리지 않는다.
+  var DPR_CAP = Math.min(window.devicePixelRatio || 1, 1.5);
+  var DPR_LEVELS = [];
+  (function () {
+    if (DPR_CAP > 1.0 + 0.01) {
+      DPR_LEVELS.push(DPR_CAP);
+      var mid = DPR_CAP * (1.25 / 1.5);
+      if (mid > 1.02 && mid < DPR_CAP - 0.02) DPR_LEVELS.push(mid);
+      DPR_LEVELS.push(1.0);
+    } else {
+      DPR_LEVELS.push(DPR_CAP);
+    }
+  })();
+  var dprLevel = 0, dprLocked = -1;
+  var dprEma = 16.7, dprBad = 0, dprGood = 0, dprCooldown = 0, dprWarm = 0;
+  function applyDprLevel() {
+    var p = DPR_LEVELS[dprLocked >= 0 ? dprLocked : dprLevel];
+    if (p && Math.abs(renderer.getPixelRatio() - p) > 0.001) {
+      try { renderer.setPixelRatio(p); } catch (e) {}
+    }
+  }
+  function tickDpr(rawMs) {
+    if (rawMs > 1500) { dprWarm = 0; return; }   // 탭 전환·정지에서 돌아온 프레임은 빼고 본다
+    if (dprWarm < 1.5) { dprWarm += rawMs / 1000; return; }   // 로딩 직후 셰이더 컴파일은 세지 않는다
+    var a = 1 - Math.exp(-rawMs / 220);          // 시간 기준 EMA(프레임률과 무관)
+    dprEma += (rawMs - dprEma) * a;
+    var sec = rawMs / 1000;
+    if (dprCooldown > 0) dprCooldown -= sec;
+    if (dprEma > 24) { dprBad += sec; dprGood = 0; }
+    else if (dprEma < 14) { dprGood += sec; dprBad = 0; }
+    else { dprBad = Math.max(0, dprBad - sec * 0.5); dprGood = 0; }
+    var level = dprLocked >= 0 ? dprLocked : dprLevel;
+    if (dprBad > 1.2 && level < DPR_LEVELS.length - 1) {
+      dprLevel = level + 1; dprBad = 0; dprGood = 0; dprCooldown = 2;
+      applyDprLevel();
+    } else if (dprGood > 4.0 && level > 0 && dprCooldown <= 0) {
+      dprLevel = level - 1; dprGood = 0; dprBad = 0; dprCooldown = 6;
+      applyDprLevel();
+    }
+  }
+
   function frame(now) {
-    var dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
+    var raw = now - last;
+    var dt = Math.min(0.05, Math.max(0.001, raw / 1000));
     last = now;
     if (app.paused) { requestAnimationFrame(frame); return; }
     try {
       stepFrame(dt, now);
       renderer.render(scene, camera);
+      if (!document.hidden) tickDpr(raw);
     } catch (e) {
       if (!app.errOnce) { app.errOnce = true; fail('그리기 오류: ' + e.message); }
     }
@@ -2569,7 +2694,37 @@
         if (r.proxy && r.proxy.visible) far++;
         else if (r.group.visible) near++;
       });
-      return { far: far, near: near, lodFar: LOD_FAR };
+      return { far: far, near: near, lodFar: +lodFarNow().toFixed(1) };
+    },
+    /** v5.7.1 — 로봇 한 마리의 성능 상태(검사용): 이름표 예약/그리기, 프리록시, 리그 갱신 횟수. */
+    robot: function (i) {
+      var r = app.robots[i | 0];
+      if (!r) return null;
+      return {
+        labelKey: r.labelKey, wantLabelKey: r.wantLabelKey, labelAt: r.labelAt || 0,
+        labelVisible: !!(r.label && r.label.visible), proxyOn: !!r.proxyOn,
+        proxyVisible: !!(r.proxy && r.proxy.visible), groupVisible: r.group.visible,
+        rigFrames: r.rigFrames || 0, chestFrame: r.chestFrame,
+        x: +r.group.position.x.toFixed(2), z: +r.group.position.z.toFixed(2),
+        face: +r.face.toFixed(3), rigAcc: +(r.rigAcc || 0).toFixed(3), chestGap: r.chestGap
+      };
+    },
+    /** v5.7.1 — 성능 설정 상태(검사용): DPR 단계·그림자 상태·LOD 거리. */
+    perf: function () {
+      return {
+        dpr: +renderer.getPixelRatio().toFixed(3),
+        dprCap: +DPR_CAP.toFixed(3), dprLevels: DPR_LEVELS.map(function (v) { return +v.toFixed(3); }),
+        dprLevel: dprLocked >= 0 ? dprLocked : dprLevel, dprLocked: dprLocked,
+        dprEma: +dprEma.toFixed(1),
+        shadowNight: shadowNight, shadowEnabled: renderer.shadowMap.enabled,
+        shadowAge: shadowAge, lodFar: +lodFarNow().toFixed(1)
+      };
+    },
+    /** 검사용 — DPR 단계를 고정한다(값 < 0 이면 자동으로 되돌림). */
+    dprLock: function (level) {
+      dprLocked = (level === undefined || level === null || level < 0) ? -1 : Math.min(DPR_LEVELS.length - 1, level | 0);
+      if (dprLocked >= 0) { dprLevel = dprLocked; applyDprLevel(); }
+      return dprLocked;
     },
     parked: function () {
       return app.parked.map(function (c) {

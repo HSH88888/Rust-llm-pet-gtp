@@ -631,7 +631,10 @@
     //  · 톤매핑 없음 — v1.4.2 처럼 있는 그대로의 밝기·채도. (v3.x 의 ACES 0.82 가 창백함의 원인이었다)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = T.PCFSoftShadowMap;
+    // v5.7.1 — 성능: PCFSoft(그림자 9탭+보간) 대신 가벼운 PCF. 그림자 지도는 매 프레임 다시 그리지 않고
+    //  필요할 때만 갱신한다(pet3d.js updateSunShadow 가 renderer.shadowMap.needsUpdate 를 켠다).
+    renderer.shadowMap.type = T.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
     renderer.toneMapping = T.NoToneMapping;
     renderer.toneMappingExposure = 1.0;
     // v1.4.2 와 같게 sRGB 출력 인코딩을 쓰지 않는다 — r128 은 색을 선형으로 바꾸지 않으므로

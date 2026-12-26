@@ -1,6 +1,6 @@
 [package]
 name = "rust-pet-web"
-version = "5.7.0"
+version = "5.7.1"
 edition = "2021"
 rust-version = "1.70"
 description = "러스트 펫 마을 엔진(순수 러스트)을 브라우저에서 돌리는 wasm32-unknown-unknown 경계 — 외부 크레이트 0개"

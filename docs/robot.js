@@ -568,10 +568,16 @@
     return s + '원';
   }
 
+  /** 머리 위 이름표의 내용 키 — 이름·역할·금액이 바뀌면 달라진다. */
+  function labelKeyFor(p) {
+    var text = (p.role === 'referee' ? '심판 ' : (p.role === 'merchant' ? '상인 ' : '')) + p.name;
+    return text + '|' + p.money;
+  }
+
   /** 머리 위 이름·금액을 다시 그린다(금액이 바뀔 때만). */
   Robot.prototype.drawLabel = function (p) {
     var text = (p.role === 'referee' ? '심판 ' : (p.role === 'merchant' ? '상인 ' : '')) + p.name;
-    var key = text + '|' + p.money;
+    var key = labelKeyFor(p);
     if (this.labelKey === key) return;
     this.labelKey = key;
     var g = this.labelCtx;
@@ -649,7 +655,9 @@
 
   Robot.prototype.apply = function (p, animate) {
     this.data = p;
-    this.drawLabel(p);
+    // v5.7.1 — 이름표는 여기서 바로 그리지 않고 예약만 해 둔다(실제 다시 그리기는 animatePets 가 로봇마다
+    //  시간을 흩어 3~5초에 한 번, 선택 로봇만 즉시). 0.5초 스냅숏마다 200장 텍스처가 몰리던 것을 막는다.
+    this.wantLabelKey = labelKeyFor(p);
     this.label.visible = true;
     this.target.x = p.x;
     this.target.y = p.y;
@@ -692,6 +700,8 @@
 
   /** 가슴 LED 한 프레임 — 프레임이 바뀔 때만 다시 그린다. */
   Robot.prototype.drawChest = function (now) {
+    // v5.7.1 — 먼 로봇은 텍스처 올리기 간격을 둔다(animatePets 가 거리에 따라 chestGap 을 정한다).
+    if (this.chestGap && now - (this.chestAt || 0) < this.chestGap) return;
     var ch = this.data && this.data.chest;
     var CT = window.__CHEST__ || {};
     if (!ch) ch = {id:0, color:[110,230,255]};
@@ -724,6 +734,7 @@
         g.fillRect(x * cell + 0.6, y * cell + 0.6, cell - 1.2, cell - 1.2);
       }
     }
+    this.chestAt = now;
     this.chestTex.needsUpdate = true;
   };
 
@@ -866,9 +877,11 @@
     }
   };
 
-  Robot.prototype.update = function (dt, now, isSelected, talk, otherPos, lookAtCamera) {
+  Robot.prototype.update = function (dt, now, isSelected, talk, otherPos, lookAtCamera, rigDt) {
     var p = this.data;
     if (!p) return;
+    // v5.7.1 — rigDt 를 안 넘긴 옛 호출(버스 기사 등)은 매 프레임 전체 리그를 갱신한다.
+    if (rigDt === undefined) rigDt = dt;
     var st = p.state;
     var moving = Math.abs(this.target.x - this.cur.x) + Math.abs(this.target.z - this.cur.z);
     if (!this.driven) {
@@ -947,6 +960,15 @@
     var tremor = mo.tremor ? (Math.random() - 0.5) * mo.tremor * 0.02 : 0;
     this.group.position.set(this.cur.x + tremor, this.cur.y + bob, this.cur.z);
     this.group.rotation.y = this.face;
+
+    // 말풍선은 시간이 지나면 사라진다(가벼운 검사 — 리그를 건너뛰어도).
+    if (this.bubble && this.bubble.visible && this.bubbleUntil && now > this.bubbleUntil) {
+      this.bubble.visible = false;
+    }
+    // v5.7.1 — rigDt<=0 이면 여기서 끝: 위치·방향(이동)만 갱신하고 무거운 리그(고개·팔·눈·가슴 LED·그림자)는 건너뛴다.
+    if (!rigDt) return;
+    dt = rigDt;
+    this.rigFrames = (this.rigFrames || 0) + 1;
 
     // 통통 튀는 몸
     this.body.position.y = Math.abs(Math.sin(now * 0.001 * (1.1 + (mo.breathHz || 1) * 0.5))) * 0.012;
@@ -1030,11 +1052,6 @@
 
     this.shadow.material.opacity = 0.85 - clamp(this.cur.y * 3, 0, 0.4);
     this.shadow.position.y = 0.012 - this.cur.y;
-
-    // 말풍선은 시간이 지나면 사라진다.
-    if (this.bubble && this.bubble.visible && this.bubbleUntil && now > this.bubbleUntil) {
-      this.bubble.visible = false;
-    }
   };
 
   Robot.prototype.armPose = function (tail, wag, paw, now) {

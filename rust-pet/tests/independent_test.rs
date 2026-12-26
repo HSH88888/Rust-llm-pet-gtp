@@ -106,7 +106,7 @@ fn no_network_or_platform_hacks_in_source() {
 fn version_and_shape_are_reported() {
     // 버전은 Cargo.toml 한 곳에서만 올린다 — 테스트가 숫자를 붙들고 있으면 판올림마다 깨진다.
     assert_eq!(rust_pet::VERSION, env!("CARGO_PKG_VERSION"));
-    assert_eq!(rust_pet::VERSION, "5.7.0");
+    assert_eq!(rust_pet::VERSION, "5.7.1");
     // v4.1.0 — 기존 33명과 해솔마을 67명.
     assert_eq!(rust_pet::world::ACTOR_COUNT, 200);
     assert_eq!(rust_pet::world::PET_COUNT, 30);

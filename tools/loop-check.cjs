@@ -24,8 +24,10 @@ for(let i=0;i<2;i++)for(let stop of stops){
 console.log({L,period,min,centres,stops});assert(min>4.2&&centres>9.2);
 // Run the actual landmark builder with lightweight geometry stubs.
 const noop=()=>{};
+const badgeStub=()=>{const o=new T.Object3D();o.visible=false;return o;};
 Object.assign(M,{far:new T.Group(),actors:new T.Group(),box:noop,rbox:noop,cyl:noop,sph:()=>new T.Group(),
   textPlane:noop,bakeStatic:noop,flatten:noop,buildThemePark:noop,flowers:noop,bush:noop,bench:noop,lamp:noop,tree:noop,ribbon:noop,bakeRig:noop,mat:()=>new T.MeshBasicMaterial(),
+  labelSprite:badgeStub,
   group(parent,x,y,z,a){const g=new T.Group();g.position.set(x,y,z);g.rotation.y=a;parent.add(g);return g;}});
 eval(fs.readFileSync(__dirname+"/../android/app/src/main/assets/loop.js","utf8"));
 eval(fs.readFileSync(__dirname+'/../android/app/src/main/assets/mirae.js','utf8').replace('const works=[]','const works=M.works=[]').replace('const stages=[]','const stages=M.stages=[]'));
@@ -48,9 +50,9 @@ console.log('All 20 construction thresholds passed');
 M.inWater=()=>false;
 require("../android/app/src/main/assets/cruise.js");
 M.loop.build();
-const buttons=new Map();
+const buttons=new Map(),panelText=[];
 global.document={body:{appendChild:noop},createElement:()=>({
-  style:{},appendChild(b){if(b.onclick)buttons.set(b.textContent,b.onclick);}
+  style:{},textContent:'',appendChild(b){if(b.textContent!=null)panelText.push(b.textContent);if(b.onclick)buttons.set(b.textContent,b.onclick);}
 })};
 const cam={tx:20,tz:5,dist:50};
 function rideAt(x,z,label){
@@ -119,6 +121,32 @@ for(const clock of [0,90,2400,4799,4800,5400,7199,7200]){
   assert(Math.abs(gap(s[0],s[1])-BL/2)<1.0,'cw buses opposite');
   assert(Math.abs(gap(s[2],s[3])-BL/2)<1.0,'ccw buses opposite');
 }
+// v5.7.0 — 기사 교대 준비 30분(21:30~22:00 · 05:30~06:00)은 로봇 기사 없이 🤖 자율주행.
+//  버스는 같은 속도로 계속 달리고, 운전석 로봇은 숨고 🤖 자율주행 배지가 뜨며, 탑승 패널이 자율주행을 알린다.
+assert(M.buses.every(b=>!b.autonomous&&b.driver&&b.driver.group.visible!==false&&b.badge&&b.badge.visible===false),'normal clock drivers visible');
+for(const gapClock of [4660,7110]){
+  M.cityFrame({clock:gapClock,city:{books:[0,0,0]}},0);
+  assert(M.buses.every(b=>b.service&&!b.parked&&b.autonomous),'autonomous service at '+gapClock);
+  assert(M.buses.every(b=>b.driver&&b.driver.group.visible===false),'driver seat hidden at '+gapClock);
+  assert(M.buses.every(b=>b.badge&&b.badge.visible===true),'auto badge visible at '+gapClock);
+  for(let k=0;k<4;k++){
+    const b=M.buses[k],p=M.busPoseAt(k,gapClock);
+    assert(Math.hypot(b.x-p.x,b.z-p.z)<1e-6);
+    buttons.clear();panelText.length=0;
+    assert(M.loop.pick(new T.Ray(new T.Vector3(p.x,200,p.z),new T.Vector3(0,-1,0)),cam),'auto bus pick '+k);
+    assert(buttons.has('탑승')&&panelText.some(t=>t.indexOf('🤖 자율주행')>=0),'auto panel label '+panelText.join('|'));
+    buttons.get('탑승')();
+    assert(M.loop.active());
+    assert(panelText.some(t=>t.indexOf('🤖 자율주행')>=0&&t.indexOf('기사 미탑승')>=0),'auto boarding note '+panelText.join('|'));
+    buttons.get('정면')();
+    cam.dist=10;buttons.get('하차')();
+    assert(!M.loop.active()&&cam.dist===50);
+  }
+  // 자율주행 중에도 같은 속도 — 두 시각의 위치 차이가 BUS_SPEED*dt.
+  const a=M.busPoseAt(0,gapClock),b2=M.busPoseAt(0,gapClock+1);
+  assert(Math.abs(Math.hypot(b2.x-a.x,b2.z-a.z)-5.5*1)<0.15,'auto speed');
+}
+M.cityFrame({clock:90,city:{books:[0,0,0]}},0);
 // 한 바퀴 표본 — 큰다리(z=-110)·작은다리(z=-50)를 각각 건너고, 높이는 다리 면 안에 머문다.
 let hi=0,lo=0;
 for(let i=0;i<4000;i++){

@@ -761,10 +761,32 @@ pub fn world_json(w: &World) -> String {
 /// v5.6.0 — 무상교통 요약 · 버스 기사 8명(주간조·야간조) · 24시간 대순환 노선 · 오늘의 이동·교류왕 · 마일리지 등급 분포.
 fn transit_json(w: &World) -> String {
     use crate::world::{
-        bus_name, bus_pose, bus_route_len, bus_shift_is_night, BUS_DRIVERS, BUS_NIGHT_DRIVERS, BUS_SPEED,
+        bus_driver_on_duty, bus_name, bus_pose, bus_route_len, bus_shift_is_handover_gap, bus_shift_is_night,
+        BUS_DRIVERS, BUS_HANDOVER_SECONDS, BUS_NIGHT_DRIVERS, BUS_SPEED,
     };
     let night_now = bus_shift_is_night(w.clock);
-    let shift_now = if night_now { "야간조" } else { "주간조" };
+    let gap = bus_shift_is_handover_gap(w.clock);
+    let shift_now = if gap { "교대 준비 · 🤖 자율주행" } else if night_now { "야간조" } else { "주간조" };
+    // v5.7.0 — 버스 4대의 지금 상태(기사 탑승 여부 · 🤖 자율주행 여부).
+    let mut bus_states = String::with_capacity(700);
+    let mut auto_count = 0u32;
+    for k in 0..4usize {
+        let auto = w.bus_autonomous(k);
+        if auto { auto_count += 1; }
+        let driver_index = bus_driver_on_duty(k, w.clock);
+        let driver_name = if auto { "" } else { w.pets.get(driver_index.min(w.pets.len().saturating_sub(1))).map(|p| p.name).unwrap_or("") };
+        if k > 0 { bus_states.push(','); }
+        bus_states.push_str(&format!(
+            "{{\"bus\":{},\"name\":\"{}\",\"autonomous\":{},\"driver\":\"{}\",\"driverId\":{},\"shift\":\"{}\",\"trips\":{}}}",
+            k,
+            esc(bus_name(k)),
+            auto,
+            esc(driver_name),
+            if auto { -1 } else { driver_index as i64 },
+            if gap { "교대 준비" } else if night_now { "야간조" } else { "주간조" },
+            w.driver_trips[k]
+        ));
+    }
     let mut drivers = String::with_capacity(1600);
     for slot in 0..8usize {
         if slot > 0 {
@@ -776,7 +798,7 @@ fn transit_json(w: &World) -> String {
         let i = i.min(w.pets.len().saturating_sub(1));
         let p = &w.pets[i];
         let pose = bus_pose(k, w.clock);
-        let on_duty = night == night_now;
+        let on_duty = night == night_now && !gap;
         let shift = if night { "야간조" } else { "주간조" };
         drivers.push_str(&format!(
             "{{\"bus\":{},\"busName\":\"{}\",\"id\":{},\"name\":\"{}\",\"shift\":\"{}\",\"night\":{},\"onDuty\":{},\"trips\":{},\"tripsTotal\":{},\"wageToday\":{},\"wageTotal\":{},\"driving\":{},\"parked\":{},\"x\":{},\"z\":{},\"slot\":{}}}",
@@ -849,7 +871,7 @@ fn transit_json(w: &World) -> String {
     let waived = w.bus_rides as i64 * crate::econ::BUS_FARE_OLD
         + w.train_rides as i64 * crate::econ::TRAIN_FARE_OLD;
     format!(
-        "{{\"free\":true,\"bus24h\":true,\"busFare\":0,\"trainFare\":0,\"busRides\":{},\"trainRides\":{},\"todayBus\":{},\"todayTrain\":{},\"waived\":{},\"driverWages\":{},\"driverWageToday\":{},\"shift\":\"{}\",\"nightShift\":{},\"dayCap\":{},\"nightCap\":{},\"busSpeed\":{},\"routeLen\":{},\"kingPaid\":{},\"kingPaidToday\":{},\"stampPaid\":{},\"stampPaidToday\":{},\"stampClaims\":{},\"stampLimit\":{},\"stampBonusCap\":{},\"drivers\":[{}],\"top\":[{}],\"last\":[{}],\"grades\":{{\"gold\":{},\"silver\":{},\"bronze\":{},\"none\":{}}},\"mileageTotal\":{}}}",
+        "{{\"free\":true,\"bus24h\":true,\"busFare\":0,\"trainFare\":0,\"busRides\":{},\"trainRides\":{},\"todayBus\":{},\"todayTrain\":{},\"waived\":{},\"driverWages\":{},\"driverWageToday\":{},\"shift\":\"{}\",\"nightShift\":{},\"dayCap\":{},\"nightCap\":{},\"busSpeed\":{},\"routeLen\":{},\"autonomous\":{},\"handoverSeconds\":{},\"autonomousCount\":{},\"buses\":[{}],\"kingPaid\":{},\"kingPaidToday\":{},\"stampPaid\":{},\"stampPaidToday\":{},\"stampClaims\":{},\"stampLimit\":{},\"stampBonusCap\":{},\"drivers\":[{}],\"top\":[{}],\"last\":[{}],\"grades\":{{\"gold\":{},\"silver\":{},\"bronze\":{},\"none\":{}}},\"mileageTotal\":{}}}",
         w.bus_rides,
         w.train_rides,
         w.bus_rides_today,
@@ -863,6 +885,10 @@ fn transit_json(w: &World) -> String {
         crate::econ::BUS_DRIVER_NIGHT_CAP,
         num(BUS_SPEED),
         num(bus_route_len()),
+        gap,
+        num(BUS_HANDOVER_SECONDS),
+        auto_count,
+        bus_states,
         w.king_paid,
         w.king_paid_today,
         w.stamp_paid,

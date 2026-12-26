@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.6.0 — 웹 HUD (hud.js)
+ * 러스트 펫 GTP v5.7.0 — 웹 HUD (hud.js)
  *
  * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
  *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼
@@ -417,7 +417,7 @@
     rows = rows.concat(transitRows(w));
     return rows;
   }
-  /** v5.6.0 — 무상교통 · 기사 급여 · 이동·교류왕 Top 10 · 마일리지 등급 · 자산 격차. */
+  /** v5.7.0 — 무상교통 · 기사 급여 · 🤖 자율주행 · 이동·교류왕 Top 10 · 마일리지 등급 · 자산 격차. */
   function transitRows(w) {
     var t = w.transit;
     var out = [];
@@ -428,10 +428,23 @@
         + ' · 지금 ' + (t.shift || (t.nightShift ? '야간조' : '주간조')));
       out.push('🌙 야간조 수당 +50% — 주간 ' + won(t.dayCap || 20000) + ' · 야간 ' + won(t.nightCap || 30000)
         + ' · 금고 여력 안에서 지급 · 4대 24시간 대순환');
+      var busStates = t.buses || [];
+      var handoverMin = Math.max(1, Math.round((t.handoverSeconds || 150) / 5));
+      var autoNames = [];
+      busStates.forEach(function (b) { if (b && b.autonomous) autoNames.push(b.name || ('버스 ' + b.bus)); });
+      if (t.autonomous || (t.autonomousCount || 0) > 0) {
+        out.push('   · 🤖 자율주행 중 ' + (t.autonomousCount || autoNames.length) + '대 — 로봇 기사 미탑승'
+          + (autoNames.length ? ' (' + autoNames.join(' · ') + ')' : '') + ' · 기사 급여 없음');
+      } else {
+        out.push('   · 🤖 로봇 기사가 없으면 자율주행으로 계속 순환 — 교대 준비 ' + handoverMin + '분 · 급여 없음');
+      }
       (t.drivers || []).forEach(function (d) {
+        var busAuto = false;
+        busStates.forEach(function (b) { if (b && b.bus === d.bus && b.autonomous) busAuto = true; });
+        var outgoing = (!!d.night) === (!!t.nightShift);
+        var state = busAuto && outgoing ? ' · 🤖 자율주행 중 (기사 미탑승)' : (d.driving ? ' · 운전 중' : ' · 휴무');
         out.push('   · [' + (d.shift || (d.night ? '야간조' : '주간조')) + '] ' + d.name + ' — ' + d.busName
-          + ' · 오늘 ' + d.trips + '바퀴 · 급여 ' + won(d.wageToday || 0)
-          + (d.driving ? ' · 운전 중' : ' · 휴무'));
+          + ' · 오늘 ' + d.trips + '바퀴 · 급여 ' + won(d.wageToday || 0) + state);
       });
       out.push('🏅 오늘의 이동·교류왕 — 상금 누계 ' + won(t.kingPaid || 0) + ' · 오늘 ' + won(t.kingPaidToday || 0));
       var top = t.top || [];

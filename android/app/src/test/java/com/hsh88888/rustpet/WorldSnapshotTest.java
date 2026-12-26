@@ -41,6 +41,37 @@ public class WorldSnapshotTest {
             + "\"paramCount\":64248}";
 
     @Test
+    public void parsesAutonomousBusesAndLedgerShowsAutonomousMode() {
+        String json = "{\"ok\":true,\"version\":\"5.7.0\",\"tick\":3,\"clock\":4660,\"selected\":0,"
+                + "\"summary\":\"요약\",\"pets\":[],"
+                + "\"transit\":{\"free\":true,\"busRides\":0,\"trainRides\":0,\"shift\":\"교대 준비 · 🤖 자율주행\","
+                + "\"nightShift\":false,\"autonomous\":true,\"handoverSeconds\":150,\"autonomousCount\":4,"
+                + "\"buses\":[{\"bus\":0,\"name\":\"해솔 1호 · 대순환\",\"autonomous\":true,\"driver\":\"\",\"driverId\":-1,\"shift\":\"교대 준비\",\"trips\":9},"
+                + "{\"bus\":1,\"name\":\"미래 1호 · 대순환\",\"autonomous\":true,\"driver\":\"\",\"driverId\":-1,\"shift\":\"교대 준비\",\"trips\":8},"
+                + "{\"bus\":2,\"name\":\"해솔 2호 · 대순환\",\"autonomous\":true,\"driver\":\"\",\"driverId\":-1,\"shift\":\"교대 준비\",\"trips\":7},"
+                + "{\"bus\":3,\"name\":\"미래 2호 · 대순환\",\"autonomous\":true,\"driver\":\"\",\"driverId\":-1,\"shift\":\"교대 준비\",\"trips\":6}],"
+                + "\"drivers\":[{\"bus\":0,\"busName\":\"해솔 1호 · 대순환\",\"name\":\"마루\",\"shift\":\"주간조\",\"night\":false,\"onDuty\":false,\"trips\":9,\"wageToday\":0,\"driving\":false,\"parked\":false}],"
+                + "\"top\":[],\"last\":[],\"grades\":{\"gold\":0,\"silver\":0,\"bronze\":0,\"none\":200},\"mileageTotal\":0},"
+                + "\"wealth_ratio_top10_bot10\":1.0,\"wealth_ratio_max_min\":1.0,\"wealth_alert\":false}";
+        WorldSnapshot w = WorldSnapshot.parse(json);
+        assertTrue(w.ok);
+        assertTrue(w.transit.autonomous);
+        assertEquals(4, w.transit.autonomousCount);
+        assertEquals(4, w.transit.buses.size());
+        assertTrue(w.transit.buses.get(0).autonomous);
+        assertEquals("해솔 1호 · 대순환", w.transit.buses.get(0).name);
+        assertEquals(9, w.transit.buses.get(0).trips);
+        java.util.List<String> rows = w.transitRows();
+        boolean hasAuto = false, hasDriverAuto = false;
+        for (String r : rows) {
+            if (r.contains("🤖 자율주행 중 4대") && r.contains("로봇 기사 미탑승")) hasAuto = true;
+            if (r.contains("마루") && r.contains("🤖 자율주행 중")) hasDriverAuto = true;
+        }
+        assertTrue("ledger shows autonomous run: " + rows, hasAuto);
+        assertTrue("driver row shows autonomous gap: " + rows, hasDriverAuto);
+    }
+
+    @Test
     public void parsesTransitWealthAndLedgerRows() {
         String json = "{\"ok\":true,\"version\":\"5.5.0\",\"tick\":3,\"clock\":600,\"selected\":0,"
                 + "\"summary\":\"요약\",\"pets\":[{\"id\":0,\"name\":\"모모\",\"mileage\":55,\"mileageTotal\":410,"

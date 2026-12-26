@@ -62,6 +62,11 @@ public final class WorldSnapshot {
         public long stampBonusCap = 10000;
         public String shift = "";
         public boolean nightShift, bus24h;
+        // v5.7.0 — 기사 교대 준비 30분(자율주행): 로봇 기사가 없으면 버스가 스스로 돈다(급여 없음).
+        public boolean autonomous;
+        public long handoverSeconds = 150;
+        public int autonomousCount;
+        public final List<BusState> buses = new ArrayList<>();
         public long dayCap = 20000, nightCap = 30000;
         public final List<Driver> drivers = new ArrayList<>();
         public final List<King> top = new ArrayList<>();
@@ -80,6 +85,17 @@ public final class WorldSnapshot {
         public int trips, tripsTotal;
         public long wageToday, wageTotal;
         public boolean driving, parked;
+    }
+
+    /** v5.7.0 — 버스 한 대의 지금 상태(기사 탑승 여부 · 🤖 자율주행 여부). */
+    public static final class BusState {
+        public int bus;
+        public String name = "";
+        public boolean autonomous;
+        public String driver = "";
+        public int driverId = -1;
+        public String shift = "";
+        public int trips;
     }
 
     /** 이동·교류왕 한 줄 (오늘 실시간 Top 10 또는 지난 자정 정산). */
@@ -174,6 +190,21 @@ public final class WorldSnapshot {
         t.shift = MiniJson.str(tr.get("shift"), "");
         t.nightShift = MiniJson.bool(tr.get("nightShift"), false);
         t.bus24h = MiniJson.bool(tr.get("bus24h"), false);
+        t.autonomous = MiniJson.bool(tr.get("autonomous"), false);
+        t.handoverSeconds = MiniJson.l(tr.get("handoverSeconds"), 150L);
+        t.autonomousCount = MiniJson.i(tr.get("autonomousCount"), 0);
+        for (Object o : MiniJson.asArray(tr.get("buses"))) {
+            Map<String, Object> b = MiniJson.asObject(o);
+            BusState bs = new BusState();
+            bs.bus = MiniJson.i(b.get("bus"), 0);
+            bs.name = MiniJson.str(b.get("name"), "");
+            bs.autonomous = MiniJson.bool(b.get("autonomous"), false);
+            bs.driver = MiniJson.str(b.get("driver"), "");
+            bs.driverId = MiniJson.i(b.get("driverId"), -1);
+            bs.shift = MiniJson.str(b.get("shift"), "");
+            bs.trips = MiniJson.i(b.get("trips"), 0);
+            t.buses.add(bs);
+        }
         t.dayCap = MiniJson.l(tr.get("dayCap"), 20000L);
         t.nightCap = MiniJson.l(tr.get("nightCap"), 30000L);
         Map<String, Object> grades = MiniJson.asObject(tr.get("grades"));
@@ -243,10 +274,27 @@ public final class WorldSnapshot {
                 + (t.shift.isEmpty() ? "" : " · 지금 " + t.shift));
         out.add("🌙 야간조 수당 +50% — 주간 " + WorldPet.won(t.dayCap) + " · 야간 " + WorldPet.won(t.nightCap)
                 + " · 금고 여력 안에서 지급 · 4대 24시간 대순환");
+        long handoverMin = Math.max(1, t.handoverSeconds / 5); // 5초 = 게임 1분
+        if (t.autonomous || t.autonomousCount > 0) {
+            StringBuilder names = new StringBuilder();
+            for (BusState b : t.buses) {
+                if (!b.autonomous) continue;
+                if (names.length() > 0) names.append(" · ");
+                names.append(b.name);
+            }
+            out.add("   · 🤖 자율주행 중 " + t.autonomousCount + "대 — 로봇 기사 미탑승"
+                    + (names.length() > 0 ? " (" + names + ")" : "") + " · 기사 급여 없음");
+        } else {
+            out.add("   · 🤖 로봇 기사가 없으면 자율주행으로 계속 순환 — 교대 준비 " + handoverMin + "분 · 급여 없음");
+        }
         for (Driver d : t.drivers) {
+            boolean busAuto = false;
+            for (BusState b : t.buses) if (b.bus == d.bus && b.autonomous) busAuto = true;
+            boolean outgoing = d.night == t.nightShift;
+            String state = busAuto && outgoing ? " · 🤖 자율주행 중 (기사 미탑승)" : d.driving ? " · 운전 중" : " · 휴무";
             out.add("   · [" + (d.shift.isEmpty() ? (d.night ? "야간조" : "주간조") : d.shift) + "] " + d.name
                     + " — " + d.busName + " · 오늘 " + d.trips + "바퀴 · 급여 " + WorldPet.won(d.wageToday)
-                    + (d.driving ? " · 운전 중" : " · 휴무"));
+                    + state);
         }
         out.add("🏅 오늘의 이동·교류왕 — 상금 누계 " + WorldPet.won(t.kingPaid) + " · 오늘 " + WorldPet.won(t.kingPaidToday));
         if (t.top.isEmpty()) {

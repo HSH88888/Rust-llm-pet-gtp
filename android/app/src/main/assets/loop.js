@@ -37,23 +37,33 @@
       [i===4?'하선':'하차',()=>{ride=-1;Object.assign(cam,previous);panel.style.display='none';}]
     ]);
   }
-  // v5.6.0 — 노란 버스 탑승: 이름·지금 근무조 기사(주간조/야간조)·오늘 운행 횟수·야간수당·무상교통 안내.
+  // v5.7.0 — 노란 버스 탑승: 이름·지금 근무조 기사(주간조/야간조) 또는 🤖 자율주행·오늘 운행 횟수·야간수당·무상교통 안내.
+  //  기사가 없으면(교대 준비 30분 · 기사 미배정) 버스는 그대로 🤖 자율주행으로 달리고, 급여는 나가지 않는다.
   function busInfo(k){
     const b=M.buses&&M.buses[k];
     const t=M.transit?M.transit():null;
+    const bs=(t&&t.buses)||[];
+    const cur=bs.find(x=>x.bus===k)||null;
     const ds=(t&&t.drivers)||[];
     const d=ds.find(x=>x.bus===k&&x.onDuty)||ds.find(x=>x.bus===k)||null;
-    return {name:b?b.name:'버스',driver:d&&d.name?d.name:'기사',shift:d&&d.shift?d.shift:'',night:!!(d&&d.night),trips:d?d.trips:0,driving:d?d.driving:false};
+    const auto=cur&&typeof cur.autonomous==='boolean'?!!cur.autonomous:!!(b&&b.autonomous);
+    if(auto){
+      const trips=cur?cur.trips:(d?d.trips:(t&&t.buses&&t.buses[k]?t.buses[k].trips:0));
+      return {name:b?b.name:'버스',driver:'자율주행',shift:'',night:false,trips:trips||0,driving:false,auto:true};
+    }
+    return {name:b?b.name:'버스',driver:d&&d.name?d.name:'기사',shift:d&&d.shift?d.shift:'',night:!!(d&&d.night),trips:cur&&cur.trips!==undefined?cur.trips:(d?d.trips:0),driving:d?d.driving:false,auto:false};
   }
+  function busTitle(k){const i=busInfo(k);return '🚌 '+i.name+(i.auto?' · 🤖 자율주행':'');}
   function busNote(k){
     const i=busInfo(k);
+    if(i.auto)return '🤖 자율주행 중 · 로봇 기사 미탑승 · 24시간 대순환 · 오늘 '+i.trips+'바퀴 · 무상교통 0원';
     return (i.shift?i.shift+' 기사 ':'기사 ')+i.driver+' · 24시간 대순환 · 오늘 '+i.trips+'바퀴'
       +(i.night?' · 야간수당 +50%':'')+' · 무상교통 0원';
   }
   function boardBus(k,cam){
     if(ride<0&&busRide<0)previous=Object.assign({},cam);
     ride=-1;busRide=k;yaw=0;pitch=-.08;
-    controls('🚌 '+busInfo(k).name,[
+    controls(busTitle(k),[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
       ['하차',()=>{busRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
     ],busNote(k));
@@ -79,7 +89,7 @@
     if(choice===undefined){if(panel)panel.style.display='none';return false;}
     if(typeof choice==='number'&&choice>=100){
       const k=choice-100;
-      controls('🚌 '+busInfo(k).name,[['탑승',()=>boardBus(k,cam)],['닫기',()=>panel.style.display='none']],busNote(k));
+      controls(busTitle(k),[['탑승',()=>boardBus(k,cam)],['닫기',()=>panel.style.display='none']],busNote(k));
       return true;
     }
     const direct=typeof choice==='number';

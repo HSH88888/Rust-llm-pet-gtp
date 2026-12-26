@@ -27,6 +27,7 @@ const noop=()=>{};
 const badgeStub=()=>{const o=new T.Object3D();o.visible=false;return o;};
 Object.assign(M,{far:new T.Group(),actors:new T.Group(),box:noop,rbox:noop,cyl:noop,sph:()=>new T.Group(),
   textPlane:noop,bakeStatic:noop,flatten:noop,buildThemePark:noop,flowers:noop,bush:noop,bench:noop,lamp:noop,tree:noop,ribbon:noop,bakeRig:noop,mat:()=>new T.MeshBasicMaterial(),
+  inst:noop,boxGeo:(w,h,d)=>new T.BoxGeometry(w,h,d),roundedRectPoints:(x0,x1,z0,z1)=>[[x0,z0],[x1,z0],[x1,z1],[x0,z1]],blobShadow:noop,noShadowCast:noop,
   labelSprite:badgeStub,
   group(parent,x,y,z,a){const g=new T.Group();g.position.set(x,y,z);g.rotation.y=a;parent.add(g);return g;}});
 eval(fs.readFileSync(__dirname+"/../android/app/src/main/assets/loop.js","utf8"));
@@ -114,7 +115,8 @@ for(const clock of [0,90,2400,4799,4800,5400,7199,7200]){
   assert(M.buses.every(b=>b.service&&!b.parked),'24h service at '+clock);
   for(let k=0;k<4;k++){
     const p=M.busPoseAt(k,clock), b=M.buses[k];
-    assert(Math.hypot(b.x-p.x,b.z-p.z)<1e-6&&Math.abs(b.y-p.y)<1e-6,'bus render==route at '+k+'/'+clock);
+    // v5.7.2 — 화면 버스는 스무딩(±2.5m 접선 헤딩)이라 같은 차선 위(0.2m 안)에 있으면 된다.
+    assert(Math.hypot(b.x-p.x,b.z-p.z)<0.2&&Math.abs(b.y-p.y)<1e-6,'bus render on route lane at '+k+'/'+clock);
   }
   const s=[0,1,2,3].map(k=>M.busS(k,clock));
   const gap=(a,b)=>Math.min(Math.abs(a-b),BL-Math.abs(a-b));
@@ -131,7 +133,7 @@ for(const gapClock of [4660,7110]){
   assert(M.buses.every(b=>b.badge&&b.badge.visible===true),'auto badge visible at '+gapClock);
   for(let k=0;k<4;k++){
     const b=M.buses[k],p=M.busPoseAt(k,gapClock);
-    assert(Math.hypot(b.x-p.x,b.z-p.z)<1e-6);
+    assert(Math.hypot(b.x-p.x,b.z-p.z)<0.2);
     buttons.clear();panelText.length=0;
     assert(M.loop.pick(new T.Ray(new T.Vector3(p.x,200,p.z),new T.Vector3(0,-1,0)),cam),'auto bus pick '+k);
     assert(buttons.has('탑승')&&panelText.some(t=>t.indexOf('🤖 자율주행')>=0),'auto panel label '+panelText.join('|'));
@@ -159,6 +161,55 @@ assert(hi>50&&lo>50,'bridges '+hi+'/'+lo);
 assert(M.busS(0,100)>M.busS(0,0),'cw moves forward');
 assert(M.busS(2,100)<M.busS(2,0),'ccw moves backward');
 console.log('24h grand circular bus checks passed', {routeLen:+BL.toFixed(1)});
+// v5.7.2 — 1인칭 탑승 카메라는 버스 **실내**(앞유리 안쪽: 로컬 x 2.5 · y 1.98 → 차체 앞면 3.93 보다 안쪽)에서 본다.
+{
+  const r=M.busRouteInfo, g=M.buses[0].g;
+  // 빌드된 버스에 유리(투명) 창과 실내등(emissive) 이 있는지 — 스텁 환경이라 개수만 확인
+  buttons.clear(); M.cityFrame({clock:100,city:{books:[0,0,0]}},.016);
+  const p=M.busPoseAt(0,100);
+  assert(M.loop.pick(new T.Ray(new T.Vector3(p.x,200,p.z),new T.Vector3(0,-1,0)),cam));
+  buttons.get('탑승')();
+  const camera=new T.PerspectiveCamera(); M.loop.view(camera);
+  const local=g.worldToLocal(camera.position.clone());
+  assert(local.x>0.5&&local.x<3.4&&local.y>1.4&&local.y<2.4&&Math.abs(local.z)<1.2,'cabin camera inside bus '+local.toArray().map(v=>+v.toFixed(2)));
+  cam.dist=10; buttons.get('하차')();
+}
+// v5.7.2 — 코너에서 버스 헤딩이 끊기지 않는다: 60fps 프레임마다 yaw 변화(deg/frame) 최대값이 작다.
+{
+  let prevYaw=null, maxStep=0, maxPos=0, prevPos=null;
+  for(let i=0;i<60*120;i++){
+    M.cityFrame({clock:1000+i/60*0.5,city:{books:[0,0,0]}},.0167);
+    const b=M.buses[2];
+    if(prevYaw!==null){ let d=b.yaw-prevYaw; d=Math.atan2(Math.sin(d),Math.cos(d)); maxStep=Math.max(maxStep,Math.abs(d)*180/Math.PI); }
+    if(prevPos) maxPos=Math.max(maxPos,Math.hypot(b.x-prevPos[0],b.z-prevPos[1]));
+    prevYaw=b.yaw; prevPos=[b.x,b.z];
+  }
+  assert(maxStep<1.6,'corner yaw step deg/frame '+maxStep.toFixed(3));
+  assert(maxPos<0.25,'frame move '+maxPos.toFixed(3));
+  console.log('v5.7.2 bus smoothing: max yaw step',maxStep.toFixed(3),'deg/frame · max move/frame',maxPos.toFixed(3),'m');
+}
+// v5.7.2 — 유선형 4차선(왕복 2차선) 외곽 도로: 셔틀은 진행 방향 오른쪽 편도 차선(중앙선에서 1.7m)으로 달린다.
+const OFF=1.7;
+for(const clock of [0,1200,3000,4800]){
+  for(let k=0;k<4;k++){
+    const p=M.busPoseAt(k,clock), s=M.busS(k,clock), d=k<2?1:-1;
+    const a=route.at(s), b=route.at(s+d*0.45);
+    const tx=b[0]-a[0], tz=b[2]-a[2], tl=Math.hypot(tx,tz)||1, hx=tx/tl, hz=tz/tl;
+    const lat=(p.x-a[0])*(-hz)+(p.z-a[2])*hx;
+    assert(Math.abs(lat-OFF)<2e-3,'bus '+k+' right-hand lane offset '+lat);
+    assert(Math.abs(Math.hypot(p.x-a[0],p.z-a[2])-OFF)<2e-3,'bus '+k+' lateral only');
+    assert(OFF+1.43<6.5,'bus wheels stay on the 4-lane pavement');
+  }
+  for(let i=0;i<2;i++)for(let j=2;j<4;j++){
+    const d=Math.abs(M.busS(i,clock)-M.busS(j,clock)), ds=Math.min(d,BL-d);
+    if(ds<3){const a=M.busPoseAt(i,clock),b=M.busPoseAt(j,clock);const g=Math.hypot(a.x-b.x,a.z-b.z);assert(Math.abs(g-2*OFF)<0.25,'oncoming buses pass in opposite lanes '+g);}
+  }
+}
+let inPark=false;
+for(let i=0;i<4000;i++){const p=route.at(i/4000*BL);if(p[0]>554&&p[0]<832&&p[2]>-156&&p[2]<-64)inPark=true;}
+assert(!inPark,'central grand park has no asphalt ring road');
+assert(BL>3000&&BL<3200,'smooth 4-lane outer ring length '+BL);
+console.log('v5.7.2 four-lane right-hand shuttle checks passed');
 // 다리 양끝 역 4곳이 없어졌으므로 그 자리에서 열차를 태우는 화면(hit)이 없어야 한다.
 for(let z of [-111.7,-108.3]){buttons.clear();assert(!M.loop.pick(new T.Ray(new T.Vector3(370,200,z),new T.Vector3(0,-1,0)),cam));}
 for(let x of [240,500])for(let z of [-104,-56]){

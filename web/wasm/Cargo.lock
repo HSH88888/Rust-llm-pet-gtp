@@ -4,11 +4,11 @@ version = 3
 
 [[package]]
 name = "rust-pet"
-version = "5.7.1"
+version = "5.7.2"
 
 [[package]]
 name = "rust-pet-web"
-version = "5.7.1"
+version = "5.7.2"
 dependencies = [
  "rust-pet",
 ]

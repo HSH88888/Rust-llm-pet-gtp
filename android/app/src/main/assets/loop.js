@@ -62,7 +62,7 @@
   }
   function boardBus(k,cam){
     if(ride<0&&busRide<0)previous=Object.assign({},cam);
-    ride=-1;busRide=k;yaw=0;pitch=-.08;
+    ride=-1;busRide=k;yaw=0;pitch=-.16;
     controls(busTitle(k),[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
       ['하차',()=>{busRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
@@ -200,6 +200,9 @@
       box(g,.023,.17,.018,brass,-.41,2.06,3.49,{rz:.73});
     }
     M.bakeRig(g,[]);
+    // v5.7.2 — 빠른 순환열차도 태양 그림자 지도에서 빼고(잔상 0) 차체에 딸린 바닥 그림자로 대신한다.
+    M.noShadowCast(g);
+    M.blobShadow(g, 4.2, 10.4, .02);
     if(!j){
       // Same rig as a resident. Keep it local to the cab, outside the simulation.
       const seat=group(g,.68,1.49,2.98,0);
@@ -210,6 +213,7 @@
       driver.paint(data);
       driver.label.visible=driver.bubble.visible=driver.ring.visible=false;
       M.bakeRig(driver.group,[driver.pupils,driver.tips,driver.wheels,driver.ring,driver.shadow,driver.label]);
+      M.noShadowCast(driver.group);
       drivers.push(driver);
     }
     return g;
@@ -282,12 +286,15 @@
       Object.assign(cam,{tx:x,tz:z,ty:H+2,dist:75,az:a+.54,el:.47});return true;
     },
     active:()=>ride>=0||busRide>=0,
+    // v5.7.2 — 버스 실내 탑승은 좌우로 더 넓게(세로 78°) — 대시보드·핸들·양쪽 기둥이 한 화면에 들어온다.
+    fov:()=>busRide>=0?78:68,
     drag(dx,dy){yaw-=dx*.007;pitch=Math.max(-.54,Math.min(.38,pitch+dy*.004));},
     view(camera){
       if(busRide>=0&&M.buses&&M.buses[busRide]){
         const g=M.buses[busRide].g,a=g.rotation.y+yaw;
         g.updateWorldMatrix(true,false);
-        camera.position.copy(g.localToWorld(new V(4.32,2.08,-.5)));
+        // v5.7.2 — 앞유리 **안쪽** 실내(운전석 뒤 통로) 시점. 앞에는 대시보드·운전대·계기판, 좌우로 A기둥과 창틀, 넘어로 4차선 도로가 보인다.
+        camera.position.copy(g.localToWorld(new V(1.75,1.9,-.18)));
         camera.lookAt(camera.position.clone().add(new V(Math.cos(a),Math.tan(pitch),-Math.sin(a))));
         return;
       }

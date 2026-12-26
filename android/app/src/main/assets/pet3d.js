@@ -471,7 +471,8 @@
   function updateCamera(dt) {
     if(MV.loop.active()){
       MV.loop.view(camera);
-      if(camera.fov!==68){camera.fov=68;camera.near=.08;camera.updateProjectionMatrix();}
+      var rideFov=MV.loop.fov?MV.loop.fov():68;
+      if(camera.fov!==rideFov||camera.near!==.08){camera.fov=rideFov;camera.near=.08;camera.updateProjectionMatrix();}
     }else{
       if(camera.fov!==42){camera.fov=42;camera.updateProjectionMatrix();}
       positionCamera(dt);

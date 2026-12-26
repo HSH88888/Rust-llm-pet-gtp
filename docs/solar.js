@@ -4,12 +4,12 @@
   var T = window.THREE;
   var MV = window.MV;
 
-  var FIELD = { x0: -110, x1: -88, z0: -32, z1: 32, cx: -99 };
-  var SUB = { cx: -96, cz: -30.2, w: 9.0, d: 4.6, h: 3.2 };
+  var FIELD = { x0: -100, x1: -78, z0: -32, z1: 32, cx: -89 };
+  var SUB = { cx: -86, cz: -30.2, w: 9.0, d: 4.6, h: 3.2 };
   var ROWS = [-23.5, -18.9, -14.3, -9.7, -5.1, 3.0, 7.6, 12.2, 16.8, 21.4, 26.0];
   var POLE_Z = -27.5;
   // 배전실 → 협동조합 공장(바로 북쪽)으로 짧게 내려가는 전력 공급선 3기
-  var TIE_A = [-96.0, -30.4];                    // 배전실 남동 모서리
+  var TIE_A = [-86.0, -30.4];                    // 배전실 남동 모서리
   var TIE_B = [-82.6, -41.2];                    // 공장 수전실
   var TIE_DIR = [TIE_B[0] - TIE_A[0], TIE_B[1] - TIE_A[1]];
   var POLE_POS = [0.35, 0.65].map(function (t) {
@@ -182,9 +182,9 @@
       return new T.Vector3(POLE_POS[i][0] + PERP[0] * off, y, POLE_POS[i][1] + PERP[1] * off);
     }
     // 배전실 → 첫 전봇대
-    span(new T.Vector3(-95.5, 3.7, -32.2), top(0, 0.9, 8.62), 0.26, 0.085);
-    span(new T.Vector3(-96.3, 3.7, -32.2), top(0, -0.9, 8.62), 0.28, 0.085);
-    span(new T.Vector3(-95.9, 3.2, -31.9), top(0, 0, 7.72), 0.24, 0.08);
+    span(new T.Vector3(-85.5, 3.7, -32.2), top(0, 0.9, 8.62), 0.26, 0.085);
+    span(new T.Vector3(-86.3, 3.7, -32.2), top(0, -0.9, 8.62), 0.28, 0.085);
+    span(new T.Vector3(-85.9, 3.2, -31.9), top(0, 0, 7.72), 0.24, 0.08);
     // 전봇대 사이 (굵은 3가닥)
     for (var i = 0; i < POLE_POS.length - 1; i++) {
       span(top(i, -0.9, 8.62), top(i + 1, -0.9, 8.62), 0.34, 0.085);
@@ -202,7 +202,7 @@
   function signs() {
     // 1) 단지 정문 간판 (동쪽을 봄)
     (function mainSign() {
-      var g = MV.group(MV.root, -87.4, 0, 10.0, 0);
+      var g = MV.group(MV.root, -77.4, 0, 10.0, 0);
       [-1.9, 1.9].forEach(function (x) {
         MV.cyl(g, 0.11, 0.13, 3.4, 0x8a6642, x, 1.7, 0, { seg: 8, rough: 0.9 });
       });
@@ -254,7 +254,7 @@
     MV.ribbon(MV.root, pts, 3.0, 0.012, 0xb9cf90, { closed: true, rough: 1 });
     // 가운데 관리 도로
     MV.ribbon(MV.root, [[FIELD.x0 + 0.5, 0.8], [FIELD.x1 - 0.2, 0.8]], 1.5, 0.024, 0xd9c9a4, { rough: 0.96 });
-    MV.ribbon(MV.root, [[FIELD.x1 - 0.2, 0.8], [-87.0, 2.2], [-85.0, 5.0]], 1.5, 0.022, 0xd9c9a4, { rough: 0.96 });
+    MV.ribbon(MV.root, [[FIELD.x1 - 0.2, 0.8], [FIELD.x1 + 1.0, 2.2], [FIELD.x1 + 3.0, 5.0]], 1.5, 0.022, 0xd9c9a4, { rough: 0.96 });
     // 울타리
     var fenceCols = MV.mat(0xcfd6cf, { metal: 0.4, rough: 0.6 });
     var per = MV.roundedRectPoints(FIELD.x0 - 0.4, FIELD.x1 + 0.4, FIELD.z0 + 2.2, FIELD.z1 - 2.2, 4.5, 3.2);
@@ -271,7 +271,7 @@
       }
     }
     // 인버터 함 2대
-    [[-90.6, -2.6], [-90.6, 3.4]].forEach(function (p) {
+    [[-80.6, -2.6], [-80.6, 3.4]].forEach(function (p) {
       var g = MV.group(MV.root, p[0], 0, p[1], Math.PI / 2);
       MV.box(g, 1.5, 1.4, 0.9, null, 0, 0.7, 0, { material: MV.mat(0xdbe3e0, { rough: 0.7 }) });
       MV.box(g, 1.6, 0.1, 1.0, null, 0, 1.45, 0, { material: MV.mat(0x8d9a9c, { rough: 0.6 }) });

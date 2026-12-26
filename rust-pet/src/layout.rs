@@ -247,14 +247,15 @@ pub fn factory_door() -> (f32, f32) {
 // ---------------------------------------------------------------- 태양광 발전 단지(서쪽)
 
 /// 태양광 패널 단지 범위 — 서쪽 끝, 마을과 타원 트랙의 서쪽.
-pub const SOLAR_X0: f32 = -110.0;
-pub const SOLAR_X1: f32 = -88.0;
+/// v5.7.2 — 외곽 4차선 순환 도로가 서쪽 강변과 단지 사이로 지나갈 수 있게 단지를 10m 동쪽으로 옮겼다(mirae.js/solar.js FIELD 와 같은 값).
+pub const SOLAR_X0: f32 = -100.0;
+pub const SOLAR_X1: f32 = -78.0;
 pub const SOLAR_Z0: f32 = -32.0;
 pub const SOLAR_Z1: f32 = 32.0;
 /// 패널 열 수(시안과 같은 11열).
 pub const SOLAR_ROWS: usize = 11;
 /// 배전실(협동조합 배전) 중심.
-pub const SOLAR_SUB: (f32, f32) = (-96.0, -30.2);
+pub const SOLAR_SUB: (f32, f32) = (-86.0, -30.2);
 /// 공장 수전실(전력을 받는 곳).
 pub fn coop_intake() -> (f32, f32) {
     (FACTORY_CX + FACTORY_HALF_W - 0.6, FACTORY_CZ + FACTORY_HALF_D + 0.8)
@@ -1673,7 +1674,7 @@ pub fn scenery() -> &'static Scenery {
             trees.push((TRACK_CX + dx, TRACK_CZ + dz, s));
         }
         // 자동차 서킷 안쪽 잔디 숲
-        for (x, z, s) in [(-78.0, 0.0, 0.9), (-74.0, 12.0, 0.8), (-73.0, -12.0, 0.82), (-82.0, 0.5, 0.8)] {
+        for (x, z, s) in [(-68.0, 0.0, 0.9), (-64.5, 12.0, 0.8), (-63.5, -12.0, 0.82), (-71.0, 0.5, 0.8)] {
             trees.push((x, z, s));
         }
         // 대지 가장자리 숲 — 위·아래 줄
@@ -2203,7 +2204,7 @@ pub fn road_lines() -> Vec<Vec<(f32, f32)>> {
     lines.push(vec![(3.0, 28.5), garage_stand(), shop_stand(), (20.0, 28.5)]);
     // 9) 차고 → 공장 문 → 태양광 단지
     lines.push(vec![(-52.4, 0.0), (-56.0, -14.0), (-66.0, -28.0), factory_door()]);
-    lines.push(vec![(-66.0, -28.0), (-74.0, -20.0), (-82.0, -8.0), (-84.0, 4.0), (-80.0, 16.0), (-70.0, 20.0), (-62.0, 18.0)]);
+    lines.push(vec![(-66.0, -28.0), (-71.0, -21.0), (-75.0, -10.0), (-76.5, 2.0), (-74.5, 14.0), (-70.0, 20.0), (-62.0, 18.0)]);
     lines.push(vec![factory_door(), (-84.0, -34.0), (SOLAR_SUB.0 + 2.5, SOLAR_SUB.1 + 1.5)]);
     lines.push(vec![
         (SOLAR_SUB.0 + 2.5, SOLAR_SUB.1 + 1.5),
@@ -2238,9 +2239,10 @@ pub fn road_lines() -> Vec<Vec<(f32, f32)>> {
     // 15) 항구 — 태양광 단지 길에서 강 기슬 부두까지 (v4.2.0)
     lines.push(vec![
         (SOLAR_X1 - 4.4, -18.0),
-        (-98.0, -34.0),
-        (-103.0, -50.0),
-        (-107.0, -60.0),
+        (SOLAR_X1 - 3.0, -34.0),
+        (-96.0, -44.0),
+        (-103.0, -52.0),
+        (-107.0, -62.0),
         harbor_stand(),
     ]);
     lines.push(vec![harbor_stand(), (HARBOR_QUAY.1 + 0.6, -69.0)]);

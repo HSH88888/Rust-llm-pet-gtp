@@ -401,6 +401,39 @@
   };
 
   /**
+   * v5.7.2 — 차량용 바닥 그림자(contact/blob shadow) 하나 — 지오메트리·재질·텍스처를 모든 차량이 **공유**한다.
+   *  태양 그림자 지도는 20프레임/0.6m 마다만 갱신되므로 빠른 레이싱카·버스·열차를 거기 넣으면 이전 자리에
+   *  잔상 그림자가 남는다. 그런 차량은 castShadow=false 로 두고, 차체 그룹의 자식으로 이 그림자를 붙여 1:1 따라가게 한다.
+   */
+  var blobGeo = null, blobMat = null;
+  MV.blobShadow = function (parent, w, d, y) {
+    if (!blobGeo) {
+      blobGeo = new T.PlaneGeometry(1, 1);
+      var c = document.createElement('canvas'); c.width = c.height = 64;
+      var x = c.getContext('2d');
+      var gr = x.createRadialGradient(32, 32, 3, 32, 32, 32);
+      gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(.58, 'rgba(255,255,255,.82)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 64, 64);
+      var tex = new T.CanvasTexture(c);
+      blobMat = new T.MeshBasicMaterial({ color: 0x0a0f16, map: tex, transparent: true, opacity: .42, depthWrite: false });
+    }
+    var m = new T.Mesh(blobGeo, blobMat);
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = y === undefined ? .03 : y;
+    m.scale.set(w, d, 1);
+    m.castShadow = false; m.receiveShadow = false; m.renderOrder = 2;
+    parent.add(m);
+    return m;
+  };
+
+  /** 빠진 메시가 태양 그림자 지도에 들어가지 않게 — 차체 그룹 전체를 그림자 캐스트에서 뺀다. */
+  MV.noShadowCast = function (root) {
+    if (!root || !root.traverse) return root;
+    root.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
+    return root;
+  };
+
+  /**
    * 리그(로봇) 하나 굽기 — 애니메이션 단위(그룹) 안쪽의 고정 조각만 합친다.
    * 눈동자·안테나 끝·바퀴처럼 **개별로 움직이는 조각**은 skip 에 넣어 남긴다.
    */

@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.7.1 — 웹 HUD (hud.js)
+ * 러스트 펫 GTP v5.7.2 — 웹 HUD (hud.js)
  *
  * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
  *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼

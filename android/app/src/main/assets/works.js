@@ -471,6 +471,9 @@
     g.userData.steer = steer;
     g.userData.rim = rim;
     g.userData.wheelBase = 1.44;                    // 앞·뒤 바퀴 축 간격(m)
+    // v5.7.2 — 빠르게 달리는 카트는 태양 그림자 지도에서 빼고(잔상 그림자 0) 차체에 딸린 바닥 그림자로 대신한다.
+    MV.noShadowCast(g);
+    MV.blobShadow(g, 3.0, 1.9, .035);
     (parent || MV.root).add(g);
     return g;
   };
@@ -1166,7 +1169,7 @@
   //  · 순환 산책로 · 나무 데크 전망대 · 원두막 쉼터 · 벤치 · 이정표 · '산림욕장' 안내판
   //  · 나무 20종(수형·색감·수피가 다름)과 꽃 5종을 심는다.
   //  바닥·나무·표지판은 모두 정적이라 전역 굽기(MV.bakeStatic)가 몇 메시로 합친다.
-  var PARK = { x0: 96, x1: 166, z0: 14, z1: 86 };
+  var PARK = { x0: 98, x1: 166, z0: 14, z1: 86 };
 
   function dist2poly(px, pz, path) {
     var best = 1e9;

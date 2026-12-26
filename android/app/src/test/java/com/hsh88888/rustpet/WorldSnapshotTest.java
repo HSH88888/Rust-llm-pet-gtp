@@ -42,7 +42,7 @@ public class WorldSnapshotTest {
 
     @Test
     public void parsesAutonomousBusesAndLedgerShowsAutonomousMode() {
-        String json = "{\"ok\":true,\"version\":\"5.7.1\",\"tick\":3,\"clock\":4660,\"selected\":0,"
+        String json = "{\"ok\":true,\"version\":\"5.7.2\",\"tick\":3,\"clock\":4660,\"selected\":0,"
                 + "\"summary\":\"요약\",\"pets\":[],"
                 + "\"transit\":{\"free\":true,\"busRides\":0,\"trainRides\":0,\"shift\":\"교대 준비 · 🤖 자율주행\","
                 + "\"nightShift\":false,\"autonomous\":true,\"handoverSeconds\":150,\"autonomousCount\":4,"

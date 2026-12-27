@@ -1,4 +1,6 @@
-//! v5.8.1 — 🚀 로켓 마을: 미래시 동쪽 새 부지(옛 직선 운하 없음 — 평지).
+//! v5.8.2 — 🚀 로켓 마을: 미래시 동쪽 새 부지(옛 직선 운하 없음 — 평지).
+//! v5.8.2 — ② 주거 단지를 **에코 헥사 콜로니**로 바꿨다: 중심 유리 천문 돔·태양광 날개·미니 로켓 분수 광장,
+//!   그 둘레에 6개 헥사 마당(마당마다 연못 하나 + 흰 캡슐 모듈 집 8채 = 48채)과 중심가 사택 2채 = 50채.
 //!
 //! * **자율 주민 50명**(번호 200~249) — 기존 200마리 뒤에 붙어 번호를 바꾸지 않는다.
 //! * **하루 1회 재사용 로켓 발사·수직 착륙** — 게임 하루(7,200초, 06:00 시작)의 10:00(t=1200)에
@@ -90,13 +92,47 @@ pub const TOWER: (f32, f32) = (1280.0, -168.0);
 /// ④ 관제·지원 시설 — 미래시 연구단지와 연계
 pub const CONTROL_DOME: (f32, f32) = (1140.0, -215.0);
 pub const HANGAR: (f32, f32) = (1190.0, -248.0);
-/// ② 로켓 마을 주거 단지 — 광장 중심과 두 고리(안 30채 · 바깥 20채 = 50채)
-pub const VILLAGE_CX: f32 = 1108.0;
-pub const VILLAGE_CZ: f32 = 40.0;
-pub const VILLAGE_PLAZA_R: f32 = 19.0;
-pub const INNER_RING: f32 = 42.0;
-pub const OUTER_RING: f32 = 62.0;
-pub const INNER_HOUSES: usize = 30;
+/// ② 에코 헥사 콜로니 — 중심 유리 천문 돔 + 6개 헥사 마당(마당마다 8채 = 48채) + 중심가 2채 = 50채.
+///   좌표는 화면 `rocket.js` 의 `R` 상수와 1:1 이다(v5.8.2).
+pub const VILLAGE_CX: f32 = 1128.0;
+pub const VILLAGE_CZ: f32 = 36.0;
+/// 헥사 마당 6개 — 마을 중심에서 63m 떨어져 60° 간격, 첫 마당은 30°(남동쪽) 방위.
+pub const POD_COUNT: usize = 6;
+pub const POD_DIST: f32 = 63.0;
+pub const POD_ANGLE0: f32 = std::f32::consts::PI / 6.0;
+/// 마당 울타리 육각형의 외접 반지름(안쪽 반지름 22.2m)
+pub const POD_HEX_R: f32 = 25.6;
+/// 마당 한가운데 연못과 그 둘레 산책로
+pub const POD_POND_R: f32 = 5.0;
+pub const POD_POND_RIM: f32 = 0.5;
+pub const POD_WALK_R: f32 = 7.6;
+/// 마당 중심에서 집 중심까지 — 8채가 45° 간격, 입구에서 ±22.5° 비켜 선다.
+pub const HOUSE_RING: f32 = 16.5;
+pub const HOUSES_PER_POD: usize = 8;
+pub const POD_HOUSES: usize = POD_COUNT * HOUSES_PER_POD; // 48채
+/// 중심 돔 광장 좌우(남쪽 대각)의 천문 관측 사택 2채 — 합계 50채
+pub const HUB_HOUSES: usize = 2;
+pub const HUB_HOUSE_R: f32 = 33.0;
+pub const HUB_HOUSE_A: f32 = 16.0 * std::f32::consts::PI / 180.0;
+/// 중심 유리 천문 돔 기단·광장·바깥 순환 산책로·미니 온실
+pub const DOME_R: f32 = 15.6;
+pub const PLAZA_R: f32 = 28.0;
+pub const RING_R: f32 = 92.0;
+pub const GREENHOUSE_COUNT: usize = 6;
+pub const GREENHOUSE_R: f32 = 101.0;
+pub const GREENHOUSE_BODY: f32 = 2.4;
+/// 돔 남쪽 미니 로켓 분수와 돔 좌우를 지키는 미니 로켓 조각상 2개
+pub const FOUNTAIN_OFFSET: f32 = 21.8;
+pub const FOUNTAIN_R: f32 = 4.4;
+/// 중심 허브 장애물 — 유리 돔(남쪽 입구·계단 포함)과 그 앞 분수를 **남쪽으로 볼록한 캡슐 하나**로 막는다.
+/// (원 두 개를 따로 막으면 겹치는 틈에서 밀어내기가 엇갈려 로봇이 끼었다 — v5.8.2)
+pub const HUB_CAPSULE_R: f32 = 17.2;
+pub const HUB_CAPSULE_S: f32 = 10.0;
+pub const FLANK_ROCKET_A: f32 = 138.0 * std::f32::consts::PI / 180.0;
+pub const FLANK_ROCKET_R: f32 = 20.5;
+pub const FLANK_ROCKET_BODY: f32 = 1.5;
+/// 집 중심에서 현관 앞 자리까지(안쪽으로)
+pub const DOOR_OFFSET: f32 = 3.4;
 /// ③ 교통 허브
 pub const TRAIN_STATION: (f32, f32) = (1066.0, -212.0);
 pub const GONDOLA_MIRAE: (f32, f32) = (934.0, -150.0);
@@ -107,30 +143,147 @@ pub const BUS_STOP: (f32, f32) = (1122.0, -119.0);
 /// 로켓 마을 발사대 광장(주민 관람 자리)
 pub const VIEW_DECK: (f32, f32) = (1210.0, -150.0);
 
-/// 로켓 마을 주민 k(0~49)의 집 방위 — 안쪽 고리 30채, 바깥 고리 20채.
+/// 헥사 마당 p(0~5)의 방위 — 30° + p×60° (0 = 남쪽 +z, 90° = 동쪽 +x).
+pub fn pod_angle(p: usize) -> f32 {
+    POD_ANGLE0 + p as f32 * TAU / POD_COUNT as f32
+}
+
+/// 헥사 마당 p 의 중심.
+pub fn pod_center(p: usize) -> (f32, f32) {
+    let a = pod_angle(p);
+    (VILLAGE_CX + POD_DIST * a.sin(), VILLAGE_CZ + POD_DIST * a.cos())
+}
+
+/// 마당 밖 미니 유리 온실 j(0~5)의 중심 — 마당과 같은 6방위, 반지름 GREENHOUSE_R.
+pub fn greenhouse_center(j: usize) -> (f32, f32) {
+    let a = pod_angle(j);
+    (VILLAGE_CX + GREENHOUSE_R * a.sin(), VILLAGE_CZ + GREENHOUSE_R * a.cos())
+}
+
+/// 중심가 사택 i(0 = 동쪽, 1 = 서쪽)의 방위와 중심 — 광장 남쪽 대각으로 마주 본다.
+pub fn hub_house_angle(i: usize) -> f32 {
+    if i == 0 { HUB_HOUSE_A } else { -HUB_HOUSE_A }
+}
+
+pub fn hub_house_center(i: usize) -> (f32, f32) {
+    let a = hub_house_angle(i);
+    (VILLAGE_CX + HUB_HOUSE_R * a.sin(), VILLAGE_CZ + HUB_HOUSE_R * a.cos())
+}
+
+/// 미니 로켓 조각상 side(0 = 동쪽 138°, 1 = 서쪽 222°)의 자리.
+pub fn flank_rocket(side: usize) -> (f32, f32) {
+    let a = if side == 0 { FLANK_ROCKET_A } else { -FLANK_ROCKET_A };
+    (VILLAGE_CX + FLANK_ROCKET_R * a.sin(), VILLAGE_CZ + FLANK_ROCKET_R * a.cos())
+}
+
+/// 돔 남쪽 미니 로켓 분수의 자리.
+pub fn fountain() -> (f32, f32) {
+    (VILLAGE_CX, VILLAGE_CZ + FOUNTAIN_OFFSET)
+}
+
+/// 집 k(0~49)가 바라보는 쪽의 방위 — 마당 중심(중심가 2채는 마을 중심)에서 집을 향하는 각.
+/// k = 0..47 은 마당 p = k/8 의 8채(입구에서 ±22.5°, 45° 간격), 48·49 는 중심가 사택.
 pub fn angle(k: usize) -> f32 {
-    if k < INNER_HOUSES {
-        (k as f32 + 0.5) * TAU / INNER_HOUSES as f32
+    if k < POD_HOUSES {
+        let p = k / HOUSES_PER_POD;
+        let j = k % HOUSES_PER_POD;
+        pod_angle(p) + std::f32::consts::PI + std::f32::consts::PI / HOUSES_PER_POD as f32
+            + j as f32 * TAU / HOUSES_PER_POD as f32
     } else {
-        ((k - INNER_HOUSES) as f32 + 0.5) * TAU / (COUNT - INNER_HOUSES) as f32 + 0.13
+        hub_house_angle(k - POD_HOUSES)
     }
 }
 
-pub fn ring_radius(k: usize) -> f32 {
-    if k < INNER_HOUSES { INNER_RING } else { OUTER_RING }
+/// 집 k 가 속한 울타리의 중심(마당 중심 또는 마을 중심)과 그 반지름.
+pub fn pivot(k: usize) -> ((f32, f32), f32) {
+    if k < POD_HOUSES {
+        (pod_center(k / HOUSES_PER_POD), HOUSE_RING)
+    } else {
+        ((VILLAGE_CX, VILLAGE_CZ), HUB_HOUSE_R)
+    }
 }
 
-/// 집 k 의 중심과 현관 앞(광장을 바라보는 쪽) 자리.
+/// 집 k 의 중심과 현관 앞(마당 연못·광장을 바라보는 쪽) 자리.
 pub fn home(k: usize) -> (f32, f32) {
+    let ((cx, cz), r) = pivot(k);
     let a = angle(k);
-    let r = ring_radius(k);
-    (VILLAGE_CX + r * a.sin(), VILLAGE_CZ + r * a.cos())
+    (cx + r * a.sin(), cz + r * a.cos())
 }
 
 pub fn door(k: usize) -> (f32, f32) {
+    let ((cx, cz), r) = pivot(k);
     let a = angle(k);
-    let r = ring_radius(k) - 3.4;
-    (VILLAGE_CX + r * a.sin(), VILLAGE_CZ + r * a.cos())
+    let rd = r - DOOR_OFFSET;
+    (cx + rd * a.sin(), cz + rd * a.cos())
+}
+
+/// 중심 허브 캡슐까지의 거리 — 돔 중심에서 남쪽 입구·분수 쪽으로 10m 뻗은 선분에서 잰다.
+pub fn hub_distance(x: f32, z: f32) -> f32 {
+    let cz = z.clamp(VILLAGE_CZ, VILLAGE_CZ + HUB_CAPSULE_S);
+    (x - VILLAGE_CX).hypot(z - cz)
+}
+
+/// 이 자리가 연못·돔·집·온실 같은 구조물 안인가(로봇이 설 수 없는 자리).
+/// 화면 `rocket.js` 가 세우는 구조물과 같은 반지름 목록이다.
+pub fn blocked(x: f32, z: f32) -> bool {
+    for k in 0..COUNT {
+        let (hx, hz) = home(k);
+        if (x - hx).hypot(z - hz) < 2.8 { return true; }
+    }
+    for p in 0..POD_COUNT {
+        let (px, pz) = pod_center(p);
+        if (x - px).hypot(z - pz) < POD_POND_R + POD_POND_RIM + 0.2 { return true; }
+    }
+    // 중심 허브(돔 + 남쪽 입구·계단 + 분수 캡슐) · 좌우 미니 로켓 · 미니 온실
+    if hub_distance(x, z) < HUB_CAPSULE_R { return true; }
+    for side in 0..2 {
+        let (sx, sz) = flank_rocket(side);
+        if (x - sx).hypot(z - sz) < FLANK_ROCKET_BODY + 0.2 { return true; }
+    }
+    for j in 0..GREENHOUSE_COUNT {
+        let (gx, gz) = greenhouse_center(j);
+        if (x - gx).hypot(z - gz) < GREENHOUSE_BODY + 0.4 { return true; }
+    }
+    false
+}
+
+/// 로봇 몸(반지름 0.36m)을 구조물 밖으로 부드럽게 밀어낸다 — 원통 사이를 미끄러져 돈다.
+pub fn push_out(p: &mut [f32; 3]) {
+    const BODY: f32 = 0.36;
+    fn one(p: &mut [f32; 3], cx: f32, cz: f32, r: f32) {
+        let dx = p[0] - cx;
+        let dz = p[2] - cz;
+        let d = (dx * dx + dz * dz).sqrt();
+        let min = r + BODY;
+        if d < min {
+            if d < 1e-4 {
+                p[0] = cx + min;
+            } else {
+                p[0] = cx + dx / d * min;
+                p[2] = cz + dz / d * min;
+            }
+        }
+    }
+    for _ in 0..2 {
+        for k in 0..COUNT {
+            let (hx, hz) = home(k);
+            one(p, hx, hz, 2.8);
+        }
+        for pd in 0..POD_COUNT {
+            let (px, pz) = pod_center(pd);
+            one(p, px, pz, POD_POND_R + POD_POND_RIM + 0.2);
+        }
+        let cz = p[2].clamp(VILLAGE_CZ, VILLAGE_CZ + HUB_CAPSULE_S);
+        one(p, VILLAGE_CX, cz, HUB_CAPSULE_R);
+        for side in 0..2 {
+            let (sx, sz) = flank_rocket(side);
+            one(p, sx, sz, FLANK_ROCKET_BODY + 0.2);
+        }
+        for j in 0..GREENHOUSE_COUNT {
+            let (gx, gz) = greenhouse_center(j);
+            one(p, gx, gz, GREENHOUSE_BODY + 0.4);
+        }
+    }
 }
 
 // ---------------------------------------------------------------- 로켓 하루 1회 발사 사이클
@@ -384,6 +537,202 @@ mod tests {
             assert!(on_rocket_land(dx, dz), "현관 {k}");
             assert!(homes.insert(((hx * 10.0) as i32, (hz * 10.0) as i32)));
             assert_eq!((w.pets[FIRST + k].home_x, w.pets[FIRST + k].home_z), (dx, dz));
+        }
+        // v5.8.2 — 6개 헥사 마당 × 8채(48) + 중심가 사택 2채 = 50채.
+        assert_eq!(POD_COUNT * HOUSES_PER_POD + HUB_HOUSES, COUNT);
+    }
+
+    #[test]
+    fn eco_hexa_colony_has_six_hex_pods_two_hub_houses_and_no_overlap() {
+        assert_eq!(COUNT, 50);
+        assert_eq!(POD_COUNT, 6);
+        assert_eq!(POD_HOUSES, 48);
+        assert_eq!(POD_HOUSES + HUB_HOUSES, COUNT);
+        // 6개 헥사 마당은 마을 중심에서 63m, 60° 간격으로 정육각형을 이룬다.
+        for p in 0..POD_COUNT {
+            let (px, pz) = pod_center(p);
+            let (qx, qz) = pod_center((p + 1) % POD_COUNT);
+            assert!(on_rocket_land(px, pz), "마당 {p}");
+            assert!(((px - VILLAGE_CX).hypot(pz - VILLAGE_CZ) - POD_DIST).abs() < 1e-3);
+            assert!(((px - qx).hypot(pz - qz) - POD_DIST).abs() < 1e-3, "이웃한 마당 간격 = 63m 정육각형");
+            assert!((px - VILLAGE_CX).hypot(pz - VILLAGE_CZ) - POD_HEX_R > PLAZA_R, "마당이 광장과 겹친다");
+            // 마당 안 8채: 마당 중심에서 HOUSE_RING, 45° 간격, 입구에서 ±22.5° 비켜, 연못·울타리와 겹침 0.
+            let mut angs = Vec::new();
+            for j in 0..HOUSES_PER_POD {
+                let k = p * HOUSES_PER_POD + j;
+                let (hx, hz) = home(k);
+                let (dx, dz) = door(k);
+                let rh = (hx - px).hypot(hz - pz);
+                assert!((rh - HOUSE_RING).abs() < 1e-3);
+                assert!(((dx - px).hypot(dz - pz) - (HOUSE_RING - DOOR_OFFSET)).abs() < 1e-3);
+                assert!(rh - 2.8 > POD_POND_R + POD_POND_RIM + 1.0, "집 {k} 이 연못과 겹친다");
+                assert!(rh + 2.8 < POD_HEX_R, "집 {k} 이 울타리 밖");
+                assert!(!blocked(dx, dz), "현관 {k} 이 막혔다");
+                assert!(on_rocket_land(hx, hz) && on_rocket_land(dx, dz));
+                angs.push(angle(k).rem_euclid(TAU));
+            }
+            angs.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            for j in 1..HOUSES_PER_POD {
+                assert!((angs[j] - angs[j - 1] - TAU / HOUSES_PER_POD as f32).abs() < 1e-3, "집 간격 45°");
+            }
+            let entry = (pod_angle(p) + std::f32::consts::PI).rem_euclid(TAU);
+            // 입구 길(마당 중심 쪽)에서 가장 가까운 집이 정확히 ±22.5° — 입구를 막지 않는다.
+            let mut nearest = f32::MAX;
+            for a in &angs {
+                let d = (a - entry).rem_euclid(TAU);
+                nearest = nearest.min(d.min(TAU - d));
+            }
+            assert!((nearest - std::f32::consts::FRAC_PI_8).abs() < 1e-2, "입구에서 {nearest}");
+            // 마당 입구 길 — 광장 가장자리(r=28)에서 마당 안쪽 연못 산책로(r=54.2)까지 집에 막히지 않는다.
+            for i in 1..20 {
+                let r = PLAZA_R + (POD_DIST - POD_WALK_R - PLAZA_R) * i as f32 / 20.0;
+                let x = VILLAGE_CX + r * pod_angle(p).sin();
+                let z = VILLAGE_CZ + r * pod_angle(p).cos();
+                assert!(!blocked(x, z), "마당 {p} 입구 길이 막혔다 (r={r:.1})");
+            }
+        }
+        // 중심가 사택 2채 — 좌우 대칭, 광장 밖·마당과 겹침 0.
+        let (e0x, _) = hub_house_center(0);
+        let (e1x, _) = hub_house_center(1);
+        assert!((e0x - VILLAGE_CX + (e1x - VILLAGE_CX)).abs() < 1e-3, "좌우 대칭");
+        for k in POD_HOUSES..COUNT {
+            let (hx, hz) = home(k);
+            let (dx, dz) = door(k);
+            let rh = (hx - VILLAGE_CX).hypot(hz - VILLAGE_CZ);
+            assert!((rh - HUB_HOUSE_R).abs() < 1e-3);
+            assert!(rh > PLAZA_R + 2.0);
+            assert!(!blocked(dx, dz), "중심가 현관 {k}");
+            assert!(blocked(hx, hz) && on_rocket_land(hx, hz));
+        }
+        // 50채 모두 서로 5.5m 이상 떨어진다(집끼리 겹침 0).
+        for a in 0..COUNT {
+            for b in (a + 1)..COUNT {
+                let (ax, az) = home(a);
+                let (bx, bz) = home(b);
+                assert!((ax - bx).hypot(az - bz) >= 5.5, "집 {a}·{b} 겹침");
+            }
+        }
+        // 연못 6·유리 돔·미니 로켓 분수·좌우 미니 로켓·온실 6 — 모두 로켓 마을 땅 안, 장애물.
+        for p in 0..POD_COUNT {
+            let (px, pz) = pod_center(p);
+            assert!(blocked(px, pz) && on_rocket_land(px, pz), "연못 {p}");
+            let (gx, gz) = greenhouse_center(p);
+            assert!(blocked(gx, gz) && on_rocket_land(gx, gz), "온실 {p}");
+        }
+        assert!(blocked(VILLAGE_CX, VILLAGE_CZ), "돔 중심");
+        let (fx, fz) = fountain();
+        assert!(blocked(fx, fz) && on_rocket_land(fx, fz), "분수");
+        for side in 0..2 {
+            let (sx, sz) = flank_rocket(side);
+            assert!(blocked(sx, sz) && on_rocket_land(sx, sz), "미니 로켓 {side}");
+        }
+        // 기존 시설과 겹침 0 — 발사대·착륙장·전망 광장·버스 정류장·역·곤돌라 승강장·격납고·관제 돔.
+        let others = [
+            ("발사대", LAUNCH_PAD, LAUNCH_PAD_R + 4.0),
+            ("착륙장", LANDING_PAD, LANDING_PAD_R + 4.0),
+            ("전망 광장", VIEW_DECK, 13.0),
+            ("버스 정류장", BUS_STOP, 11.0),
+            ("로켓마을역", TRAIN_STATION, 16.0),
+            ("곤돌라 승강장", GONDOLA_ROCKET, 11.0),
+            ("격납고", HANGAR, 22.0),
+            ("관제 돔", CONTROL_DOME, 15.0),
+        ];
+        for k in 0..COUNT {
+            let (hx, hz) = home(k);
+            for (name, c, r) in others {
+                assert!((hx - c.0).hypot(hz - c.1) > r, "집 {k} 이 {name} 과 겹친다");
+            }
+        }
+        // 버스 4차선 길(대순환 노선) 위에 집·마당·순환 산책로가 서지 않는다.
+        let bus = crate::world::bus_route_points();
+        for p in 0..POD_COUNT {
+            let (px, pz) = pod_center(p);
+            for q in bus.iter() {
+                assert!((px - q.0).hypot(pz - q.2) > POD_HEX_R + 4.0, "마당 {p} 이 버스길 위");
+            }
+        }
+        // 바깥 순환 산책로(반지름 92m)와 마당 연못 둘레 산책로는 어느 점도 막히지 않는다.
+        for i in 0..180 {
+            let a = i as f32 * TAU / 180.0;
+            let x = VILLAGE_CX + RING_R * a.sin();
+            let z = VILLAGE_CZ + RING_R * a.cos();
+            assert!(on_rocket_land(x, z), "순환 산책로가 땅 밖 ({x:.1},{z:.1})");
+            assert!(!blocked(x, z), "순환 산책로가 막혔다 ({x:.1},{z:.1})");
+            for q in bus.iter() {
+                assert!((x - q.0).hypot(z - q.2) > 8.0, "순환 산책로가 버스길과 겹친다");
+            }
+        }
+        for p in 0..POD_COUNT {
+            let (px, pz) = pod_center(p);
+            for i in 0..36 {
+                let a = i as f32 * TAU / 36.0;
+                assert!(!blocked(px + POD_WALK_R * a.sin(), pz + POD_WALK_R * a.cos()), "마당 {p} 연못 산책로 막힘");
+            }
+        }
+    }
+
+    #[test]
+    fn rocket_residents_walk_the_hex_colony_without_entering_ponds_or_walls() {
+        // 30분(1초 틱 1,800번) 동안 로켓 주민 50명이 새 헥사 콜로니 안에서만 걷고,
+        // 연못·유리 돔·집·온실·분수 안으로 들어가지 않는지 확인한다.
+        let mut w = World::new();
+        let mut away = 0usize;
+        let mut in_pod = [0usize; POD_COUNT];
+        let mut pond_walk = 0usize;
+        for _ in 0..1800 {
+            w.tick(1.0);
+            for i in FIRST..ACTOR_COUNT {
+                let p = &w.pets[i];
+                assert!(on_rocket_land(p.pos[0], p.pos[2]), "{i}번 로켓 주민이 땅 밖: {:?}", p.pos);
+                assert!(!blocked(p.pos[0], p.pos[2]), "{i}번이 연못·돔·집·온실 안: {:?} ({})", p.pos, p.hint);
+            }
+            for k in 0..COUNT {
+                let p = &w.pets[FIRST + k];
+                if (p.pos[0] - p.home_x).hypot(p.pos[2] - p.home_z) > 6.0 { away += 1; }
+                for pod in 0..POD_COUNT {
+                    let (px, pz) = pod_center(pod);
+                    let d = (p.pos[0] - px).hypot(p.pos[2] - pz);
+                    if d < POD_WALK_R + 2.2 {
+                        in_pod[pod] += 1;
+                        if d > POD_POND_R + POD_POND_RIM + 0.3 && d < POD_WALK_R + 0.8 { pond_walk += 1; }
+                    }
+                }
+            }
+        }
+        assert!(away > 100, "로켓 주민이 집을 떠나 걷지 않았다: {away}");
+        assert!(in_pod.iter().all(|&n| n > 0), "모든 헥사 마당이 산책로로 쓰여야 한다: {in_pod:?}");
+        assert!(pond_walk > 50, "연못 둘레 산책로를 걷는 장면이 적다: {pond_walk}");
+    }
+
+    #[test]
+    fn old_ring_v17_save_maps_rocket_homes_into_the_hex_colony() {
+        // v5.8.1 까지의 v17 세이브: 로켓 주민의 집은 (1108,40) 둘레 두 고리(42m·62m)에 있었다.
+        let mut old = World::new();
+        for k in 0..COUNT {
+            let i = FIRST + k;
+            let a = if k < 30 { (k as f32 + 0.5) * TAU / 30.0 } else { ((k - 30) as f32 + 0.5) * TAU / 20.0 + 0.13 };
+            let r = if k < 30 { 42.0 } else { 62.0 };
+            let (hx, hz) = (1108.0 + (r - 3.4) * a.sin(), 40.0 + r * a.cos());
+            old.pets[i].home_x = hx;
+            old.pets[i].home_z = hz;
+            old.pets[i].pos = [hx, 0.0, hz];
+            old.pets[i].at_home = k % 3 == 0;
+            old.pets[i].wallet.money = 5_000_000 + k as i64;
+        }
+        let bytes = crate::store::encode_world_as(&old, 17);
+        let back = crate::store::decode_world(&bytes).expect("v17 로드");
+        assert_eq!(back.pets.len(), 250);
+        for k in 0..COUNT {
+            let p = &back.pets[FIRST + k];
+            let (dx, dz) = door(k);
+            assert_eq!((p.home_x, p.home_z), (dx, dz), "집 {k}");
+            assert!(on_rocket_land(p.pos[0], p.pos[2]) && !blocked(p.pos[0], p.pos[2]), "{k}번 자리가 막혔다: {:?}", p.pos);
+            if p.at_home {
+                assert_eq!((p.pos[0], p.pos[2]), (dx, dz), "집에 있던 로봇은 새 현관으로");
+            }
+            // 잔고는 그대로, 새 연못·돔에 갇히거나 다른 도시로 튀지 않는다.
+            assert_eq!(p.wallet.money, 5_000_000 + k as i64);
+            assert!(on_rocket_land(p.pos[0], p.pos[2]));
         }
     }
 

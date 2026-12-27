@@ -340,7 +340,7 @@
       }
       // v5.8.0 — 🚀 로켓 마을 시점들
       if(name==='rocket'){Object.assign(cam,{tx:1186,tz:-45,ty:6,dist:255,az:-0.55,el:.62});return true;}
-      if(name==='rocketVillage'){Object.assign(cam,{tx:1108,tz:40,ty:2,dist:135,az:-0.45,el:.55});return true;}
+      if(name==='rocketVillage'){Object.assign(cam,{tx:1128,tz:36,ty:4,dist:215,az:-0.42,el:.56});return true;}
       if(name==='rocketPad'){Object.assign(cam,{tx:1235,tz:-165,ty:18,dist:120,az:-0.6,el:.32});return true;}
       if(name==='rocketGondola'){Object.assign(cam,{tx:996,tz:-150,ty:10,dist:120,az:-0.4,el:.32});return true;}
       // v5.8.1 — 옛 직선 운하 자리(평지 4차선 도로와 곤돌라). 예전 이름 rocketDock 의 자리를 그대로 쓴다.

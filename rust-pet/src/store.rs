@@ -630,6 +630,42 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
             p.home_z = home_z;
             p.at_home = at_home;
         }
+        // v5.8.2 — 로켓 마을 주거 단지가 에코 헥사 콜로니로 바꿘다. 로켓 주민(200~249)의 보금자리는
+        // 새 50채 현관 좌표로 옮기고, 예전 고리 배치(v5.8.0~5.8.1)에서 저장된 자리가 새 연못·돔·집 안이면
+        // 가장 가까운 새 현관으로 부드럽게 옮긴다(잔고·상태·가구 그대로, v17 형식은 그대로).
+        if tgt >= crate::rocket::FIRST {
+            let k = tgt - crate::rocket::FIRST;
+            let (dx, dz) = crate::rocket::door(k);
+            let yaw = crate::rocket::angle(k) + std::f32::consts::PI;
+            p.home_x = dx;
+            p.home_z = dz;
+            p.home_yaw = yaw;
+            let pos_ok = crate::rocket::on_rocket_land(p.pos[0], p.pos[2])
+                && !crate::rocket::blocked(p.pos[0], p.pos[2]);
+            if p.at_home || !pos_ok {
+                let (tx, tz) = if p.at_home {
+                    (dx, dz)
+                } else {
+                    let mut best = (dx, dz);
+                    let mut bd = f32::MAX;
+                    for j in 0..crate::rocket::COUNT {
+                        let (ax, az) = crate::rocket::door(j);
+                        let d = (ax - pos[0]).powi(2) + (az - pos[2]).powi(2);
+                        if d < bd {
+                            bd = d;
+                            best = (ax, az);
+                        }
+                    }
+                    best
+                };
+                p.pos = [tx, 0.0, tz];
+                p.target = p.pos;
+                p.vel = [0.0; 3];
+                p.yaw = p.home_yaw;
+                p.path.clear();
+                p.path_goal = (tx, tz);
+            }
+        }
         let _ = (home_x, home_z, at_home, pos, vel, yaw);
         p.state_id = state_id;
         p.mood = mood;

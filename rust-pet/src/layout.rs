@@ -2085,9 +2085,9 @@ fn nav_grid() -> &'static NavGrid {
 
 /// 이 자리를 로봇이 설 수 있는가(건물·나무·가로등을 피해서).
 pub fn walkable_at(x: f32, z: f32) -> bool {
-    // v5.8.0 — 로켓 마을(동쪽 강 건너) 땅: 집 50채만 피하면 걷는다.
+    // v5.8.0 — 로켓 마을(동쪽 강 건너) 땅: v5.8.2 에코 헥사 콜로니의 연못·돔·집·온실을 피해서 걷는다.
     if crate::rocket::on_rocket_land(x, z) {
-        return !(0..crate::rocket::COUNT).any(|k| { let (a, b) = crate::rocket::home(k); (a - x).hypot(b - z) < 2.8 });
+        return !crate::rocket::blocked(x, z);
     }
     if x>=465.0 {return on_ground([x,0.,z]) && !(67..167).any(|k|{let (a,b)=crate::east::home(k);(a-x).hypot(b-z)<2.6});}
     let g = nav_grid();

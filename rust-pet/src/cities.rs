@@ -552,10 +552,12 @@ impl World {
                 let rad = self.rocket_rng.range(2.0, 11.0);
                 (Outing::Park, (rocket::VIEW_DECK.0 + rad * a.sin(), rocket::VIEW_DECK.1 + rad * a.cos()))
             } else if r < 0.46 {
-                // 광장 산책 — 광장 둘레(반지름 13~18m)
+                // v5.8.2 — 에코 헥사 콜로니 산책 — 6개 헥사 마당의 연못 둘레 산책로
+                let pod = self.rocket_rng.below(rocket::POD_COUNT);
                 let a = self.rocket_rng.range(0.0, std::f32::consts::TAU);
-                let rad = self.rocket_rng.range(13.0, 18.0);
-                (Outing::Walk, (rocket::VILLAGE_CX + rad * a.sin(), rocket::VILLAGE_CZ + rad * a.cos()))
+                let rad = rocket::POD_WALK_R + self.rocket_rng.range(-0.6, 0.6);
+                let (cx, cz) = rocket::pod_center(pod);
+                (Outing::Walk, (cx + rad * a.sin(), cz + rad * a.cos()))
             } else if r < 0.64 {
                 // 발사대 전망 광장
                 let a = self.rocket_rng.range(0.0, std::f32::consts::TAU);
@@ -576,6 +578,7 @@ impl World {
         let c = self.choices[i];
         let speed = DESIGNS[i].speed.clamp(0.8, 1.8);
         let (mut arrived, mut hint) = (false, String::new());
+        let mut stuck = false;
         {
             let p = &mut self.pets[i];
             let dx = c.point.0 - p.pos[0];
@@ -583,9 +586,27 @@ impl World {
             let d = dx.hypot(dz);
             let step = (speed * dt).min(d);
             if d > 0.001 {
-                let nx = p.pos[0] + dx / d * step;
-                let nz = p.pos[2] + dz / d * step;
+                let (ox, oz) = (p.pos[0], p.pos[2]);
+                let nx = ox + dx / d * step;
+                let nz = oz + dz / d * step;
                 p.pos = [nx, 0.0, nz];
+                // v5.8.2 — 에코 헥사 콜로니의 연못·돔·집·온실은 원통 사이를 미끄러져 지나간다.
+                rocket::push_out(&mut p.pos);
+                let moved = (p.pos[0] - ox).hypot(p.pos[2] - oz);
+                if moved < step * 0.4 && d > 1.0 {
+                    // 목표가 장애물 바로 뒤라 밀리기만 하면 — 접선 방향으로 비켜 돌아간다(짝수·홀수 로봇이 반대쪽으로).
+                    p.blocked += dt;
+                    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+                    p.pos[0] += -dz / d * side * step;
+                    p.pos[2] += dx / d * side * step;
+                    rocket::push_out(&mut p.pos);
+                } else {
+                    p.blocked = (p.blocked - dt * 1.5).max(0.0);
+                }
+                if p.blocked > 3.0 {
+                    p.blocked = 0.0;
+                    stuck = true;
+                }
                 p.yaw = dx.atan2(dz);
                 p.vel = [dx / d * speed, 0.0, dz / d * speed];
             }
@@ -595,7 +616,7 @@ impl World {
             let launching = t >= rocket::COUNTDOWN_START && t <= rocket::DONE_SHOW;
             p.hint = match c.goal {
                 Outing::Home => "로켓 마을 집으로 돌아가는 중",
-                Outing::Walk => "로켓 마을 광장 산책 중",
+                Outing::Walk => "헥사 마당 연못 산책 중",
                 Outing::Park if launching => "🚀 재사용 로켓 발사를 구경하는 중",
                 Outing::Park => "발사대 전망 광장으로 가는 중",
                 Outing::Social => "곤돌라 승강장 쪽으로 가는 중",
@@ -603,8 +624,12 @@ impl World {
                 Outing::Charge => "로켓마을역으로 가는 중",
                 _ => "로켓 마을을 거니는 중",
             }.into();
-            if d - step > 0.6 { return; }
+            if d - step > 0.6 { 
+                if stuck { let v = &mut self.choices[i]; *v = Choice::default(); }
+                return;
+            }
             p.vel = [0.0; 3];
+            p.blocked = 0.0;
             arrived = true;
             hint = p.hint.clone();
         }

@@ -310,7 +310,7 @@ public class WorldSnapshotTest {
 
     @Test
     public void parsesRocketVillageAndLedgerShowsEqualDividend() {
-        String json = "{\"ok\":true,\"version\":\"5.8.1\",\"tick\":3,\"clock\":1210,\"selected\":0,"
+        String json = "{\"ok\":true,\"version\":\"5.9.1\",\"tick\":3,\"clock\":1210,\"selected\":0,"
                 + "\"summary\":\"250마리 생활 중 · 🚀 로켓 상승\",\"pets\":[{\"id\":0,\"name\":\"모모\"}],"
                 + "\"rocket\":{\"phase\":\"ascent\",\"label\":\"상승\",\"progress\":0.35,\"untilIgnition\":0,"
                 + "\"launches\":1,\"dailyRevenue\":100000000,\"revenueTotal\":100000000,\"each\":400000,"

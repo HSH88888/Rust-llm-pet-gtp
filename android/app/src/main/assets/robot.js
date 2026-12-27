@@ -501,14 +501,24 @@
       this.tips.push(ball);
     }
 
-    // ---- 바닥 그림자 + 선택 링
-    this.shadow = new T.Mesh(
-      new T.PlaneGeometry(1.0, 1.0),
-      new T.MeshBasicMaterial({ color: 0x4a3428, map: shadowTex, transparent: true, depthWrite: false, opacity: 0.85 })
-    );
-    this.shadow.rotation.x = -Math.PI / 2;
-    this.shadow.position.y = 0.012;
-    this.group.add(this.shadow);
+    // ---- 바닥 그림자 + 선택 링 (v5.8.0 — 모든 로봇은 태양 그림자 대신 공유 blobShadow)
+    //  이동 로봇 250마리를 태양 그림자 지도(20프레임/0.6m 갱신)에 넣으면 잔상이 남는다.
+    //  그래서 로봇의 모든 메시는 castShadow=false 로 두고, 한 벌의 지오메트리·텍스처·재질을 공유하는
+    //  MV.blobShadow 를 60fps 로 1:1 따라다니게 한다.
+    var MV0 = window.MV;
+    if (MV0 && MV0.noShadowCast) MV0.noShadowCast(this.body);   // 차체 부품은 아직 body 안에 있다(아래에서 group 에 붙음)
+    if (MV0 && MV0.blobShadow) {
+      this.shadow = MV0.blobShadow(this.group, 1.28, 1.28, 0.012);
+      this.sharedShadow = true;
+    } else {
+      this.shadow = new T.Mesh(
+        new T.PlaneGeometry(1.0, 1.0),
+        new T.MeshBasicMaterial({ color: 0x4a3428, map: shadowTex, transparent: true, depthWrite: false, opacity: 0.85 })
+      );
+      this.shadow.rotation.x = -Math.PI / 2;
+      this.shadow.position.y = 0.012;
+      this.group.add(this.shadow);
+    }
 
     this.ring = new T.Mesh(
       new T.TorusGeometry(0.44, 0.014, 6, 28),
@@ -520,6 +530,7 @@
     this.group.add(this.ring);
 
     this.group.add(this.body);
+    if (MV0 && MV0.noShadowCast) MV0.noShadowCast(this.group);   // v5.8.0 — 로봇 전체 메시 castShadow=false
     this.pickables = [chassis, housing];
     for (var pi = 0; pi < this.pickables.length; pi++) {
       this.pickables[pi].userData.petId = this.id;
@@ -1050,8 +1061,16 @@
       this.ring.material.opacity = 0.55 + 0.35 * Math.abs(Math.sin(now * 0.002));
     }
 
-    this.shadow.material.opacity = 0.85 - clamp(this.cur.y * 3, 0, 0.4);
-    this.shadow.position.y = 0.012 - this.cur.y;
+    if (this.sharedShadow) {
+      // 공유 재질(한 벌) — 로봇마다 불투명도를 바꾸지 않고 지면에 붙은 정도만 맞춘다.
+      this.shadow.position.y = 0.012 - this.cur.y;
+      this.shadow.visible = this.cur.y < 1.7;
+      var ss = 1 + clamp(this.cur.y * 0.5, 0, 0.6);
+      this.shadow.scale.set(1.28 * ss, 1.28 * ss, 1);
+    } else {
+      this.shadow.material.opacity = 0.85 - clamp(this.cur.y * 3, 0, 0.4);
+      this.shadow.position.y = 0.012 - this.cur.y;
+    }
   };
 
   Robot.prototype.armPose = function (tail, wag, paw, now) {

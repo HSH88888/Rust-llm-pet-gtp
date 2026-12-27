@@ -201,6 +201,16 @@ pub fn roster() -> Vec<Persona> {
         m[(lead+1+k%5)%EXPERTS] = 1.0-strength;
         people.push(p(name,kind,m));
     }
+    // v5.8.0 — 로켓 마을 자율 주민 50명.
+    for (k, &(name, kind, _)) in crate::rocket::PEOPLE.iter().enumerate() {
+        let mut m = [0.0; EXPERTS];
+        let n = k;
+        let job = [2, 4, 1, 5, 0, 2, 1, 5, 3, 4][n % 10];
+        m[job] += 0.50;
+        m[[0, 1, 2, 3, 4, 5, 1, 3, 4, 0][n / 10]] += 0.34;
+        m[(n * 3 + n / 5) % 6] += 0.16;
+        people.push(p(name, kind, m));
+    }
     people
 }
 

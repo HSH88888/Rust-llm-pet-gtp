@@ -748,11 +748,12 @@ pub fn world_json(w: &World) -> String {
     let j=j.replacen("{",&format!("{{{}",w.city_json()),1);
     let (ratio10, ratio_mm, wealth_alert) = w.wealth_spread();
     let transit = transit_json(w);
+    let rocket = rocket_json(w);
     j.replacen(
         "\"shop\":{",
         &format!(
-            "\"grand\":{},\"focus\":{},\"ceremony\":{},\"transit\":{},\"wealth_ratio_top10_bot10\":{},\"wealth_ratio_max_min\":{},\"wealth_alert\":{},{}",
-            grand, focus, ceremony, transit, num(ratio10), num(ratio_mm), wealth_alert, "\"shop\":{"
+            "\"grand\":{},\"focus\":{},\"ceremony\":{},\"transit\":{},\"rocket\":{},\"wealth_ratio_top10_bot10\":{},\"wealth_ratio_max_min\":{},\"wealth_alert\":{},{}",
+            grand, focus, ceremony, transit, rocket, num(ratio10), num(ratio_mm), wealth_alert, "\"shop\":{"
         ),
         1,
     )
@@ -871,7 +872,7 @@ fn transit_json(w: &World) -> String {
     let waived = w.bus_rides as i64 * crate::econ::BUS_FARE_OLD
         + w.train_rides as i64 * crate::econ::TRAIN_FARE_OLD;
     format!(
-        "{{\"free\":true,\"bus24h\":true,\"busFare\":0,\"trainFare\":0,\"busRides\":{},\"trainRides\":{},\"todayBus\":{},\"todayTrain\":{},\"waived\":{},\"driverWages\":{},\"driverWageToday\":{},\"shift\":\"{}\",\"nightShift\":{},\"dayCap\":{},\"nightCap\":{},\"busSpeed\":{},\"routeLen\":{},\"autonomous\":{},\"handoverSeconds\":{},\"autonomousCount\":{},\"buses\":[{}],\"kingPaid\":{},\"kingPaidToday\":{},\"stampPaid\":{},\"stampPaidToday\":{},\"stampClaims\":{},\"stampLimit\":{},\"stampBonusCap\":{},\"drivers\":[{}],\"top\":[{}],\"last\":[{}],\"grades\":{{\"gold\":{},\"silver\":{},\"bronze\":{},\"none\":{}}},\"mileageTotal\":{}}}",
+        "{{\"free\":true,\"bus24h\":true,\"busFare\":0,\"trainFare\":0,\"busRides\":{},\"trainRides\":{},\"todayBus\":{},\"todayTrain\":{},\"waived\":{},\"driverWages\":{},\"driverWageToday\":{},\"shift\":\"{}\",\"nightShift\":{},\"dayCap\":{},\"nightCap\":{},\"busSpeed\":{},\"routeLen\":{},\"autonomous\":{},\"handoverSeconds\":{},\"autonomousCount\":{},\"buses\":[{}],\"kingPaid\":{},\"kingPaidToday\":{},\"stampPaid\":{},\"stampPaidToday\":{},\"stampClaims\":{},\"stampLimit\":{},\"stampBonusCap\":{},\"drivers\":[{}],\"top\":[{}],\"last\":[{}],\"grades\":{{\"gold\":{},\"silver\":{},\"bronze\":{},\"none\":{}}},\"mileageTotal\":{},\"rocketTransit\":{}}}",
         w.bus_rides,
         w.train_rides,
         w.bus_rides_today,
@@ -903,7 +904,32 @@ fn transit_json(w: &World) -> String {
         silver,
         bronze,
         none,
-        w.pets.iter().map(|p| p.mileage_total as u64).sum::<u64>()
+        w.pets.iter().map(|p| p.mileage_total as u64).sum::<u64>(),
+        crate::rocket::transit_summary_json(w.clock)
+    )
+}
+
+/// v5.8.0 — 🚀 로켓 마을: 발사 단계·남은 시간·부스터 위치·누적 발사/수익·균등 배당·주민 수.
+fn rocket_json(w: &World) -> String {
+    use crate::rocket;
+    let l = rocket::launch_state(w.clock);
+    let (x, y, z) = rocket::rocket_pose(w.clock);
+    let n = w.pets.len().max(1) as i64;
+    let each = rocket::REVENUE / n;
+    let last_total = if w.rocket_last_day >= 0 { w.rocket_last_each * n } else { 0 };
+    format!(
+        "{{\"phase\":\"{}\",\"label\":\"{}\",\"progress\":{},\"t\":{},\"day\":{},\"launchDay\":{},\"untilIgnition\":{},\"x\":{},\"y\":{},\"z\":{},\"tilt\":{},\"launches\":{},\"dailyRevenue\":{},\"revenueTotal\":{},\"each\":{},\"lastEach\":{},\"lastTotal\":{},\"dividendTotal\":{},\"dividendLast\":{},\"lastDay\":{},\"lastClock\":{},\"count\":{},\"residentCount\":{},\"padX\":{},\"padZ\":{},\"landX\":{},\"landZ\":{},\"viewX\":{},\"viewZ\":{},\"villageX\":{},\"villageZ\":{},\"trainX\":{},\"trainZ\":{},\"gondolaFromX\":{},\"gondolaFromZ\":{},\"gondolaToX\":{},\"gondolaToZ\":{},\"ferryFromX\":{},\"ferryFromZ\":{},\"ferryToX\":{},\"ferryToZ\":{},\"busStopX\":{},\"busStopZ\":{},\"impacts\":[\"train\",\"ferry\",\"bus\",\"gondola\"],\"miraeRole\":\"로켓 부스터 재정비 · 배터리 충전 · 부품 연구\"}}",
+        l.phase.key(), l.phase.label(), num(l.progress), num(l.t), l.day, l.launch_day,
+        num(l.until_ignition), num(x), num(y), num(z), num(rocket::rocket_tilt(w.clock)),
+        w.rocket_launches, rocket::REVENUE, w.rocket_revenue_total, each, w.rocket_last_each,
+        last_total, w.rocket_dividend_total, last_total, w.rocket_last_day, num(w.rocket_last_clock),
+        w.pets.len(), rocket::COUNT,
+        num(rocket::LAUNCH_PAD.0), num(rocket::LAUNCH_PAD.1), num(rocket::LANDING_PAD.0), num(rocket::LANDING_PAD.1),
+        num(rocket::VIEW_DECK.0), num(rocket::VIEW_DECK.1), num(rocket::VILLAGE_CX), num(rocket::VILLAGE_CZ),
+        num(rocket::TRAIN_STATION.0), num(rocket::TRAIN_STATION.1),
+        num(rocket::GONDOLA_MIRAE.0), num(rocket::GONDOLA_MIRAE.1), num(rocket::GONDOLA_ROCKET.0), num(rocket::GONDOLA_ROCKET.1),
+        num(rocket::FERRY_MIRAE_STAND.0), num(rocket::FERRY_MIRAE_STAND.1), num(rocket::FERRY_ROCKET_STAND.0), num(rocket::FERRY_ROCKET_STAND.1),
+        num(rocket::BUS_STOP.0), num(rocket::BUS_STOP.1)
     )
 }
 

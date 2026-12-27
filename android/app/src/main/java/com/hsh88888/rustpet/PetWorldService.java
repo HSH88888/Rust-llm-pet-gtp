@@ -35,7 +35,7 @@ public class PetWorldService extends Service {
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private long handle;
-    private String summary = "200마리 생활 중";
+    private String summary = "250마리 생활 중";
     private boolean ticking;
 
     private final Runnable tick = new Runnable() {
@@ -130,7 +130,7 @@ public class PetWorldService extends Service {
         if (nm == null) return;
         NotificationChannel ch = new NotificationChannel(CHANNEL, "펫 24시간 생활",
                 NotificationManager.IMPORTANCE_LOW);
-        ch.setDescription("로봇 200마리가 3D 마을에서 계속 생활해요");
+        ch.setDescription("로봇 250마리가 3D 마을에서 계속 생활해요 · 🚀 로켓 마을");
         ch.setShowBadge(false);
         nm.createNotificationChannel(ch);
     }

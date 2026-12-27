@@ -302,6 +302,46 @@ public class WorldSnapshotTest {
         assertEquals("823만", WorldPet.won(8_234_000L));
         assertEquals("9,800원", WorldPet.won(9_800L));
         assertEquals("0원", WorldPet.won(-5L));
+        // v5.8.0 — 1억 이상은 억 단위로 읽는다(로켓 발사 수익 1억 · 1인당 40만).
+        assertEquals("1억", WorldPet.won(100_000_000L));
+        assertEquals("40만", WorldPet.won(400_000L));
+        assertEquals("1억 2,345만", WorldPet.won(123_450_000L));
+    }
+
+    @Test
+    public void parsesRocketVillageAndLedgerShowsEqualDividend() {
+        String json = "{\"ok\":true,\"version\":\"5.8.0\",\"tick\":3,\"clock\":1210,\"selected\":0,"
+                + "\"summary\":\"250마리 생활 중 · 🚀 로켓 상승\",\"pets\":[{\"id\":0,\"name\":\"모모\"}],"
+                + "\"rocket\":{\"phase\":\"ascent\",\"label\":\"상승\",\"progress\":0.35,\"untilIgnition\":0,"
+                + "\"launches\":1,\"dailyRevenue\":100000000,\"revenueTotal\":100000000,\"each\":400000,"
+                + "\"lastEach\":400000,\"dividendTotal\":100000000,\"lastTotal\":100000000,\"lastDay\":0,"
+                + "\"count\":250,\"residentCount\":50,\"miraeRole\":\"재사용 로켓 부스터 재정비 · 배터리 충전 · 부품 연구\"},"
+                + "\"transit\":{\"busSpeed\":15,\"rocketTransit\":{\"train\":{\"station\":\"로켓마을역\"},\"ferry\":{\"count\":2},\"gondola\":{\"cabins\":4},\"busStop\":{\"x\":1122,\"z\":-119}}}}";
+        WorldSnapshot w = WorldSnapshot.parse(json);
+        assertTrue(w.ok);
+        assertEquals("ascent", w.rocket.phase);
+        assertEquals(0.35f, w.rocket.progress, 1e-4f);
+        assertEquals(1L, w.rocket.launches);
+        assertEquals(100_000_000L, w.rocket.dailyRevenue);
+        assertEquals(400_000L, w.rocket.each);
+        assertEquals(250, w.rocket.count);
+        assertEquals(50, w.rocket.residents);
+        java.util.List<String> rows = w.summaryRows();
+        boolean hasDividend = false, hasMirae = false, hasFour = false;
+        for (String r : rows) {
+            if (r.contains("250명 전원 완전 동등") && r.contains("1인당 오늘 40만 원")) hasDividend = true;
+            if (r.contains("미래시 연구단지") && r.contains("부스터 재정비")) hasMirae = true;
+            if (r.contains("교통 4종") && r.contains("곤돌라")) hasFour = true;
+        }
+        assertTrue(rows.toString(), hasDividend);
+        assertTrue(rows.toString(), hasMirae);
+        assertTrue(rows.toString(), hasFour);
+        // 옛(v5.7.2) 스냅숏에 rocket 이 없어도 기본값으로 안전하다.
+        WorldSnapshot old = WorldSnapshot.parse("{\"ok\":true,\"pets\":[]}");
+        assertEquals("idle", old.rocket.phase);
+        assertEquals(400_000L, old.rocket.each);
+        assertEquals(250, old.rocket.count);
+        assertEquals("🚀 로켓 배당", WorldPet.kindLabel("rocket"));
     }
 
     @Test

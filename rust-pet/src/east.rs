@@ -218,7 +218,7 @@ mod tests {
         old.pets[12].affinity[32] = 0.81;
         old.solar_hours[29] = 42.0;
         let mut w = store::decode_world(&store::encode_world_as(&old,10)).unwrap();
-        assert_eq!(w.pets.len(), 200);
+        assert_eq!(w.pets.len(), crate::world::ACTOR_COUNT);
         assert_eq!(w.pets[32].wallet.money, 424242);
         assert_eq!(w.pets[12].affinity[32], 0.81);
         assert_eq!(w.solar_hours[29], 42.0);

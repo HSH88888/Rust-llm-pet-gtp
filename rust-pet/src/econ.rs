@@ -2424,6 +2424,8 @@ pub enum DealKind {
     King,
     /// v5.5.0 — 일일 스탬프 릴레이 보너스 (공장 금고 → 달성자)
     Stamp,
+    /// v5.8.0 — 로켓 발사 수익 균등 배당 (하루 1억 원 → 250명 × 40만 원)
+    Rocket,
 }
 
 impl DealKind {
@@ -2446,6 +2448,7 @@ impl DealKind {
             DealKind::Wage => "wage",
             DealKind::King => "king",
             DealKind::Stamp => "stamp",
+            DealKind::Rocket => "rocket",
         }
     }
 
@@ -2468,6 +2471,7 @@ impl DealKind {
             14 => DealKind::Wage,
             15 => DealKind::King,
             16 => DealKind::Stamp,
+            17 => DealKind::Rocket,
             _ => DealKind::Park,
         }
     }
@@ -2491,6 +2495,7 @@ impl DealKind {
             DealKind::Wage => 14,
             DealKind::King => 15,
             DealKind::Stamp => 16,
+            DealKind::Rocket => 17,
         }
     }
 
@@ -2519,7 +2524,7 @@ pub struct Deal {
 }
 
 /// 장부를 몇 줄까지 들고 있을지(저장도 이만큼).
-pub const LEDGER_KEEP: usize = 120;
+pub const LEDGER_KEEP: usize = 420; // v5.8.0 — 로켓 균등 배당 250줄이 하루치 장부를 밀어내지 않게
 
 /// 가게별 장사 기록.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

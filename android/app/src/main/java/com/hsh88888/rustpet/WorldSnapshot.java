@@ -48,6 +48,17 @@ public final class WorldSnapshot {
 
     // ---- v5.5.0 무상교통 · 버스 기사 · 이동왕 · 자산 격차
     public Transit transit = new Transit();
+    // ---- v5.8.0 🚀 재사용 로켓 · 로켓 마을(250마리 · 하루 1억 원 균등 배당 1인당 40만 원)
+    public Rocket rocket = new Rocket();
+
+    /** 로켓 발사 상태·수익·균등 배당. */
+    public static final class Rocket {
+        public String phase = "idle", label = "";
+        public float progress, untilIgnition;
+        public long launches, dailyRevenue, revenueTotal, each, lastEach, dividendTotal, lastTotal, lastDay = -1;
+        public int count = 250, residents = 50;
+        public String miraeRole = "재사용 로켓 부스터 재정비 · 배터리 충전 · 부품 연구";
+    }
     public float wealthRatioTop10Bot10 = 1f;
     public float wealthRatioMaxMin = 1f;
     public boolean wealthAlert;
@@ -229,6 +240,24 @@ public final class WorldSnapshot {
             dr.parked = MiniJson.bool(d.get("parked"), false);
             t.drivers.add(dr);
         }
+        // v5.8.0 — 🚀 로켓 마을(옛 스냅숏 JSON 에 없어도 기본값으로 안전)
+        Map<String, Object> rk = MiniJson.asObject(m.get("rocket"));
+        Rocket r = w.rocket;
+        r.phase = MiniJson.str(rk.get("phase"), "idle");
+        r.label = MiniJson.str(rk.get("label"), "");
+        r.progress = MiniJson.f(rk.get("progress"), 0f);
+        r.untilIgnition = MiniJson.f(rk.get("untilIgnition"), 0f);
+        r.launches = MiniJson.l(rk.get("launches"), 0L);
+        r.dailyRevenue = MiniJson.l(rk.get("dailyRevenue"), 100000000L);
+        r.revenueTotal = MiniJson.l(rk.get("revenueTotal"), 0L);
+        r.each = MiniJson.l(rk.get("each"), 400000L);
+        r.lastEach = MiniJson.l(rk.get("lastEach"), 0L);
+        r.dividendTotal = MiniJson.l(rk.get("dividendTotal"), 0L);
+        r.lastTotal = MiniJson.l(rk.get("lastTotal"), 0L);
+        r.lastDay = MiniJson.l(rk.get("lastDay"), -1L);
+        r.count = MiniJson.i(rk.get("count"), 250);
+        r.residents = MiniJson.i(rk.get("residentCount"), 50);
+        r.miraeRole = MiniJson.str(rk.get("miraeRole"), r.miraeRole);
         for (Object o : MiniJson.asArray(tr.get("top"))) t.top.add(king(o));
         for (Object o : MiniJson.asArray(tr.get("last"))) t.last.add(king(o));
         w.wealthRatioTop10Bot10 = MiniJson.f(m.get("wealth_ratio_top10_bot10"), 1f);
@@ -371,8 +400,34 @@ public final class WorldSnapshot {
         out.add("🛒 상가 방문 " + shopVisits + "회 · 매출 " + WorldPet.won(shopRevenue));
         out.add("🎡 놀이공원 " + parkVisits + "회 · 입장료 " + WorldPet.won(parkRevenue));
         out.add("🏁 경기 " + racesRun + "회 · 일하는 중 " + workCount + " / 노는 중 " + playCount);
+        out.addAll(rocketRows());
         out.add("");
         out.addAll(transitRows());
+        return out;
+    }
+
+    /** v5.8.0 — 🚀 재사용 로켓 발사 상태 · 하루 1억 원 수익 · 250명 완전 균등 배당(1인당 40만 원) · 미래시 역할 · 교통 4종. */
+    public List<String> rocketRows() {
+        List<String> out = new ArrayList<>();
+        Rocket r = rocket;
+        String state;
+        switch (r.phase) {
+            case "countdown": state = "카운트다운 · T−" + Math.round(r.untilIgnition) + "초"; break;
+            case "ignition": state = "점화"; break;
+            case "ascent": state = "상승"; break;
+            case "space": state = "상공·우주 연결"; break;
+            case "descent": state = "하강"; break;
+            case "landing": state = "역추진 착륙"; break;
+            case "done": state = "착륙 완료"; break;
+            default: state = "대기 · 다음 발사까지 " + (Math.round(r.untilIgnition) / 60) + "분 " + (Math.round(r.untilIgnition) % 60) + "초"; break;
+        }
+        out.add("🚀 재사용 로켓 — " + state + " " + Math.round(r.progress * 100) + "% · 하루 1회 발사·수직 착륙 · 누적 " + r.launches + "회");
+        out.add("🚀 로켓 발사 수익 — 오늘 " + WorldPet.won(r.dailyRevenue) + " 원 · 누계 " + WorldPet.won(r.revenueTotal) + " 원");
+        out.add("🚀 균등 배당 — " + r.count + "명 전원 완전 동등 · 1인당 오늘 " + WorldPet.won(r.each)
+                + " 원 · 지난 배당 " + WorldPet.won(r.lastEach) + " 원 · 누계 " + WorldPet.won(r.dividendTotal) + " 원");
+        out.add("👥 로켓 마을 자율 주민 " + r.residents + "명 합류 — 총 " + pets.size() + "마리 생활");
+        out.add("🛠️ 미래시 연구단지 — " + r.miraeRole);
+        out.add("🚉 교통 4종 — 로켓마을역(외곽 순환열차) · 유람선 페리 2척 · 평행식 곤돌라 4대 · 자율주행 4차선 버스 정류장");
         return out;
     }
 
@@ -384,7 +439,7 @@ public final class WorldSnapshot {
             for (WorldPet.Deal d : p.ledger) {
                 if (d.amount == 0) continue;
                 if ("race".equals(d.kind) || "vehicle".equals(d.kind) || "tune".equals(d.kind)
-                        || "dividend".equals(d.kind) || "park".equals(d.kind)) {
+                        || "dividend".equals(d.kind) || "park".equals(d.kind) || "rocket".equals(d.kind)) {
                     out.add(p.name + "  " + d.line());
                 }
             }

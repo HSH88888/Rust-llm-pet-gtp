@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.7.2 — 웹 HUD (hud.js)
+ * 러스트 펫 GTP v5.8.0 — 웹 HUD (hud.js)
  *
  * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
  *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼
@@ -35,6 +35,10 @@
   // ------------------------------------------------------------ 숫자·이름 도우미
   function won(n) {
     var m = Math.max(0, Math.round(Number(n) || 0));
+    if (m >= 100000000) {
+      var e = Math.floor(m / 100000000), rest = Math.round((m % 100000000) / 10000);
+      return e.toLocaleString('ko-KR') + '억' + (rest ? ' ' + rest.toLocaleString('ko-KR') + '만' : '');
+    }
     if (m >= 10000) return Math.round(m / 10000).toLocaleString('ko-KR') + '만';
     return m.toLocaleString('ko-KR') + '원';
   }
@@ -59,9 +63,10 @@
     buy: '상가', race: '경주', cheer: '응원', job: '알바', support: '지원금', factory: '공장 생산',
     dividend: '생산 배당', deposit: '예금', interest: '이자', loan: '대출', vehicle: '차 구매',
     tune: '튜닝', repair: '수리', park: '놀이공원', wage: '기사 급여', king: '이동왕 상금',
-    stamp: '스탬프 보너스'
+    stamp: '스탬프 보너스', rocket: '🚀 로켓 배당'
   };
   function kindLabel(k) { return KIND_LABEL[k] || k; }
+  function wonWon(n) { var s = won(n); return /원$/.test(s) ? s : s + ' 원'; }
   function gradeLabel(g) {
     return g === 'gold' ? '골드' : g === 'silver' ? '실버' : g === 'bronze' ? '브론즈' : '일반';
   }
@@ -413,9 +418,29 @@
       '🎡 놀이공원 ' + w.park.visits + '회 · 입장료 ' + won(w.park.revenue),
       '🏁 경기 ' + w.racesRun + '회 · 일하는 중 ' + w.activity.work + ' / 노는 중 ' + w.activity.play
     ];
+    if (w.rocket) rows = rows.concat(rocketRows(w));
     rows.push('');
     rows = rows.concat(transitRows(w));
     return rows;
+  }
+  /** v5.8.0 — 🚀 재사용 로켓 발사 상태 · 하루 1억 원 수익 · 250명 완전 균등 배당(1인당 40만 원) · 미래시 역할 · 교통 4종. */
+  function rocketRows(w) {
+    var r = w.rocket, out = [];
+    var names = { idle: '대기', countdown: '카운트다운', ignition: '점화', ascent: '상승', space: '상공·우주 연결',
+      descent: '하강', landing: '역추진 착륙', done: '착륙 완료' };
+    var until = Math.max(0, Math.round(r.untilIgnition || 0));
+    var state = (names[r.phase] || r.phase) + ' ' + Math.round((r.progress || 0) * 100) + '%';
+    if (r.phase === 'countdown') state += ' · T−' + until + '초';
+    else if (r.phase === 'idle') state += ' · 다음 발사까지 ' + Math.floor(until / 60) + '분 ' + (until % 60) + '초';
+    out.push('🚀 재사용 로켓 — ' + state + ' · 하루 1회 발사·수직 착륙 · 누적 ' + (r.launches || 0) + '회');
+    out.push('🚀 로켓 발사 수익 — 오늘 ' + wonWon(r.dailyRevenue || 0) + ' · 누계 ' + wonWon(r.revenueTotal || 0));
+    out.push('🚀 균등 배당 — ' + (r.count || 250) + '명 전원 완전 동등 · 1인당 오늘 ' + wonWon(r.each || 400000)
+      + ' · 지난 배당 ' + wonWon(r.lastEach || 0) + ' · 누계 ' + wonWon(r.dividendTotal || 0));
+    var rv = (w.pets || []).length;
+    out.push('👥 로켓 마을 자율 주민 ' + (r.residentCount || 50) + '명 합류 — 총 ' + rv + '마리 생활');
+    out.push('🛠️ 미래시 연구단지 — ' + (r.miraeRole || '재사용 로켓 부스터 재정비 · 배터리 충전 · 부품 연구'));
+    out.push('🚉 교통 4종 — 로켓마을역(외곽 순환열차) · 유람선 페리 2척 · 평행식 곤돌라 4대 · 자율주행 4차선 버스 정류장');
+    return out;
   }
   /** v5.7.0 — 무상교통 · 기사 급여 · 🤖 자율주행 · 이동·교류왕 Top 10 · 마일리지 등급 · 자산 격차. */
   function transitRows(w) {
@@ -478,7 +503,7 @@
     var out = [];
     if (w.race) out.push(raceLine(w.race));
     if (w.grand) out.push('🏁 그랑프리 · ' + (w.grand.kindLabel || '경기') + ' · ' + (w.grand.count || 0) + '마리 · ' + (w.grand.laps || 0) + '바퀴');
-    var big = { race: 1, vehicle: 1, tune: 1, dividend: 1, park: 1, wage: 1 };
+    var big = { race: 1, vehicle: 1, tune: 1, dividend: 1, park: 1, wage: 1, rocket: 1 };
     for (var i = 0; i < w.pets.length; i++) {
       var p = w.pets[i];
       var led = p.ledger || [];

@@ -222,10 +222,13 @@ fn migrate_12(k: usize) -> usize {
     }
 }
 
-/// 저장 버전이 담는 로봇 수 — v10 부터 33마리, v6~v9 는 15, v3~v5 는 12, v1~v2 는 10.
+/// 저장 버전이 담는 로봇 수 — v17 부터 250마리(로켓 마을 +50), v12~v16 은 200, v11 은 100,
+/// v10 은 33, v6~v9 는 15, v3~v5 는 12, v1~v2 는 10.
 pub fn stored_pet_count(version: u32) -> usize {
-    if version >= 12 {
+    if version >= 17 {
         ACTOR_COUNT
+    } else if version >= 12 {
+        crate::east::FIRST + crate::east::PEOPLE.len()
     } else if version == 11 {
         100
     } else if version >= 10 {
@@ -254,7 +257,7 @@ fn write_order(version: u32) -> Vec<usize> {
 /// 그 버전으로 쓸 때 새 번호 `id` 를 옛 파일의 몇 번째 자리에 적을지(장부·로그용).
 fn write_index(version: u32, id: usize) -> usize {
     if version >= 10 {
-        return id.min(ACTOR_COUNT - 1);
+        return id.min(stored_pet_count(version).saturating_sub(1));
     }
     write_order(version)
         .iter()
@@ -480,6 +483,15 @@ fn encode_v4_tail(w: &World, out: &mut Vec<u8>, version: u32) {
     if version >= 16 {
         for k in 0..8 { out.extend_from_slice(&w.driver_each_wages[k].to_le_bytes()); }
         for k in 0..8 { out.extend_from_slice(&w.driver_each_today[k].to_le_bytes()); }
+    }
+    // v17: 로켓 마을 — 발사 횟수·수익·균등 배당 누계 (v5.8.0)
+    if version >= 17 {
+        out.extend_from_slice(&w.rocket_launches.to_le_bytes());
+        out.extend_from_slice(&w.rocket_revenue_total.to_le_bytes());
+        out.extend_from_slice(&w.rocket_dividend_total.to_le_bytes());
+        out.extend_from_slice(&w.rocket_last_day.to_le_bytes());
+        out.extend_from_slice(&w.rocket_last_each.to_le_bytes());
+        out.extend_from_slice(&w.rocket_last_clock.to_le_bytes());
     }
 }
 
@@ -860,6 +872,18 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
             world.driver_each_today[k] = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
             at += 8;
         }
+    }
+    if version >= 17 {
+        world.rocket_launches = read_u32(bytes, &mut at)?;
+        world.rocket_revenue_total = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.rocket_dividend_total = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.rocket_last_day = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?);
+        at += 8;
+        world.rocket_last_each = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.rocket_last_clock = read_f32(bytes, &mut at)?;
     }
     // 남는 바이트가 있으면(옛 저장에 없는 꼬리) 무시하지 않고 손상으로 본다.
     if at != body_end {

@@ -385,6 +385,7 @@
   MV.buildNorth();
   MV.buildRidge();
   MV.buildMirae(BUILDINGS);
+  if (MV.buildRocket) MV.buildRocket();   // v5.8.0 🚀 로켓 마을 — 미래시 동쪽 강 건너
   MV.loop.build();
   var HOUSES = BUILDINGS.filter(function (b) { return b.kind === 'house'; });
 
@@ -2162,9 +2163,10 @@
       var my = (e.touches[0].clientY + e.touches[1].clientY) / 2;
       if (app.eye >= 0) {
         // 1인칭에서는 두 손가락도 시선만 — 확대·지도 각도는 없다.
+        // v5.8.0 — 1인칭(로봇 뷰·탑승)은 손가락으로 화면을 잡고 미는 방향 그대로 좌우·상하 시선이 따라간다(반전).
         if (Math.abs(mx - touch.mx) > 0.5 || Math.abs(my - touch.my) > 0.5) {
-          app.eyeLookYaw -= (mx - touch.mx) * 0.005;
-          app.eyePitch = clamp(app.eyePitch + (my - touch.my) * 0.004, -0.9, 0.7);
+          app.eyeLookYaw += (mx - touch.mx) * 0.005;
+          app.eyePitch = clamp(app.eyePitch - (my - touch.my) * 0.004, -0.9, 0.7);
         }
       } else {
         if (touch.dist > 4 && d > 4) {
@@ -2190,8 +2192,9 @@
     //   예전에는 반대였다 — 한 손가락이 각도를 돌리고 두 손가락이 지도를 밀었다.
     touch.acc += Math.abs(dx) + Math.abs(dy);
     if (app.eye >= 0) {
-      app.eyeLookYaw -= dx * 0.005;
-      app.eyePitch = clamp(app.eyePitch + dy * 0.004, -0.9, 0.7);
+      // v5.8.0 — 1인칭 로봇 뷰: 좌우·상하 드래그 반전(파노라마처럼 화면을 직접 민다).
+      app.eyeLookYaw += dx * 0.005;
+      app.eyePitch = clamp(app.eyePitch - dy * 0.004, -0.9, 0.7);
     } else if (dx !== 0 || dy !== 0) {
       panCamera(dx, dy);
     }
@@ -2215,8 +2218,8 @@
     mouse.x = e.clientX; mouse.y = e.clientY;
     if (Math.abs(e.clientX - mouse.sx) > 6 || Math.abs(e.clientY - mouse.sy) > 6) mouse.moved = true;
     if(MV.loop.active()){MV.loop.drag(dx,dy);return;}
-    if (app.eye >= 0) { app.eyeLookYaw -= dx * 0.005; app.eyePitch = clamp(app.eyePitch + dy * 0.004, -0.9, 0.7); }
-    else { app.cam.az -= dx * 0.008; app.cam.el = orbitElevation(app.cam.el + dy * 0.006); }
+    if (app.eye >= 0) { app.eyeLookYaw += dx * 0.005; app.eyePitch = clamp(app.eyePitch - dy * 0.004, -0.9, 0.7); }
+    else { app.cam.az -= dx * 0.008; app.cam.el = orbitElevation(app.cam.el + dy * 0.006); }   // 3인칭 오빗 — 기존 그대로
   });
   canvas.addEventListener('mouseup', function (e) {
     if (mouse.down && !mouse.moved && Date.now() - mouse.at < 340) tapAt(mouse.sx, mouse.sy);
@@ -2396,6 +2399,7 @@
     // 호수 물결 — 텍스처를 아주 천천히 흘려 수면이 반짝이게 한다(그리기 호출은 그대로).
     MV.fishing.tick(app.clock);
     MV.cityFrame(app.world,dt,app.robots);
+    if (MV.rocketFrame) MV.rocketFrame(app.world, dt);   // v5.8.0 🚀 로켓 발사·곤돌라·유람선
     MV.loop.tick(dt);
     if (MV.lakeTex) {
       MV.lakeTex.offset.x = (app.clock * 0.006) % 1;
@@ -2611,6 +2615,7 @@
     spawnEmotionEffects(dt);
     updateEffects(dt);
     MV.cityFrame(app.world, dt, app.robots);
+    if (MV.rocketFrame) MV.rocketFrame(app.world, dt);
     return app.robots.map(function (r) {
       return r ? { x: r.group.position.x, z: r.group.position.z, face: r.face, vis: r.group.visible } : null;
     });
@@ -2867,12 +2872,75 @@
     pan: function (dx, dy) { panCamera(dx, dy); updateCamera(0.016); },
     twist: function (da) { app.cam.az += da; updateCamera(0.016); },
     pinch: function (scale) { app.cam.dist = clamp(app.cam.dist / scale, 2.0, 1450); updateCamera(0.016); },
+    /** v5.8.0 — 지금 카메라 시선(검사용). 1인칭 드래그 반전·3인칭 오빗 확인에 쓴다. */
+    view: function () {
+      var d = new T.Vector3(); camera.getWorldDirection(d);
+      return { x: +camera.position.x.toFixed(3), y: +camera.position.y.toFixed(3), z: +camera.position.z.toFixed(3),
+        dx: +d.x.toFixed(4), dy: +d.y.toFixed(4), dz: +d.z.toFixed(4),
+        yaw: +Math.atan2(d.x, -d.z).toFixed(4), pitch: +Math.asin(clamp(d.y, -1, 1)).toFixed(4) };
+    },
+    /** v5.8.0 — 로봇 1인칭(눈) 시선 상태(검사용). */
+    eyeLook: function () { return { yaw: +app.eyeLookYaw.toFixed(4), pitch: +app.eyePitch.toFixed(4), eye: app.eye }; },
     stats: function () {
       // 한 프레임을 그린 직후의 그리기 호출·삼각형 수(헤드리스 검사용)
       renderer.render(scene, camera);
       var i = renderer.info.render;
       return { calls: i.calls, tris: i.triangles, geos: renderer.info.memory.geometries, texs: renderer.info.memory.textures };
     }
+  };
+
+  // v5.8.0 — 그림자 감사(검사용): 로봇 250마리·차량·열차·로켓·곤돌라·유람선에 castShadow 가 남아 있지 않고
+  //  공유 blobShadow(한 벌의 지오메트리·재질)가 붙어 있는지 센다.
+  window.__shadowAudit = function () {
+    function audit(root) {
+      var cast = 0, blob = 0, meshes = 0, mats = {}, geos = {};
+      if (!root) return { cast: 0, blob: 0, meshes: 0, mats: 0, geos: 0 };
+      root.traverse(function (m) {
+        if (!m.isMesh) return;
+        meshes++;
+        if (m.castShadow) cast++;
+        if (m.userData && m.userData.blob) {
+          blob++; mats[m.material.uuid] = 1; geos[m.geometry.uuid] = 1;
+        }
+      });
+      return { cast: cast, blob: blob, meshes: meshes, mats: Object.keys(mats).length, geos: Object.keys(geos).length };
+    }
+    var out = { robots: 0, robotCast: 0, robotBlob: 0, blobMats: {}, blobGeos: {}, vehicles: {} };
+    var rm = {}, rg = {};
+    app.robots.forEach(function (r) {
+      if (!r) return;
+      var a = audit(r.group);
+      out.robots++; out.robotCast += a.cast; if (a.blob > 0) out.robotBlob++;
+      if (r.shadow) { rm[r.shadow.material.uuid] = 1; rg[r.shadow.geometry.uuid] = 1; }
+    });
+    out.blobMats.robots = Object.keys(rm).length; out.blobGeos.robots = Object.keys(rg).length;
+    function veh(name, list) {
+      var cast = 0, blob = 0, mats = {}, geos = {}, n = 0;
+      (list || []).forEach(function (g) {
+        if (!g) return;
+        var a = audit(g);
+        n++; cast += a.cast; blob += a.blob;
+        g.traverse(function (m) { if (m.isMesh && m.userData && m.userData.blob) { mats[m.material.uuid] = 1; geos[m.geometry.uuid] = 1; } });
+      });
+      out.vehicles[name] = { n: n, cast: cast, blob: blob, mats: Object.keys(mats).length, geos: Object.keys(geos).length };
+    }
+    veh('buses', (window.MV && MV.buses) ? MV.buses.map(function (b) { return b.g; }) : []);
+    veh('gondola', window.MV && MV.rocketGondola);
+    veh('ferry', window.MV && MV.rocketFerries);
+    veh('rocket', window.MV && MV.rocketParts ? [MV.rocketParts.booster()] : []);
+    veh('karts', app.robots.map(function (r) { return r && r.kart && r.kart.visible ? r.kart : null; }).filter(Boolean));
+    veh('trains', (window.MV && MV.loop && MV.loop.vehicleGroups) ? MV.loop.vehicleGroups() : []);
+    return out;
+  };
+
+  // v5.8.0 — 검사용: 세계 시각을 원하는 순간으로 고정한다(로켓 발사·착륙 화면 검증용, 앱 동작에는 안 쓴다).
+  window.__freezeWorld = function (patch) {
+    if (!app.world) return null;
+    var base = JSON.parse(JSON.stringify(app.world));
+    if (patch) for (var k in patch) base[k] = patch[k];
+    var orig = window.__origPush || (window.__origPush = window.PetApp.push);
+    window.PetApp.push = function () { return orig(JSON.stringify(base)); };
+    return orig(JSON.stringify(base));
   };
 
   // 디버그(헤드리스 검사용) — 앱 동작에는 쓰지 않는다.

@@ -21,7 +21,7 @@ for(let i=0;i<2;i++)for(let stop of stops){
  let n=0;for(let t=0;t<period;t+=.1)if(position(i,t)===stop)n++;
  assert(n>=89);
 }
-console.log({L,period,min,centres,stops});assert(min>4.2&&centres>9.2);
+console.log({L,period,min,centres,stops});assert(min>4.2&&centres>9.0);   // v5.8.0 — 로켓 마을 연장(최소 반지름 59m 구간)으로 중심 간격 9.16m
 // Run the actual landmark builder with lightweight geometry stubs.
 const noop=()=>{};
 const badgeStub=()=>{const o=new T.Object3D();o.visible=false;return o;};
@@ -146,7 +146,8 @@ for(const gapClock of [4660,7110]){
   }
   // 자율주행 중에도 같은 속도 — 두 시각의 위치 차이가 BUS_SPEED*dt.
   const a=M.busPoseAt(0,gapClock),b2=M.busPoseAt(0,gapClock+1);
-  assert(Math.abs(Math.hypot(b2.x-a.x,b2.z-a.z)-5.5*1)<0.15,'auto speed');
+  // v5.8.0 — BUS_SPEED 15.0 m/s. 우측 차선(중심선 1.7m 바깥)을 달리므로 안쪽 굽이에서 1초 이동이 조금 짧다(14.2~15.1m).
+  {const step=Math.hypot(b2.x-a.x,b2.z-a.z);assert(step>13.5&&step<15.3,'auto speed '+step.toFixed(2));}
 }
 M.cityFrame({clock:90,city:{books:[0,0,0]}},0);
 // 한 바퀴 표본 — 큰다리(z=-110)·작은다리(z=-50)를 각각 건너고, 높이는 다리 면 안에 머문다.
@@ -185,7 +186,7 @@ console.log('24h grand circular bus checks passed', {routeLen:+BL.toFixed(1)});
     prevYaw=b.yaw; prevPos=[b.x,b.z];
   }
   assert(maxStep<1.6,'corner yaw step deg/frame '+maxStep.toFixed(3));
-  assert(maxPos<0.25,'frame move '+maxPos.toFixed(3));
+  assert(maxPos<0.55,'frame move '+maxPos.toFixed(3));
   console.log('v5.7.2 bus smoothing: max yaw step',maxStep.toFixed(3),'deg/frame · max move/frame',maxPos.toFixed(3),'m');
 }
 // v5.7.2 — 유선형 4차선(왕복 2차선) 외곽 도로: 셔틀은 진행 방향 오른쪽 편도 차선(중앙선에서 1.7m)으로 달린다.
@@ -208,7 +209,7 @@ for(const clock of [0,1200,3000,4800]){
 let inPark=false;
 for(let i=0;i<4000;i++){const p=route.at(i/4000*BL);if(p[0]>554&&p[0]<832&&p[2]>-156&&p[2]<-64)inPark=true;}
 assert(!inPark,'central grand park has no asphalt ring road');
-assert(BL>3000&&BL<3200,'smooth 4-lane outer ring length '+BL);
+assert(BL>3000&&BL<3700,'smooth 4-lane outer ring length '+BL);
 console.log('v5.7.2 four-lane right-hand shuttle checks passed');
 // 다리 양끝 역 4곳이 없어졌으므로 그 자리에서 열차를 태우는 화면(hit)이 없어야 한다.
 for(let z of [-111.7,-108.3]){buttons.clear();assert(!M.loop.pick(new T.Ray(new T.Vector3(370,200,z),new T.Vector3(0,-1,0)),cam));}

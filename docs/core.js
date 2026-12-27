@@ -422,6 +422,7 @@
     m.position.y = y === undefined ? .03 : y;
     m.scale.set(w, d, 1);
     m.castShadow = false; m.receiveShadow = false; m.renderOrder = 2;
+    m.userData.blob = true;
     parent.add(m);
     return m;
   };

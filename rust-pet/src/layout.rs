@@ -394,16 +394,19 @@ pub fn pet_house(i: usize) -> usize {
 
 /// 주민 i 가 사는 집의 방위·중심·현관 앞 자리.
 pub fn pet_home_angle(i: usize) -> f32 {
+    if i >= crate::rocket::FIRST { return crate::rocket::angle(i - crate::rocket::FIRST); }
     if i >= 33 { return crate::east::angle(i-33); }
     slot_angle(HOUSE_SLOTS[pet_house(i)])
 }
 
 pub fn pet_home_center(i: usize) -> (f32, f32) {
+    if i >= crate::rocket::FIRST { return crate::rocket::home(i - crate::rocket::FIRST); }
     if i >= 33 { return crate::east::home(i-33); }
     slot_center(HOUSE_SLOTS[pet_house(i)])
 }
 
 pub fn pet_stand(i: usize) -> (f32, f32) {
+    if i >= crate::rocket::FIRST { return crate::rocket::door(i - crate::rocket::FIRST); }
     if i >= 33 { return crate::east::door(i-33); }
     pair_stand(HOUSE_SLOTS[pet_house(i)], i % 2)
 }
@@ -1964,6 +1967,8 @@ pub fn inside_rect(x: f32, z: f32, r: &Rect) -> bool {
 
 /// 둥근 사각형 안 가장 가까운 점과 거리(안이면 0).
 fn ground_nearest(x: f32, z: f32) -> ((f32, f32), f32) {
+    // v5.8.0 — 로켓 마을(동쪽 강 건너) 땅도 걸을 수 있는 바닥이다.
+    if crate::rocket::on_rocket_land(x, z) { return ((x, z), 0.0); }
     if (210.0..=860.0).contains(&x) && (-240.0..=24.0).contains(&z) {return ((x,z),0.0);}
     let m = WALK_MARGIN;
     let (x0, x1) = (GROUND_X0 + m, GROUND_X1 - m);
@@ -2080,6 +2085,10 @@ fn nav_grid() -> &'static NavGrid {
 
 /// 이 자리를 로봇이 설 수 있는가(건물·나무·가로등을 피해서).
 pub fn walkable_at(x: f32, z: f32) -> bool {
+    // v5.8.0 — 로켓 마을(동쪽 강 건너) 땅: 집 50채만 피하면 걷는다.
+    if crate::rocket::on_rocket_land(x, z) {
+        return !(0..crate::rocket::COUNT).any(|k| { let (a, b) = crate::rocket::home(k); (a - x).hypot(b - z) < 2.8 });
+    }
     if x>=465.0 {return on_ground([x,0.,z]) && !(67..167).any(|k|{let (a,b)=crate::east::home(k);(a-x).hypot(b-z)<2.6});}
     let g = nav_grid();
     if !on_ground([x, 0.0, z]) {

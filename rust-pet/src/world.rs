@@ -40,7 +40,7 @@ pub use crate::layout::{
 /// (v4.0.1 까지는 고리 집 10채에 한 명씩 열 마리였다.)
 pub const PET_COUNT: usize = 30;
 /// 기존 마을 33명과 해솔마을 67명.
-pub const ACTOR_COUNT: usize = crate::east::FIRST + crate::east::PEOPLE.len();
+pub const ACTOR_COUNT: usize = crate::east::FIRST + crate::east::PEOPLE.len() + crate::rocket::COUNT;
 /// 마을에서 생활하는 로봇(주민 97) — 경제 판단은 이들이 한다.
 /// (심판·상인·은행장은 역할 로봇이라 지갑만 따로 움직인다.)
 pub const VILLAGER_COUNT: usize = ACTOR_COUNT - 3;
@@ -72,7 +72,7 @@ pub const WORLD_MAGIC: &[u8; 8] = b"RUSTWLD1";
 /// v8: 태양광 협동조합 · v9: v4.0 대형 마을
 /// v11: 기존 33명 + 해솔마을 67명
 /// v16: 버스 기사 8명(주간조·야간조) 개인별 급여 누계·오늘치 (v5.6.0)
-pub const WORLD_VERSION: u32 = 16;
+pub const WORLD_VERSION: u32 = 17;
 /// 서로 인식하는 거리
 pub const MEET_DISTANCE: f32 = 1.0;
 /// 한 번의 신호 대화가 이어지는 시간(초) — 이 동안 둘은 마주 서서 움직이지 않는다.
@@ -340,13 +340,23 @@ const DESIGNS: [Design; ACTOR_COUNT] = {
     let mut i = 0;
     while i < ACTOR_COUNT {
         if i < 33 { all[i] = ORIGINAL[i]; }
-        else {
+        else if i < crate::rocket::FIRST {
             let k = i - 33;
             let (name, personality, _) = crate::east::PEOPLE[k];
             let base = ORIGINAL[[1, 1, 2, 5, 0, 3, 0, 4][k % 8]];
             all[i] = Design {
                 name, personality,
                 color: [100 + (k*47%151) as u8, 108 + (k*73%143) as u8, 124 + (k*37%130) as u8],
+                speed: 0.55 + (k%9) as f32 * 0.045, ..base
+            };
+        } else {
+            // v5.8.0 — 로켓 마을 자율 주민 50명(번호 200~249).
+            let k = i - crate::rocket::FIRST;
+            let (name, personality, _) = crate::rocket::PEOPLE[k];
+            let base = ORIGINAL[[1, 5, 2, 0, 3, 4, 1, 0, 5, 2][k % 10]];
+            all[i] = Design {
+                name, personality,
+                color: [40 + (k*53%150) as u8, 165 + (k*67%70) as u8, 60 + (k*41%150) as u8],
                 speed: 0.55 + (k%9) as f32 * 0.045, ..base
             };
         }
@@ -863,6 +873,23 @@ pub struct World {
     pair_meet_at: [f32; 12],
     /// v5.5.0 — 다음 자산 격차 점검 시각(초, 저장하지 않음)
     next_wealth_check_at: f32,
+    // ---- v5.8.0 🚀 로켓 마을 — 하루 1회 재사용 로켓 발사 · 250명 균등 배당
+    /// 누적 로켓 발사 완료 횟수
+    pub rocket_launches: u32,
+    /// 로켓 발사 수익 누계(하루 1억 원)
+    pub rocket_revenue_total: i64,
+    /// 250명에게 나눠 준 균등 배당 누계
+    pub rocket_dividend_total: i64,
+    /// 마지막으로 배당한 발사 날 번호(clock / 7200) — 같은 날 두 번 배당하지 않는다
+    pub rocket_last_day: i64,
+    /// 마지막 배당 1인당 금액(40만 원)
+    pub rocket_last_each: i64,
+    /// 마지막 배당 시각(게임 초)
+    pub rocket_last_clock: f32,
+    /// 이번 날의 카운트다운 연출 로그를 이미 남겼는지(저장하지 않음)
+    rocket_log_day: i64,
+    /// 로켓 마을 주민 전용 난수 — 기존 200마리의 난수 흐름을 흔들지 않는다(저장하지 않음)
+    rocket_rng: Rng,
 }
 
 /// [`Race`] 가 걸치지 않은지 확인하기 위한 도우미.
@@ -896,6 +923,7 @@ fn seed_mood(e: usize) -> [f32; OUT] {
 /// 집 i 의 앞마당 좌표와, 마을 가운데를 바라보는 yaw.
 /// 심판·상인·은행장·새 이웃은 남쪽 **신규 주거 단지**에 살고, 일할 때는 자기 자리로 간다.
 pub fn home_point(i: usize) -> ([f32; 2], f32) {
+    if i >= crate::rocket::FIRST { let (x,z) = crate::rocket::door(i - crate::rocket::FIRST); return ([x,z], crate::rocket::angle(i - crate::rocket::FIRST)+std::f32::consts::PI); }
     if i >= 33 { let (x,z) = layout::pet_stand(i); return ([x,z], crate::east::angle(i-33)+std::f32::consts::PI); }
     let (x, z) = if i < PET_COUNT {
         // 주민 — 집 15채에 둘씩(현관 앞에 나란히).
@@ -1384,7 +1412,15 @@ pub fn new_pet(id: usize, rng: &mut Rng) -> Pet {
 impl World {
     pub fn new() -> Self {
         let mut rng = Rng::new(0x5EED_2026);
-        let pets = (0..ACTOR_COUNT).map(|i| new_pet(i, &mut rng)).collect();
+        // v5.8.0 — 로켓 마을 주민 50명은 전용 난수로 만들어 기존 200마리의 난수 흐름을 그대로 둔다.
+        let pets = (0..ACTOR_COUNT).map(|i| {
+            if i >= crate::rocket::FIRST {
+                let mut r = Rng::new(0x5EED_2026 ^ (i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
+                new_pet(i, &mut r)
+            } else {
+                new_pet(i, &mut rng)
+            }
+        }).collect();
         World {
             tick: 0,
             pets,
@@ -1487,6 +1523,14 @@ impl World {
             trips: vec![None; ACTOR_COUNT],
             pair_meet_at: [-999.0; 12],
             next_wealth_check_at: 0.0,
+            rocket_launches: 0,
+            rocket_revenue_total: 0,
+            rocket_dividend_total: 0,
+            rocket_last_day: -1,
+            rocket_last_each: 0,
+            rocket_last_clock: -1.0,
+            rocket_log_day: -1,
+            rocket_rng: Rng::new(0x70C_2026),
         }
     }
 
@@ -1639,8 +1683,8 @@ impl World {
     }
 
     pub fn money_created(&self) -> i64 {
-        // 마을 밖에서 들어온 돈 — 공장 생산 + 지원금 + 전력 판매 수입 − 전력 구입비.
-        self.production_total + self.support_total + self.coop_income - self.coop_cost
+        // 마을 밖에서 들어온 돈 — 공장 생산 + 지원금 + 전력 판매 수입 − 전력 구입비 + 로켓 발사 수익.
+        self.production_total + self.support_total + self.coop_income - self.coop_cost + self.rocket_revenue_total
     }
 
     /// 마을 평균 행복도(0..1) — 긍정 감정의 몫과 기운을 함께 본다.
@@ -1729,14 +1773,24 @@ impl World {
         } else {
             String::new()
         };
+        let rl = crate::rocket::launch_state(self.clock);
+        let rocket = match rl.phase {
+            // v5.8.0 — 발사 시각(10:00)이 가까워지면 다음 발사까지 남은 게임 시간을 배너에 띄운다(게임 1분 = 5초).
+            crate::rocket::Phase::Idle => {
+                let mins = (rl.until_ignition / 5.0) as i64;
+                if mins <= 90 { format!(" · 🚀 로켓 발사까지 {}분", mins.max(1)) } else { String::new() }
+            }
+            p => format!(" · 🚀 로켓 {}", p.label()),
+        };
         format!(
-            "{}마리 생활 중 · 가장 신난 펫: {} · 1위 {} {}{}{}",
+            "{}마리 생활 중 · 가장 신난 펫: {} · 1위 {} {}{}{}{}",
             self.pets.len(),
             self.pets[h].name,
             self.pets[rich].name,
             econ::short_money(worth),
             race,
-            solar
+            solar,
+            rocket
         )
     }
 
@@ -1933,6 +1987,7 @@ impl World {
         }
         self.city_tick(dt);
         self.transit_tick(dt);
+        self.rocket_tick(dt);
         self.civic_tick(dt);
         self.separate();
         for i in 0..self.pets.len() {
@@ -2846,6 +2901,10 @@ impl World {
                     continue;
                 }
                 if self.racing(a) || self.racing(b) {
+                    continue;
+                }
+                // v5.8.0 — 로켓 마을 주민끼리의 인사는 기존 200마리의 신호 대화 난수 흐름을 건드리지 않게 따로 둔다.
+                if a >= crate::rocket::FIRST || b >= crate::rocket::FIRST {
                     continue;
                 }
                 if self.pets[a].mode.busy() || self.pets[b].mode.busy() {
@@ -4947,7 +5006,8 @@ impl World {
     fn drift(&mut self, dt: f32) {
         for i in 0..self.pets.len() {
             let e = dominant(&self.pets[i].mood);
-            let roll = self.rng.f32();
+            // v5.8.0 — 로켓 마을 주민(200~249)의 기분 난수는 전용 난수에서 뽑아 기존 200마리의 흐름을 바꾸지 않는다.
+            let roll = if i >= crate::rocket::FIRST { self.rocket_rng.f32() } else { self.rng.f32() };
             if self.pets[i].energy < 0.2 && e != 13 && e != 12 && roll < dt * 0.05 {
                 let id = 13 * VARIANT_COUNT + 1;
                 set_state(&mut self.pets[i], id, 0.4);

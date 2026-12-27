@@ -298,13 +298,23 @@ pub const PROFILES: [Profile; crate::world::ACTOR_COUNT] = {
     let mut i = 0;
     while i < all.len() {
         if i < 33 { all[i] = ORIGINAL[i]; }
-        else {
+        else if i < crate::rocket::FIRST {
             let k = i-33;
             let (_,name,tagline) = crate::east::PEOPLE[k];
             let arch = k%8;
             let mut axes = [0.35;8];
             axes[arch] = 0.95;
             axes[(arch+1+k/8%7)%8] = if k < 56 { 0.65 } else if k < 112 { 0.75 } else { 0.85 };
+            all[i] = Profile { arch,name,tagline,axes };
+        } else {
+            // v5.8.0 — 로켓 마을 주민 50명.
+            let k = i-crate::rocket::FIRST;
+            let (_,name,tagline) = crate::rocket::PEOPLE[k];
+            let arch = k%8;
+            let mut axes = [0.35;8];
+            axes[arch] = 0.95;
+            axes[(arch+1+k/10%7)%8] = 0.68 + 0.06 * (k % 5) as f32;
+            axes[(arch+2+(k/5)%6)%8] = 0.48 + 0.05 * ((k/2) % 7) as f32;
             all[i] = Profile { arch,name,tagline,axes };
         }
         i+=1;

@@ -1193,11 +1193,12 @@ public class PetHud {
         if (world == null || world.city == null) return;
         List<Object> accounts = MiniJson.asArray(world.city.get("books"));
         if (accounts.size() < 3) return;
-        StringBuilder b = new StringBuilder("해솔 100대 · 미래 100대\n");
+        int voterCount = Math.max(1, world.pets.size());
+        StringBuilder b = new StringBuilder("해솔 100대 · 미래 100대 · 로켓 마을 50대\n");
         b.append(String.format(java.util.Locale.KOREA,
-            "제%d대 대통령 %s · %d표 / 200표\n마을 시간 7일마다 1인 1표로 선출\n새봄마을 %d/6 · %s\n건설비 %,d원 / 3,000,000원\n대출 없이 현금 1,010만원 이상인 주민이 자율 참여해요.\n\n",
+            "제%d대 대통령 %s · %d표 / %d표\n마을 시간 7일마다 1인 1표로 선출\n새봄마을 %d/6 · %s\n건설비 %,d원 / 3,000,000원\n대출 없이 현금 1,010만원 이상인 주민이 자율 참여해요.\n\n",
             MiniJson.i(world.city.get("term"),0), MiniJson.str(world.city.get("leader"),"선거 준비 중"),
-            MiniJson.i(world.city.get("votes"),0), MiniJson.i(world.city.get("stage"),0),
+            MiniJson.i(world.city.get("votes"),0), voterCount, MiniJson.i(world.city.get("stage"),0),
             MiniJson.str(world.city.get("work"),""), MiniJson.l(world.city.get("built"),0)));
         b.append("무상교통 — 버스 0원 · 열차 0원 (요금 징수 없음)\n버스 4대 24시간 대순환 · 주간조 06:00~21:30 · 야간조 22:00~05:30 (야간수당 +50%)\n기사 교대 준비 30분(21:30~22:00 · 05:30~06:00)은 로봇 기사 없이 🤖 자율주행(급여 없음)\n도시 주민은 각자 자율로 이동·산책·상점·나들이를 다녀요\n\n");
         String[] labels = {"교통 수입", "해솔 특산품 매출", "미래 부품 매출"};
@@ -1245,7 +1246,7 @@ public class PetHud {
             sub.setText(subLine);
             input.setHint(sel.name + "에게 말해 보세요...");
         }
-        // 이름표는 3D 머리 위 스프라이트가 그리므로 HUD 에서는 200개를 매번 measure 하지 않는다.
+        // 이름표는 3D 머리 위 스프라이트가 그리므로 HUD 에서는 250개를 매번 measure 하지 않는다.
         ensureLabels(snapshot.pets.size());
         refreshBubbleText();
         startFrameSync();

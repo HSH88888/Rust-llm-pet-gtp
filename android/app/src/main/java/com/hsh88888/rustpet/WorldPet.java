@@ -133,6 +133,7 @@ public final class WorldPet {
             case "wage": return "기사 급여";
             case "king": return "이동왕 상금";
             case "stamp": return "스탬프 보너스";
+            case "rocket": return "🚀 로켓 배당";
             default: return kind;
         }
     }
@@ -247,6 +248,13 @@ public final class WorldPet {
     /** 만 원 단위 짧은 금액 — "1,024만" / "9,800원" */
     public static String won(long money) {
         long m = Math.max(0L, money);
+        // v5.8.0 — 1억 이상은 "1억" / "1억 2,345만" 으로 읽기 쉽게.
+        if (m >= 100000000L) {
+            long eok = m / 100000000L;
+            long man = Math.round((m % 100000000L) / 10000.0);
+            String e = String.format(java.util.Locale.KOREA, "%,d억", eok);
+            return man > 0 ? e + String.format(java.util.Locale.KOREA, " %,d만", man) : e;
+        }
         if (m >= 10000L) {
             long man = Math.round(m / 10000.0);
             return String.format(java.util.Locale.KOREA, "%,d만", man);

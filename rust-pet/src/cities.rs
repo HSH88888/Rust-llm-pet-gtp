@@ -324,7 +324,7 @@ impl World {
         let (cx,cz)=crate::east::center(crate::east::district(i-33));
         let r=self.rng.f32();
         let wants_savings=p.wallet.money < econ::RESERVE+p.wallet.next_gear_cost().unwrap_or(0);
-        let games=0.09+0.27*econ::race_urge(p.key)+0.08*p.skill+if wants_savings {0.15}else{0.};
+        let games=0.09+0.27*econ::race_urge(p.key)+0.08*p.mind.effect(crate::mind::CREATE)+if wants_savings {0.15}else{0.};
         let social=0.12+0.19*econ::cafe_urge(p.key);
         let shop=0.04+0.075*econ::shop_urge(p.key);
         let goal=if p.stay_until>self.clock || p.energy<0.14 || (self.night() && self.rng.f32()<0.15*econ::home_urge(p.key)) {
@@ -502,15 +502,16 @@ impl World {
     }
     fn finish_signal_game(&mut self,i:usize){
         let p=&mut self.pets[i];
-        let accuracy=0.74+0.18*p.skill+0.06*p.energy;
+        let accuracy=0.74+0.18*p.mind.effect(crate::mind::MEMORY)+0.06*p.energy;
         let hits=(0..5).filter(|_|self.rng.f32()<accuracy).count();
         p.job_ready=self.clock+120.;
-        p.skill+=(1.-p.skill)*0.001;
+        p.mind.grow(crate::mind::MEMORY,0.01); p.mind.grow(crate::mind::LEARN,0.005); p.skill=p.mind.g();
         p.energy=(p.energy-0.025).max(0.);
         let prize=if hits>=4 {self.factory_vault.clamp(0,if hits==5 {1200}else{600})}else{0};
         p.hint=format!("신호 기억 게임 {hits}/5 · 상금 {prize}원");
         if prize>0 {
             self.factory_vault-=prize;
+            self.signal_prizes+=prize;
             p.wallet.money+=prize;
             self.record(DealKind::Race,i,i,None,"신호 기억 게임 상금".into(),prize);
         }
@@ -988,7 +989,15 @@ impl World {
             f.born = self.clock;
         }
         if born_now {
-            self.push_log(a, b, format!("{}와 {}의 아이 별솔{} 탄생", na, nb, k + 1));
+            // 6단계 세대 전승: 시작 10개 + 부모 말 일부만 물려받는다.
+            let prof = crate::voice::profile(a);
+            let child = crate::mind::Mind::inherit(
+                &mut self.rng, prof.axes, prof.arch,
+                [&self.pets[a].mind.clone(), &self.pets[b].mind.clone()],
+            );
+            let (ciq, cknown) = (child.iq(), child.known_count);
+            if k < self.child_minds.len() { self.child_minds[k] = Some(child); }
+            self.push_log(a, b, format!("{}와 {}의 아이 별솔{} 탄생 · IQ {} · 아는 말 {}개", na, nb, k + 1, ciq, cknown));
         }
         self.add_mileage(a, econ::MILEAGE_INTERACT);
         self.add_mileage(b, econ::MILEAGE_INTERACT);
@@ -1060,6 +1069,7 @@ impl World {
         self.driver_wage_today = 0;
         self.driver_each_today = [0; 8];
         self.king_paid_today = 0;
+        self.mind_midnight();
     }
 
     /// v5.6.0 — 근무조가 끝날 때(22:00 주간조 · 06:00 야간조) 그 조 4명의 급여를 금고 여력 안에서 정산한다.

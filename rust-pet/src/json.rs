@@ -275,7 +275,7 @@ pub fn world_json(w: &World) -> String {
             ));
         }
         pets.push_str(&format!(
-            "{{\"id\":{},\"name\":\"{}\",\"role\":\"{}\",\"personality\":\"{}\",\"key\":\"{}\",\"color\":{},\"accent\":{},\"x\":{},\"y\":{},\"z\":{},\"yaw\":{},\"face\":{},\"energy\":{},\"homeX\":{},\"homeZ\":{},\"atHome\":{},\"mode\":\"{}\",\"state\":{},\"confidence\":{},\"friend\":\"{}\",\"friendAffinity\":{},\"money\":{},\"worth\":{},\"deposit\":{},\"loan\":{},\"netWorth\":{},\"house\":{},\"houseName\":\"{}\",\"houseStyle\":{},\"houseStyleName\":\"{}\",\"gear\":{},\"gearName\":\"{}\",\"wins\":{},\"races\":{},\"jobs\":{},\"furniture\":[{}],\"room\":{},\"homeActivity\":\"{}\",\"homeActivityLabel\":\"{}\",\"errand\":{},\"cheerSlot\":{},\"chest\":{},\"car\":{},\"carName\":\"{}\",\"motor\":{},\"motorName\":\"{}\",\"tires\":{},\"tireName\":\"{}\",\"parts\":{},\"partsName\":\"{}\",\"carTop\":{},\"carGrip\":{},\"carAccel\":{},\"carCost\":{},\"motorCost\":{},\"tireCost\":{},\"partCost\":{},\"skill\":{},\"skillLevel\":{},\"tendency\":\"{}\",\"tendencyTag\":\"{}\",\"say\":\"{}\",\"ride\":\"{}\",\"rideLabel\":\"{}\",\"driving\":{},\"comfort\":{},\"voiceLines\":{},\"souvenirs\":[{}],\"ledger\":[{}],\"income\":{},\"spent\":{},\"mileage\":{},\"mileageTotal\":{},\"mileageGrade\":\"{}\",\"mileageDiscount\":{},\"crown\":{},\"busDriver\":{},\"hint\":\"{}\"}}",
+            "{{\"id\":{},\"name\":\"{}\",\"role\":\"{}\",\"personality\":\"{}\",\"key\":\"{}\",\"color\":{},\"accent\":{},\"x\":{},\"y\":{},\"z\":{},\"yaw\":{},\"face\":{},\"energy\":{},\"homeX\":{},\"homeZ\":{},\"atHome\":{},\"mode\":\"{}\",\"state\":{},\"confidence\":{},\"friend\":\"{}\",\"friendAffinity\":{},\"money\":{},\"worth\":{},\"deposit\":{},\"loan\":{},\"netWorth\":{},\"house\":{},\"houseName\":\"{}\",\"houseStyle\":{},\"houseStyleName\":\"{}\",\"gear\":{},\"gearName\":\"{}\",\"wins\":{},\"races\":{},\"jobs\":{},\"furniture\":[{}],\"room\":{},\"homeActivity\":\"{}\",\"homeActivityLabel\":\"{}\",\"errand\":{},\"cheerSlot\":{},\"chest\":{},\"car\":{},\"carName\":\"{}\",\"motor\":{},\"motorName\":\"{}\",\"tires\":{},\"tireName\":\"{}\",\"parts\":{},\"partsName\":\"{}\",\"carTop\":{},\"carGrip\":{},\"carAccel\":{},\"carCost\":{},\"motorCost\":{},\"tireCost\":{},\"partCost\":{},\"skill\":{},\"skillLevel\":{},\"iq\":{},\"knownWords\":{},\"tendency\":\"{}\",\"tendencyTag\":\"{}\",\"say\":\"{}\",\"ride\":\"{}\",\"rideLabel\":\"{}\",\"driving\":{},\"comfort\":{},\"voiceLines\":{},\"souvenirs\":[{}],\"ledger\":[{}],\"income\":{},\"spent\":{},\"mileage\":{},\"mileageTotal\":{},\"mileageGrade\":\"{}\",\"mileageDiscount\":{},\"crown\":{},\"busDriver\":{},\"hint\":\"{}\"}}",
             p.id,
             esc(p.name),
             p.role,
@@ -335,6 +335,8 @@ pub fn world_json(w: &World) -> String {
             p.wallet.next_part_cost().unwrap_or(0),
             num(p.skill),
             (p.skill * 5.0).floor() as i64 + 1,
+            p.mind.iq(),
+            p.mind.known_count,
             esc(voice::profile(i).name),
             esc(voice::profile(i).tagline),
             esc(&p.say),
@@ -748,6 +750,19 @@ pub fn world_json(w: &World) -> String {
     let j=j.replacen("{",&format!("{{{}",w.city_json()),1);
     let (ratio10, ratio_mm, wealth_alert) = w.wealth_spread();
     let transit = transit_json(w);
+    let sel = &w.pets[w.selected.min(w.pets.len() - 1)].mind;
+    let dims: Vec<String> = (0..crate::mind::DIMS)
+        .map(|d| format!("{{\"name\":\"{}\",\"cur\":{},\"talent\":{}}}", crate::mind::DIM_NAMES[d], num(sel.cur[d]), num(sel.talent[d])))
+        .collect();
+    let recent: Vec<String> = sel.recent_learned.iter().filter(|&&v| v >= 0)
+        .map(|&v| format!("\"{}\"", esc(&crate::mind::phrase_text(v as u16)))).collect();
+    let mind_json = format!(
+        "\"mindStats\":{{\"avgIq\":{},\"avgKnown\":{},\"overlap\":{},\"wealthCorr\":{},\"eduLevel\":{},\"eduInvested\":{},\"rumors\":{},\"learned\":{},\"gtpQueue\":{}}},\"selectedMind\":{{\"iq\":{},\"known\":{},\"capacity\":{},\"dims\":[{}],\"recentLearned\":[{}]}},",
+        num(w.mind_avg_iq), num(w.mind_avg_known), num(w.mind_overlap), num(w.mind_wealth_corr),
+        w.edu_level, w.edu_invested, w.rumor_total, w.learned_total, w.gtp_queue.len(),
+        sel.iq(), sel.known_count, sel.capacity(), dims.join(","), recent.join(",")
+    );
+    let j = j.replacen("{", &format!("{{{mind_json}"), 1);
     let rocket = rocket_json(w);
     j.replacen(
         "\"shop\":{",

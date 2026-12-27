@@ -62,6 +62,12 @@ public final class WorldSnapshot {
     public float wealthRatioTop10Bot10 = 1f;
     public float wealthRatioMaxMin = 1f;
     public boolean wealthAlert;
+    // ---- v5.9.0 지능 시스템 마을 통계
+    public float mindAvgIq = 100f;
+    public float mindAvgKnown = 10f;
+    public float mindOverlap;
+    public float mindWealthCorr;
+    public int eduLevel;
 
     /** 무상교통 요약 · 버스 기사 4명 · 오늘의 이동·교류왕 · 그린 마일리지 등급. */
     public static final class Transit {
@@ -263,6 +269,12 @@ public final class WorldSnapshot {
         w.wealthRatioTop10Bot10 = MiniJson.f(m.get("wealth_ratio_top10_bot10"), 1f);
         w.wealthRatioMaxMin = MiniJson.f(m.get("wealth_ratio_max_min"), 1f);
         w.wealthAlert = MiniJson.bool(m.get("wealth_alert"), false);
+        Map<String,Object> ms = MiniJson.asObject(m.get("mindStats"));
+        w.mindAvgIq = MiniJson.f(ms.get("avgIq"), 100f);
+        w.mindAvgKnown = MiniJson.f(ms.get("avgKnown"), 10f);
+        w.mindOverlap = MiniJson.f(ms.get("overlap"), 0f);
+        w.mindWealthCorr = MiniJson.f(ms.get("wealthCorr"), 0f);
+        w.eduLevel = MiniJson.i(ms.get("eduLevel"), 0);
         return w;
     }
 
@@ -342,6 +354,9 @@ public final class WorldSnapshot {
                 + " (브론즈 5% · 실버 10% · 골드 15% 할인)");
         out.add("🎟 일일 스탬프 릴레이 — 오늘 " + t.stampClaims + "/" + t.stampLimit + "명 · 보너스 "
                 + WorldPet.won(t.stampPaidToday) + " (선착순 · 금고 여력 연동)");
+        out.add(String.format(java.util.Locale.KOREA,
+                "🧠 마을 지능 — 평균 IQ %.0f · 아는 말 평균 %.0f개 · 겹침도 %.2f · 자산-지능 상관 %.2f · 교육 수준 %d",
+                mindAvgIq, mindAvgKnown, mindOverlap, mindWealthCorr, eduLevel));
         out.add(wealthLine());
         if (wealthAlert) out.add("⚠️ 자산 격차 10배 초과 · 경제 점검 필요");
         return out;

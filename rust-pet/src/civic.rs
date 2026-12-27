@@ -21,7 +21,7 @@ impl World {
                 let mut best = (f32::NEG_INFINITY, 0);
                 for (j, candidate) in self.pets.iter().enumerate() {
                     if i == j { continue; }
-                    let score = voter.affinity[j] + candidate.skill * 0.15
+                    let score = voter.affinity[j] + candidate.mind.effect(crate::mind::SOCIAL) * 0.10 + candidate.mind.effect(crate::mind::JUDGE) * 0.05
                         + self.rng.f32() * 0.35;
                     if score > best.0 { best = (score, j); }
                 }
@@ -42,12 +42,14 @@ impl World {
                 let p = &self.pets[i];
                 let spare = p.wallet.money.saturating_sub(econ::START_MONEY);
                 if spare < 100_000 || p.wallet.loan > 0 || p.at_home { continue; }
-                let chance = 0.05 * (econ::home_urge(p.key) + econ::cafe_urge(p.key));
+                let president_plan = self.pets[self.council.president.min(ACTOR_COUNT-1)].mind.effect(crate::mind::PLAN);
+                let chance = 0.05 * (econ::home_urge(p.key) + econ::cafe_urge(p.key)) * (0.7 + president_plan * 0.6);
                 if self.rng.f32() >= chance { continue; }
                 let stage = self.council.built / STAGE_COST;
                 let cost = (spare / 10).min(50_000).min(STAGE_COST - self.council.built % STAGE_COST);
                 self.pets[i].wallet.money -= cost;
                 self.factory_vault += cost;
+                self.factory_in += cost;
                 self.council.built += cost;
                 let work = WORKS[stage as usize];
                 self.record(DealKind::Buy, i, i, None, format!("새봄마을 {work} 건설"), cost);

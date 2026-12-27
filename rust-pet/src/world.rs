@@ -22,6 +22,7 @@ use crate::econ::{
 use crate::encoder::encode;
 use crate::layout::{self, SHOPS, SHOP_COUNT};
 use crate::lexicon;
+use crate::mind::{self, Mind};
 use crate::model::{emotion_sums, OUT};
 use crate::rng::Rng;
 use crate::signals::{self, Signal};
@@ -72,7 +73,7 @@ pub const WORLD_MAGIC: &[u8; 8] = b"RUSTWLD1";
 /// v8: 태양광 협동조합 · v9: v4.0 대형 마을
 /// v11: 기존 33명 + 해솔마을 67명
 /// v16: 버스 기사 8명(주간조·야간조) 개인별 급여 누계·오늘치 (v5.6.0)
-pub const WORLD_VERSION: u32 = 17;
+pub const WORLD_VERSION: u32 = 18;
 /// 서로 인식하는 거리
 pub const MEET_DISTANCE: f32 = 1.0;
 /// 한 번의 신호 대화가 이어지는 시간(초) — 이 동안 둘은 마주 서서 움직이지 않는다.
@@ -630,8 +631,10 @@ pub struct Pet {
     pub plan: Option<Plan>,
     /// 놀이공원에서 받은 기념품(비트 — econ::SOUVENIRS)
     pub souvenirs: u16,
-    /// LLM 학습 숙련도 0..1 — 말 걸기·가르치기·로봇 대화로 자란다
+    /// 종합 지능 g(0..1) 캐시 — 실제 판단은 mind 6차원이 한다 (v5.8.0)
     pub skill: f32,
+    /// 지능 6차원 + 개인 대화 레퍼토리 (v5.8.0 지능 시스템)
+    pub mind: Mind,
     /// 지금 차를 몰고 이동하는가 — 화면이 차체를 그린다(저장하지 않음)
     pub driving: bool,
     /// 벽에 막혀 거의 못 움직인 시간(초) — 길을 비켜 갈 때 쓴다(저장하지 않음)
@@ -873,6 +876,28 @@ pub struct World {
     pair_meet_at: [f32; 12],
     /// v5.5.0 — 다음 자산 격차 점검 시각(초, 저장하지 않음)
     next_wealth_check_at: f32,
+    // ---- v5.9.0 지능 시스템 (1~6단계)
+    /// 마을 GTP 질의 대기열 (로봇, 주제) — 틱당 1건만 처리한다.
+    pub gtp_queue: Vec<(usize, u8)>,
+    /// 마을 기록: 문장별 사용 횟수 — 자주 쓰인 말이 중앙 질의 품질에 반영된다.
+    pub phrase_use: Box<[u16; mind::LIBRARY]>,
+    /// 교육 투자 누계(협동조합 기금에서) · 교육 수준 0~5.
+    pub edu_invested: i64,
+    /// 교육 기금 잔고 — 수업료·투자가 모이는 곳(돈이 마을 밖으로 새지 않는다).
+    pub edu_fund: i64,
+    /// 신호 기억 게임 상금 누계(공장 금고 지출 회계용).
+    pub signal_prizes: i64,
+    pub edu_level: u8,
+    /// 소문 변질·습득 누계.
+    pub rumor_total: u32,
+    pub learned_total: u32,
+    /// 마을 지능 통계 캐시 (자정 정산에서 갱신).
+    pub mind_avg_iq: f32,
+    pub mind_avg_known: f32,
+    pub mind_overlap: f32,
+    pub mind_wealth_corr: f32,
+    /// 자녀들의 지능·레퍼토리 (부모 말 일부 전승, 표시·성장용).
+    pub child_minds: Vec<Option<Mind>>,
     // ---- v5.8.0 🚀 로켓 마을 — 하루 1회 재사용 로켓 발사 · 250명 균등 배당
     /// 누적 로켓 발사 완료 횟수
     pub rocket_launches: u32,
@@ -1339,6 +1364,11 @@ pub fn new_pet(id: usize, rng: &mut Rng) -> Pet {
     };
     // v3.3 — 집 모양 템플릿 10종 중 성향에 맞는 하나를 골라 둔다(집을 올릴 때 다시 고른다).
     wallet.style = econ::pick_house_style(d.key, id as u32);
+    let prof = voice::profile(id);
+    // 지능 초기값은 별도 난수 — 마을 본류 난수 흐름을 바꾸지 않는다.
+    let mut mind_rng = Rng::new(0x4D49_4E44_2026 ^ id as u64);
+    let mind = Mind::new(&mut mind_rng, prof.axes, prof.arch);
+    let skill0 = mind.g();
     Pet {
         id,
         name: d.name,
@@ -1376,8 +1406,8 @@ pub fn new_pet(id: usize, rng: &mut Rng) -> Pet {
         bank_op: None,
         plan: None,
         souvenirs: 0,
-        // 로봇마다 타고난 재능이 조금씩 다르다 — 말을 걸고 가르칠수록 자란다.
-        skill: 0.05 + rng.f32() * 0.10,
+        skill: skill0,
+        mind,
         driving: false,
         blocked: 0.0,
         jam: 0.0,
@@ -1523,6 +1553,19 @@ impl World {
             trips: vec![None; ACTOR_COUNT],
             pair_meet_at: [-999.0; 12],
             next_wealth_check_at: 0.0,
+            gtp_queue: Vec::new(),
+            phrase_use: Box::new([0; mind::LIBRARY]),
+            edu_invested: 0,
+            edu_fund: 0,
+            signal_prizes: 0,
+            edu_level: 0,
+            rumor_total: 0,
+            learned_total: 0,
+            mind_avg_iq: 100.0,
+            mind_avg_known: 10.0,
+            mind_overlap: 0.0,
+            mind_wealth_corr: 0.0,
+            child_minds: (0..12).map(|_| None).collect(),
             rocket_launches: 0,
             rocket_revenue_total: 0,
             rocket_dividend_total: 0,
@@ -1671,7 +1714,7 @@ impl World {
         let cash: i64 = self.pets.iter().map(|p| p.wallet.money).sum();
         let dep: i64 = self.pets.iter().map(|p| p.wallet.deposit).sum();
         let loan: i64 = self.pets.iter().map(|p| p.wallet.loan).sum();
-        cash + dep - loan + self.factory_vault + self.bank_capital + self.coop_vault
+        cash + dep - loan + self.factory_vault + self.bank_capital + self.coop_vault + self.edu_fund
     }
 
     /// 마을 밖에서 새로 생긴 돈(공장 생산 + 지원금) — 돈이 새지 않는지 검사할 때 쓴다.
@@ -1877,7 +1920,8 @@ impl World {
         }
         // 말을 걸면 로봇들이 조금씩 배운다 — 이 숙련도가 일·경주·투자 판단에 쓰인다.
         for p in self.pets.iter_mut() {
-            p.skill = (p.skill + LEARN_GAIN * (1.0 - p.skill)).min(1.0);
+            p.mind.grow(mind::LEARN, LEARN_GAIN * 4.0);
+            p.skill = p.mind.g();
         }
         // 말을 걸어 준 로봇들은 지금 기분의 표현에 취향이 붙고, 한마디씩 답한다.
         for i in 0..self.pets.len() {
@@ -1912,7 +1956,9 @@ impl World {
                 let mut one = [0.0f32; OUT];
                 one[id as usize] = 1.0;
                 blend(&mut p.mood, &one, 0.5);
-                p.skill = (p.skill + 0.030).min(1.0);
+                p.mind.grow(mind::LEARN, 0.12);
+                p.mind.grow(mind::MEMORY, 0.05);
+                p.skill = p.mind.g();
                 p.hint = format!("{}에게 직접 가르쳤어요", p.name);
                 // 새 뇌 — 그 로봇의 전문가·성격이 먼저 배운다.
                 brain.teach_pet(i, text, id as usize);
@@ -1929,7 +1975,8 @@ impl World {
                     blend(&mut p.mood, &one, 0.35);
                     p.state_id = id;
                     p.confidence = 0.9;
-                    p.skill = (p.skill + 0.012).min(1.0);
+                    p.mind.grow(mind::LEARN, 0.05);
+                    p.skill = p.mind.g();
                     p.hint = format!("모두에게 가르친 반응이에요");
                 }
                 id as usize
@@ -2005,6 +2052,7 @@ impl World {
             }
         }
         self.roommate_time();
+        self.process_gtp_queue();
         self.interact();
         self.economy(dt);
         // Long trips to the bank should not leave a solvent resident without food money.
@@ -3004,13 +3052,7 @@ impl World {
         );
         // 로봇끼리 대화하면 배운 경험이 옮는다 — 받은 쪽이 보낸 쪽의 숙련도를 배우고,
         // 가르친 쪽도 조금 더 자란다.
-        {
-            let teach = self.pets[from].skill;
-            let sink = &mut self.pets[to];
-            sink.skill = (sink.skill + (teach - sink.skill).max(0.0) * 0.16 + 0.0006).min(1.0);
-            let up = &mut self.pets[from].skill;
-            *up = (*up + 0.0008).min(1.0);
-        }
+        let mind_talked = self.mind_talk(from, to, kind, affinity);
 
         let text = match kind {
             "comfort" => {
@@ -3088,6 +3130,11 @@ impl World {
         } else {
             format!("{text} · {talked} · 신호 '{}'", sig.code)
         };
+        let text = if mind_talked.is_empty() {
+            text
+        } else {
+            format!("{text} · {mind_talked}")
+        };
 
         self.log.push(LogEntry {
             tick: self.tick,
@@ -3117,6 +3164,268 @@ impl World {
             self.talks.remove(0);
         }
         self.face_partners();
+    }
+
+    // ------------------------------------------------------------ 지능 시스템 (v5.8.0)
+
+    /// 차원을 키우고 skill 캐시를 맞춘다.
+    pub(crate) fn grow_dim(&mut self, i: usize, dim: usize, amount: f32) {
+        if i >= self.pets.len() {
+            return;
+        }
+        self.pets[i].mind.grow(dim, amount);
+        self.pets[i].skill = self.pets[i].mind.g();
+    }
+
+    /// 로봇끼리 대화 한 번 — 아는 말로 말하고, 답하고, 배우고, 가르친다.
+    /// (2단계 레퍼토리·계층 탐색, 3단계 습득·소문, 6단계 멘토)
+    fn mind_talk(&mut self, from: usize, to: usize, kind: &str, affinity: f32) -> String {
+        let mut pref = [0.0f32; 10];
+        match kind {
+            "comfort" => {
+                pref[1] = 2.0;
+                pref[0] = 0.6;
+            }
+            "spread_joy" => {
+                pref[4] = 1.6;
+                pref[0] = 0.8;
+            }
+            "friction" => {
+                pref[1] = 1.2;
+            }
+            _ => {
+                pref[0] = 2.0;
+                pref[8] = 0.5;
+            }
+        }
+        let mut mrng = Rng::new(0x7A1C ^ ((from as u64) << 16) ^ (to as u64) ^ ((self.clock as u64) << 32));
+        let rolls = [mrng.f32(), mrng.f32(), mrng.f32()];
+        let Some(phrase) = self.pets[from].mind.pick_phrase(pref, rolls) else {
+            return String::new();
+        };
+        self.phrase_use[phrase as usize] = self.phrase_use[phrase as usize].saturating_add(1);
+        let line = mind::phrase_text(phrase);
+        self.pets[from].say = line.clone();
+        self.pets[from].say_until = self.clock + 6.0;
+
+        // 멘토 판정: IQ가 12 이상 높거나 나이(산 날수)가 훨씬 많고 사회성이 높으면 가르친다.
+        let mentor = (self.pets[from].mind.iq() >= self.pets[to].mind.iq() + 12
+            || self.pets[from].mind.age_days > self.pets[to].mind.age_days + 30)
+            && self.pets[from].mind.cur[mind::SOCIAL] > 0.45;
+        let mentor_bonus = if mentor { 0.8 } else { 0.0 };
+
+        let reply_roll = mrng.f32();
+        let reply = self.pets[to].mind.reply_to(phrase, reply_roll);
+        let energy = self.pets[to].energy;
+        let acq_rolls = [mrng.f32(), mrng.f32()];
+        let mut note = String::new();
+        if let Some((learned, rumor)) =
+            self.pets[to].mind.acquire(phrase, affinity, energy, mentor_bonus, acq_rolls)
+        {
+            self.learned_total += 1;
+            if rumor {
+                self.rumor_total += 1;
+                note = format!(
+                    "{}가 '{}'를 어설프게 외웠어요(소문)",
+                    self.pets[to].name,
+                    mind::phrase_text(learned)
+                );
+            } else if self.pets[to].mind.state(learned) >= 2 {
+                note = format!(
+                    "{}가 새 말을 배웠어요(아는 말 {}개)",
+                    self.pets[to].name, self.pets[to].mind.known_count
+                );
+            }
+        }
+        // 멘토 가르침: 잘 아는 말 하나를 골라 전수한다.
+        if mentor && note.is_empty() {
+            let other = self.pets[to].mind.clone();
+            let roll = mrng.f32();
+            if let Some(id) = self.pets[from].mind.teachable_for(&other, roll) {
+                if self.pets[to].mind.learn(id, 2) {
+                    self.learned_total += 1;
+                    self.grow_dim(from, mind::SOCIAL, 0.02);
+                    self.grow_dim(from, mind::LEARN, 0.01);
+                    self.grow_dim(to, mind::LEARN, 0.02);
+                    note = format!(
+                        "{}가 {}에게 '{}'를 가르쳤어요",
+                        self.pets[from].name,
+                        self.pets[to].name,
+                        mind::phrase_text(id)
+                    );
+                }
+            }
+        }
+        match reply {
+            Some(rid) => {
+                self.phrase_use[rid as usize] = self.phrase_use[rid as usize].saturating_add(1);
+                self.pets[to].say = mind::phrase_text(rid);
+                self.pets[to].say_until = self.clock + 6.0;
+            }
+            None => {
+                self.pets[to].say = "그 말은 아직 잘 몰라… 마을 도서관에 물어봐야겠다".to_string();
+                self.pets[to].say_until = self.clock + 6.0;
+                self.enqueue_gtp(to);
+            }
+        }
+        self.grow_dim(from, mind::SOCIAL, 0.004);
+        self.grow_dim(to, mind::SOCIAL, 0.004);
+        self.pets[from].skill = self.pets[from].mind.g();
+        self.pets[to].skill = self.pets[to].mind.g();
+        if note.is_empty() {
+            format!("💬 {line}")
+        } else {
+            format!("💬 {line} · {note}")
+        }
+    }
+
+    /// 마을 GTP 질의 대기열에 넣는다 (4단계: 쿨다운·하루 상한·중복 방지).
+    fn enqueue_gtp(&mut self, i: usize) {
+        let topic = self.pets[i].mind.curious;
+        if topic > 9 {
+            return;
+        }
+        if self.pets[i].mind.gtp_today >= 3 || self.clock < self.pets[i].mind.gtp_ready_at {
+            return;
+        }
+        if self.gtp_queue.iter().any(|&(who, _)| who == i) || self.gtp_queue.len() >= 24 {
+            return;
+        }
+        self.gtp_queue.push((i, topic));
+    }
+
+    /// 마을 GTP 질의 처리 — 틱당 1건. 수업료는 협동조합 기금 부담.
+    /// 마을 기록(자주 쓰인 세부)이 질의 품질에 반영된다 (6단계).
+    fn process_gtp_queue(&mut self) {
+        if self.gtp_queue.is_empty() {
+            return;
+        }
+        let (i, topic) = self.gtp_queue.remove(0);
+        if i >= self.pets.len() || self.pets[i].mind.gtp_today >= 3 {
+            return;
+        }
+        // 수업료: 기금이 있으면 기금에서, 없으면 무료(돈으로 지능을 사지 못하게).
+        let tuition = 3_000i64.min(self.coop_vault.max(0));
+        self.coop_vault -= tuition;
+        self.edu_fund += tuition;
+        self.edu_invested += tuition;
+        // 마을 기록에서 이 주제 중 가장 자주 쓰인 세부를 고른다.
+        let mut grng = Rng::new(0x4754_50 ^ ((i as u64) << 8) ^ (self.clock as u64));
+        let mut best_sub = (grng.below(10), 0u32);
+        for sub in 0..10 {
+            let base = mind::phrase_id(topic as usize, sub, 0, 0) as usize;
+            let use_sum: u32 = self.phrase_use[base..base + 100].iter().map(|&v| v as u32).sum();
+            if use_sum > best_sub.1 {
+                best_sub = (sub, use_sum);
+            }
+        }
+        let count = 1 + grng.below(3); // 한 번에 1~3문장
+        let mut learned = 0;
+        for k in 0..count {
+            let sub = (best_sub.0 + k) % 10;
+            for try_k in 0..20u16 {
+                let id = mind::phrase_id(topic as usize, sub, (try_k % 10) as usize, ((try_k / 10) + k as u16) as usize % 10);
+                if self.pets[i].mind.state(id) < 2 {
+                    if self.pets[i].mind.learn(id, 2) {
+                        learned += 1;
+                        self.learned_total += 1;
+                    }
+                    break;
+                }
+            }
+        }
+        let cool = 300.0 * (1.0 - self.edu_level as f32 * 0.08).max(0.5);
+        let p = &mut self.pets[i];
+        p.mind.gtp_today += 1;
+        p.mind.gtp_ready_at = self.clock + cool;
+        p.mind.curious = 255;
+        p.hint = format!(
+            "{}는 마을 도서관에서 '{}' 말 {}개를 배웠어요",
+            p.name,
+            mind::topic_name(topic as usize),
+            learned
+        );
+        self.grow_dim(i, mind::LEARN, 0.03);
+        self.grow_dim(i, mind::MEMORY, 0.015);
+        let name = self.pets[i].name;
+        self.push_log(
+            i,
+            i,
+            format!(
+                "{name}: 마을 GTP에 '{}'를 물어 {learned}개를 배웠어요(아는 말 {}개)",
+                mind::topic_name(topic as usize),
+                self.pets[i].mind.known_count
+            ),
+        );
+    }
+
+    /// 자정 지능 정산 (5·6단계): 퇴화·망각, 마을 통계, 교육 투자.
+    pub(crate) fn mind_midnight(&mut self) {
+        for i in 0..self.pets.len() {
+            let mut rng = Rng::new(0x1111_2222 ^ (i as u64) ^ ((self.clock as u64) << 8));
+            self.pets[i].mind.daily_settle(&mut rng);
+            self.pets[i].skill = self.pets[i].mind.g();
+        }
+        // 마을 통계: 평균 IQ·아는 말, 겹침도 표본, 자산-지능 상관.
+        let n = self.pets.len() as f32;
+        self.mind_avg_iq = self.pets.iter().map(|p| p.mind.iq() as f32).sum::<f32>() / n;
+        self.mind_avg_known =
+            self.pets.iter().map(|p| p.mind.known_count as f32).sum::<f32>() / n;
+        let mut ov = 0.0f32;
+        let samples = 40usize;
+        for k in 0..samples {
+            let a = (k * 5) % self.pets.len();
+            let b = (a + 37) % self.pets.len();
+            ov += mind::overlap(&self.pets[a].mind, &self.pets[b].mind);
+        }
+        self.mind_overlap = ov / samples as f32;
+        // 피어슨 상관 (IQ vs 자산).
+        let (mx, my) = (self.mind_avg_iq, self.pets.iter().map(|p| p.wallet.worth() as f32).sum::<f32>() / n);
+        let (mut sxy, mut sxx, mut syy) = (0.0f32, 0.0f32, 0.0f32);
+        for p in &self.pets {
+            let dx = p.mind.iq() as f32 - mx;
+            let dy = p.wallet.worth() as f32 - my;
+            sxy += dx * dy;
+            sxx += dx * dx;
+            syy += dy * dy;
+        }
+        self.mind_wealth_corr = if sxx > 0.0 && syy > 0.0 {
+            (sxy / (sxx.sqrt() * syy.sqrt())).clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        // 교육 투자: 기금이 넉넉하면 도서관 수준을 올린다(질의 쿨다운 단축).
+        if self.coop_vault > 2_000_000 && self.edu_level < 5 {
+            let spend = 200_000i64.min(self.coop_vault);
+            self.coop_vault -= spend;
+            self.edu_fund += spend;
+            self.edu_invested += spend;
+            self.edu_level += 1;
+            self.push_log(
+                MERCHANT,
+                MERCHANT,
+                format!("마을 도서관 교육 투자 {}원 · 교육 수준 {}", spend, self.edu_level),
+            );
+        }
+        self.push_log(
+            MERCHANT,
+            MERCHANT,
+            format!(
+                "마을 지능 통계 — 평균 IQ {:.0} · 아는 말 평균 {:.0}개 · 겹침도 {:.2} · 자산-지능 상관 {:.2}",
+                self.mind_avg_iq, self.mind_avg_known, self.mind_overlap, self.mind_wealth_corr
+            ),
+        );
+    }
+
+    /// 경제 결과 피드백 (5단계): 선택 결과를 EMA로 남기고 차원을 키운다.
+    pub(crate) fn econ_feedback(&mut self, i: usize, good: bool, dim: usize) {
+        if i >= self.pets.len() {
+            return;
+        }
+        let v = if good { 1.0 } else { -1.0 };
+        let m = &mut self.pets[i].mind;
+        m.econ_score = (m.econ_score * 0.9 + v * 0.1).clamp(-1.0, 1.0);
+        self.grow_dim(i, dim, 0.01);
     }
 
     // ------------------------------------------------------------ 경제 순환
@@ -3157,7 +3466,7 @@ impl World {
             stake,
             self.pets[other].affinity[prop],
             self.pets[other].key,
-            self.pets[other].skill,
+            self.pets[other].mind.effect(mind::JUDGE),
         );
         let accepted = self.rng.f32() < score;
 
@@ -3198,7 +3507,7 @@ impl World {
                 DESIGNS[id].speed,
                 &self.pets[id].wallet,
                 self.pets[id].energy,
-                self.pets[id].skill,
+                self.pets[id].mind.effect(mind::JUDGE),
                 self.pets[id].key,
                 r1,
                 r2,
@@ -3416,7 +3725,8 @@ impl World {
                 continue;
             }
             let wallet = self.pets[i].wallet;
-            let skill = self.pets[i].skill;
+            let skill = self.pets[i].mind.effect(mind::PLAN);
+            let creativity = self.pets[i].mind.effect(mind::CREATE);
             // ---- 은행 — 남는 돈은 예금하고, 집·장비 값이 모자라면 대출, 빚이 있으면 상환.
             if self.rng.f32() < 0.02 * chance {
                 let op = if let Some(amount) = econ::plan_repay(&wallet) {
@@ -3453,7 +3763,7 @@ impl World {
                 continue;
             }
             // ---- 놀이공원에 놀러 간다 — 여유와 기분이 있을 때. 탈 기구는 성향이 고른다.
-            if econ::plan_park(&wallet, energy, key, skill, self.rng.f32()) {
+            if econ::plan_park(&wallet, energy, key, creativity, self.rng.f32()) {
                 let name = self.pets[i].name;
                 let ride = Ride::from_index(voice::pick_ride(i, self.rng.f32()));
                 let p = &mut self.pets[i];
@@ -3638,6 +3948,7 @@ impl World {
 
     /// 알바 품삯 — 고용주 지갑에서 나온다. 모두 바닥일 때만 마을 지원금.
     fn finish_job(&mut self, i: usize, kind: u8) {
+        self.econ_feedback(i, true, mind::PLAN);
         let job = Job::from_u8(kind);
         let pay = job.pay();
         let payer = econ::wage_payer(job, &self.vaults());
@@ -3706,6 +4017,7 @@ impl World {
 
     /// 은행 창구에서 예금·대출·상환을 마친다.
     fn finish_bank(&mut self, i: usize) {
+        self.econ_feedback(i, self.pets[i].wallet.loan == 0, mind::PLAN);
         let op = self.pets[i].bank_op.take();
         self.pets[i].mode = Mode::Idle;
         let name = self.pets[i].name;
@@ -4572,7 +4884,7 @@ impl World {
                 DESIGNS[*id].speed,
                 &self.pets[*id].wallet,
                 self.pets[*id].energy,
-                self.pets[*id].skill,
+                self.pets[*id].mind.effect(mind::JUDGE),
                 self.pets[*id].key,
                 r1,
                 r2,
@@ -5949,7 +6261,7 @@ mod tests {
         assert!(w.merchant_fees > 0 && w.merchant_fees * 5 < w.shop_revenue, "{} / {}", w.merchant_fees, w.shop_revenue);
         assert!(w.pets[MERCHANT].wallet.money < econ::MERCHANT_START + w.shop_revenue);
         assert_eq!(
-            w.factory_vault + w.dividends_paid + w.factory_wages,
+            w.factory_vault + w.dividends_paid + w.factory_wages + w.edu_fund + w.stamp_paid + w.king_paid + w.driver_wages + w.signal_prizes,
             w.factory_in,
             "공장 금고로 들어온 돈은 모아서 배당·품삯으로 푼다"
         );

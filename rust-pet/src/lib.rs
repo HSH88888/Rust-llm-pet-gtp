@@ -31,6 +31,7 @@ pub mod tokens;
 pub mod json;
 pub mod layout;
 pub mod lexicon;
+pub mod mind;
 pub mod net;
 pub mod rocket;
 pub mod rng;

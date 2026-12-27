@@ -352,6 +352,10 @@ pub fn encode_world_as(w: &World, version: u32) -> Vec<u8> {
             out.push(p.stamps);
             out.push(if p.crown { 1 } else { 0 });
         }
+        // v18: 지능 6차원 + 개인 레퍼토리 (v5.9.0 지능 시스템)
+        if version >= 18 {
+            p.mind.encode(&mut out);
+        }
     }
     out.extend_from_slice(&(w.log.len() as u32).to_le_bytes());
     for l in &w.log {
@@ -483,6 +487,22 @@ fn encode_v4_tail(w: &World, out: &mut Vec<u8>, version: u32) {
     if version >= 16 {
         for k in 0..8 { out.extend_from_slice(&w.driver_each_wages[k].to_le_bytes()); }
         for k in 0..8 { out.extend_from_slice(&w.driver_each_today[k].to_le_bytes()); }
+    }
+    // v18: 교육 투자·마을 기록·자녀 지능 (v5.9.0 지능 시스템)
+    if version >= 18 {
+        out.extend_from_slice(&w.edu_invested.to_le_bytes());
+        out.extend_from_slice(&w.edu_fund.to_le_bytes());
+        out.extend_from_slice(&w.signal_prizes.to_le_bytes());
+        out.push(w.edu_level);
+        out.extend_from_slice(&w.rumor_total.to_le_bytes());
+        out.extend_from_slice(&w.learned_total.to_le_bytes());
+        for v in w.phrase_use.iter() { out.extend_from_slice(&v.to_le_bytes()); }
+        for child in w.child_minds.iter() {
+            match child {
+                Some(m) => { out.push(1); m.encode(out); }
+                None => out.push(0),
+            }
+        }
     }
     // v17: 로켓 마을 — 발사 횟수·수익·균등 배당 누계 (v5.8.0)
     if version >= 17 {
@@ -678,6 +698,16 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
             at += 1;
             if p.mileage_today > 100_000_000 || p.mileage_total > 1_000_000_000 { return None; }
         }
+        // v18: 지능 시스템. 옛 저장은 skill에서 6차원으로 환산(마이그레이션).
+        if version >= 18 {
+            p.mind = crate::mind::Mind::decode(bytes, &mut at)?;
+            p.skill = p.mind.g();
+        } else {
+            let prof = crate::voice::profile(tgt);
+            let mut mrng = crate::rng::Rng::new(0x4D49_4E44 ^ tgt as u64);
+            p.mind = crate::mind::Mind::from_skill(&mut mrng, prof.axes, prof.arch, p.skill);
+            p.skill = p.mind.g();
+        }
     }
     let n = read_u32(bytes, &mut at)? as usize;
     if n > 200 {
@@ -871,6 +901,29 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
         for k in 0..8 {
             world.driver_each_today[k] = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
             at += 8;
+        }
+    }
+    if version >= 18 {
+        world.edu_invested = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.edu_fund = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.signal_prizes = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?).max(0);
+        at += 8;
+        world.edu_level = (*bytes.get(at)?).min(5);
+        at += 1;
+        world.rumor_total = read_u32(bytes, &mut at)?;
+        world.learned_total = read_u32(bytes, &mut at)?;
+        for v in world.phrase_use.iter_mut() {
+            *v = u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?);
+            at += 2;
+        }
+        for child in world.child_minds.iter_mut() {
+            let has = *bytes.get(at)?;
+            at += 1;
+            if has != 0 {
+                *child = Some(crate::mind::Mind::decode(bytes, &mut at)?);
+            }
         }
     }
     if version >= 17 {

@@ -70,6 +70,9 @@ public final class WorldPet {
     /** LLM 학습 숙련도 0..1 과 표시용 등급(1..6) */
     public float skill;
     public int skillLevel = 1;
+    /** 지능 시스템(v5.9.0): 표시 IQ와 아는 말 개수 */
+    public int iq = 100;
+    public int knownWords = 10;
     /** 성향 이름(예: "호기심 탐험가")과 한 줄 소개 — 1,000가지 표현의 말투를 정한다 */
     public String tendency = "";
     public String tendencyTag = "";
@@ -202,6 +205,8 @@ public final class WorldPet {
         p.partCost = MiniJson.l(m.get("partCost"), 0L);
         p.skill = MiniJson.f(m.get("skill"), 0f);
         p.skillLevel = MiniJson.i(m.get("skillLevel"), 1);
+        p.iq = MiniJson.i(m.get("iq"), 100);
+        p.knownWords = MiniJson.i(m.get("knownWords"), 10);
         for (Object o : MiniJson.asArray(m.get("souvenirs"))) p.souvenirs.add(MiniJson.str(o, ""));
         for (Object o : MiniJson.asArray(m.get("furniture"))) p.furniture.add(MiniJson.str(o, ""));
         for (Object o : MiniJson.asArray(m.get("ledger"))) {
@@ -314,7 +319,7 @@ public final class WorldPet {
         b.append("🚗 자동차  ").append(car == 0 ? "없음(걸어 다님)" : car + "등급 · " + carName).append('\n');
         b.append("⚙ 모터  ").append(motor).append("등급 · ").append(motorName)
                 .append("   🛞 타이어 ").append(tires).append("등급 · ").append(tireName).append('\n');
-        b.append("🧠 LLM 숙련도  Lv.").append(skillLevel).append(" (").append(Math.round(skill * 100)).append("%)")
+        b.append("🧠 지능 IQ ").append(iq).append(" · 아는 말 ").append(knownWords).append("개")
                 .append(voiceLines > 0 ? "  ·  표현 " + String.format(java.util.Locale.KOREA, "%,d", voiceLines) + "가지" : "").append('\n');
         b.append("🎭 성향  ").append(tendency.isEmpty() ? personality : tendency);
         if (!tendencyTag.isEmpty()) b.append(" — ").append(tendencyTag);
@@ -351,7 +356,7 @@ public final class WorldPet {
         String badge = roleLabel();
         String who = badge.isEmpty() ? name : badge + " " + name;
         return who + "   " + won(money) + "   " + houseName + " · " + carName
-                + " · 부품" + parts + " · 지능" + skillLevel;
+                + " · 부품" + parts + " · IQ" + iq + " · 말" + knownWords;
     }
 
     public static List<String> assetTable(List<WorldPet> pets) {

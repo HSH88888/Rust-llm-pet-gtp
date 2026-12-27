@@ -942,7 +942,7 @@ fn rocket_json(w: &World) -> String {
         num(rocket::LAUNCH_PAD.0), num(rocket::LAUNCH_PAD.1), num(rocket::LANDING_PAD.0), num(rocket::LANDING_PAD.1),
         num(rocket::VIEW_DECK.0), num(rocket::VIEW_DECK.1), num(rocket::VILLAGE_CX), num(rocket::VILLAGE_CZ),
         num(rocket::TRAIN_STATION.0), num(rocket::TRAIN_STATION.1),
-        num(rocket::GONDOLA_MIRAE.0), num(rocket::GONDOLA_MIRAE.1), num(rocket::GONDOLA_ROCKET.0), num(rocket::GONDOLA_ROCKET.1),
+        num(rocket::GONDOLA_LOW.0), num(rocket::GONDOLA_LOW.1), num(rocket::GONDOLA_HIGH.0), num(rocket::GONDOLA_HIGH.1),
         num(rocket::BUS_STOP.0), num(rocket::BUS_STOP.1)
     )
 }

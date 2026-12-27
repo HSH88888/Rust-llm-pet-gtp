@@ -29,7 +29,18 @@
     FOUNTAIN_OFFSET: 21.8, FOUNTAIN_R: 4.4, HUB_CAPSULE_R: 17.2, HUB_CAPSULE_S: 10.0, FLANK_ROCKET_A: 138 * Math.PI / 180, FLANK_ROCKET_R: 20.5, FLANK_ROCKET_BODY: 1.5,
     DOOR_OFFSET: 3.4, COUNT: 50,
     TRAIN: [1066, -212],
-    GONDOLA_FROM: [934, -150], GONDOLA_TO: [1056, -150], GONDOLA_H: 12, GONDOLA_CABINS: 4,
+    // v5.9.3 — 🚡 장거리 정상 곤돌라: 에코 헥사 콜로니 서쪽 가장자리 승강장 ↔ 솔빛산 정상 승강장.
+    //  (v5.8.0 의 짧은 평행식 곤돌라 (934,-150)↔(1056,-150) 은 없앴다.)
+    GONDOLA_FROM: [1045, 114], GONDOLA_TO: [102, 377],
+    GONDOLA_LOW_Y: 5.7, GONDOLA_HIGH_Y: 313.5,     // 두 승강장 중심의 케이블 높이(세계 y)
+    GONDOLA_CABINS: 6, GONDOLA_LANE: 2.2,           // 오르는 줄(+2.2m) · 내려오는 줄(−2.2m) — 6대가 번갈아 오르내린다
+    // 지지 타워 3개 [t(0~1), 케이블 높이(세계 y)] — 들판 2 · 산허리 1
+    GONDOLA_TOWERS: [[0.26, 32.0], [0.55, 54.0], [0.88, 186.0]],
+    // 정상 승강장 입구 포털(높은 문) [t, 케이블 높이] — 마지막 케이블을 승강장 높이로 나란히 들여보낸다
+    GONDOLA_PORTAL: [0.9918, 312.5],
+    // 구간별 처짐 계수(구간 길이 × k = 4u(1-u) 최대 처짐) — 아래 승강장→타워1→타워2→타워3→포털→정상 승강장
+    GONDOLA_SAG: [0.022, 0.040, 0.035, 0.030, 0.012],
+    GONDOLA_DWELL: 10, GONDOLA_RUN: 90,             // 정차 10초 · 편도 90초(약 10.8 m/s)
     BUS_STOP: [1122, -119], VIEW: [1210, -150],
     DAY: 7200, COUNTDOWN: 1150, IGNITION: 1200, ASCENT: 1206, SPACE: 1226, DESCENT: 1234,
     TOUCH: 1252, DONE: 1256, DONE_SHOW: 1270, ASCENT_TOP: 560, SPACE_TOP: 1300
@@ -78,25 +89,48 @@
     return 0;
   }
 
-  /** 러스트 rocket::gondola_pose — 평행 두 줄 와이어 위 4대 캐빈. */
+  // ── 🚡 v5.9.3 장거리 정상 곤돌라 궤도 — 아래 승강장(0) → 정상 승강장(1) ─────────────────
+  const G_LEN = Math.hypot(R.GONDOLA_TO[0] - R.GONDOLA_FROM[0], R.GONDOLA_TO[1] - R.GONDOLA_FROM[1]);
+  const G_PROFILE = [[0, R.GONDOLA_LOW_Y]].concat(R.GONDOLA_TOWERS).concat([R.GONDOLA_PORTAL, [1, R.GONDOLA_HIGH_Y]]);
+  const G_T0 = 5.0 / G_LEN, G_T1 = 1 - G_T0;     // 승강장 중심에서 5m 안쪽(불휠 자리)부터 케이블이 보인다
+  R.GONDOLA_LEN = G_LEN; R.GONDOLA_T0 = G_T0; R.GONDOLA_T1 = G_T1; R.GONDOLA_PROFILE = G_PROFILE;
+  /** 케이블 높이(세계 y) — t: 0(에코 헥사 콜로니 승강장) ~ 1(솔빛산 정상 승강장). 구간마다 포물선 처짐. */
+  function gondolaY(t) {
+    const P = G_PROFILE, K = R.GONDOLA_SAG;
+    if (t <= 0) return P[0][1];
+    if (t >= 1) return P[P.length - 1][1];
+    for (let i = 0; i < P.length - 1; i++) {
+      if (t <= P[i + 1][0]) {
+        const u = (t - P[i][0]) / (P[i + 1][0] - P[i][0]);
+        const span = (P[i + 1][0] - P[i][0]) * G_LEN;
+        return P[i][1] + (P[i + 1][1] - P[i][1]) * u - K[i] * span * 4 * u * (1 - u);
+      }
+    }
+    return P[P.length - 1][1];
+  }
+  /** 러스트 rocket::gondola_pose — 장거리 정상 곤돌라 6대. 두 줄(+lane 오르기 · −lane 내려오기) 위를 돌고,
+   *  승강장에서 10초 동안 180° 회차하며 줄을 바꿔 탄다. */
   function gondolaPose(clock, k) {
     const a = R.GONDOLA_FROM, b = R.GONDOLA_TO;
-    const lane = (k % 2 === 0) ? 1.6 : -1.6;
-    const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
-    const nx = -dz / len, nz = dx / len;
-    const DWELL = 6, RUN = 24, period = 2 * (DWELL + RUN);
-    const phase = Math.floor(k / 2) * 0.5;
-    const t = (((clock + phase * period) % period) + period) % period;
-    let u, dir;
-    if (t < DWELL) { u = 0; dir = 1; }
-    else if (t < DWELL + RUN) { u = (t - DWELL) / RUN; dir = 1; }
-    else if (t < DWELL + RUN + DWELL) { u = 1; dir = -1; }
-    else { u = 1 - (t - (DWELL + RUN + DWELL)) / RUN; dir = -1; }
-    const s = u * u * (3 - 2 * u) * 0.35 + u * 0.65;
-    const x = a[0] + dx * s + nx * lane, z = a[1] + dz * s + nz * lane;
-    const y = R.GONDOLA_H - Math.sin(Math.PI * s) * 5;
-    const yaw = dir > 0 ? Math.atan2(dx, dz) : Math.atan2(-dx, -dz);
-    return { x: x, y: y, z: z, yaw: yaw, s: s };
+    const dx = b[0] - a[0], dz = b[1] - a[1], nx = -dz / G_LEN, nz = dx / G_LEN;
+    const DWELL = R.GONDOLA_DWELL, RUN = R.GONDOLA_RUN, period = 2 * (DWELL + RUN), n = R.GONDOLA_CABINS;
+    const ph = ((((clock || 0) + (k % n) * period / n) % period) + period) % period;
+    const yawUp = Math.atan2(dx, dz);
+    let u, dir, lane, yaw;
+    if (ph < DWELL) {                       // 아래 승강장 회차 — 내려온 줄(−)에서 오르는 줄(+)로
+      const q = ph / DWELL; u = 0; dir = 1; lane = -1 + 2 * q; yaw = yawUp + Math.PI * (1 - q);
+    } else if (ph < DWELL + RUN) {          // 오르기
+      u = (ph - DWELL) / RUN; dir = 1; lane = 1; yaw = yawUp;
+    } else if (ph < 2 * DWELL + RUN) {      // 정상 승강장 회차 — 오른 줄(+)에서 내려오는 줄(−)로
+      const q = (ph - DWELL - RUN) / DWELL; u = 1; dir = -1; lane = 1 - 2 * q; yaw = yawUp + Math.PI * q;
+    } else {                                // 내려오기
+      u = 1 - (ph - 2 * DWELL - RUN) / RUN; dir = -1; lane = -1; yaw = yawUp + Math.PI;
+    }
+    const s = u * u * (3 - 2 * u) * 0.30 + u * 0.70;       // 승강장 출발·도착은 완만하게
+    const t = G_T0 + (G_T1 - G_T0) * s;
+    const x = a[0] + dx * t + nx * lane * R.GONDOLA_LANE;
+    const z = a[1] + dz * t + nz * lane * R.GONDOLA_LANE;
+    return { x: x, y: gondolaY(t), z: z, yaw: yaw, t: t, s: s, dir: dir, phase: ph };
   }
   // ── 에코 헥사 콜로니 배치 (v5.8.2) — rust-pet/src/rocket.rs 와 같은 식 ──────────────
   function podAngle(p) { return R.POD_ANGLE0 + p * tau / R.POD_COUNT; }
@@ -383,26 +417,117 @@
   const cur = { clk: 0, phase: 'idle', progress: 0, throttle: 0, x: 0, y: 0, z: 0 };
 
   // ── 곤돌라 캐빈 — 로컬 y=0 이 와이어 집게, 몸통은 아래로 매달린다 ──────────────
+  //  v5.9.3 — 정상 곤돌라 6대: 파랑·청록·주황 3색 순환, 번호 01~06.
   function gondolaCabin(k) {
     const g = group(M.actors, 0, 0, 0, 0);
+    const hull = [BLUE, TEAL, 0xe8872a][k % 3];
     box(g, .16, 1.3, .16, DARK, 0, -.65, 0);
     box(g, .9, .22, .5, GOLD, 0, -.05, 0);
     // 몸통: 위 지붕·유리 띠·아래 하체
-    rbox(g, 2.5, .34, 3.3, .12, k % 2 ? TEAL : BLUE, 0, -1.45, 0);
+    rbox(g, 2.5, .34, 3.3, .12, hull, 0, -1.45, 0);
     box(g, 2.3, 1.25, 3.1, 0x9fd3e8, 0, -2.2, 0, { shadow: false });
-    rbox(g, 2.5, 1.0, 3.05, .18, k % 2 ? TEAL : BLUE, 0, -3.05, 0);
+    rbox(g, 2.5, 1.0, 3.05, .18, hull, 0, -3.05, 0);
     for (const s of [-1, 1]) {
       box(g, .12, 1.25, .16, WHITE, s * 1.18, -2.2, 1.48);
       box(g, .12, 1.25, .16, WHITE, s * 1.18, -2.2, -1.48);
     }
     box(g, 2.34, .12, 3.14, WHITE, 0, -1.56, 0);
     rbox(g, 1.0, .18, 1.0, .08, GOLD, 0, -3.62, 0);
-    M.textPlane(g, ['로켓 곤돌라 ' + (k + 1)], 2.0, 0, -3.02, 1.56, { color: '#fff', bg: '#123248', px: 66 });
+    M.textPlane(g, ['정상 곤돌라 ' + (k + 1)], 2.0, 0, -3.02, 1.56, { color: '#fff', bg: '#123248', px: 66 });
     M.bakeRig(g, []);
     M.noShadowCast(g);
     M.blobShadow(g, 3.4, 4.2, -3.72);
     M.actors.add(g);
     return g;
+  }
+
+  // ── 🚡 v5.9.3 장거리 정상 곤돌라 시설 — 아래 승강장(에코 헥사 콜로니) · 지지 타워 4 · 정상 승강장(솔빛산) · 케이블 두 줄 ──
+  function buildLongGondola(zoneC) {
+    const a = R.GONDOLA_FROM, b = R.GONDOLA_TO, L = G_LEN, dx = b[0] - a[0], dz = b[1] - a[1];
+    const ry = Math.atan2(dx, dz), nx = -dz / L, nz = dx / L;
+    function beam(g, p0, p1, r, color, seg) {
+      const d = new T.Vector3(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
+      const m = cyl(g, r, r, d.length(), color, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2, { seg: seg || 6 });
+      m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize());
+      return m;
+    }
+    // ① 아래 승강장 — 에코 헥사 콜로니 서쪽 가장자리(사용자 빨간 동그라미 자리). 로컬 +Z 가 산 쪽 케이블 방향.
+    //  바닥 1.45m · 케이블 5.7m — 캐빈 바닥이 승강장보다 0.6m 위에 떠서 탈 수 있다.
+    (function lowerStation() {
+      const g = group(zoneC, a[0], 0, a[1], ry);
+      box(g, 15, .3, 18, CONCRETE, 0, .15, 0);                  // 콘크리트 마당
+      box(g, 12.4, 1.0, 14, STONE, 0, .95, 0);                  // 석재 승강장 바닥(윗면 1.45)
+      for (let i = 0; i < 4; i++) box(g, 4.4, .24, .72, STONE, 0, 1.2 - i * .23, -7.4 - i * .62);   // 콜로니 쪽 계단 4
+      for (const sx of [-5.5, 5.5]) for (const sz of [-6.2, 0, 6.2]) cyl(g, .26, .3, 5.6, WHITE, sx, 4.25, sz, { seg: 8 });
+      rbox(g, 13.6, .5, 15.8, .26, TEAL, 0, 7.3, 0);            // 둥근 지붕(아래 7.05 — 캐빈 윗면 4.5m 보다 2.5m 위)
+      box(g, 9.4, .32, 11.8, WHITE, 0, 7.72, 0);
+      for (const sx of [-5.5, 5.5]) box(g, .32, .3, 15.4, BLUE, sx, 7.05, 0);   // 처마 띠
+      cyl(g, 2.3, 2.3, .3, 0x9aa4aa, 0, 5.2, 0, { seg: 22 });   // 불휠(케이블이 돌아나가는 바퀴)
+      cyl(g, .55, .65, .6, GOLD, 0, 5.25, 0, { seg: 12 });
+      M.textPlane(g, ['🚡 해솔 정상 곤돌라'], 9.4, 0, 8.35, -8.06, { color: '#fff', bg: '#123248', px: 84, ry: Math.PI });
+      M.textPlane(g, ['에코 헥사 콜로니 승강장'], 8.4, 6.95, 5.2, 0, { color: '#fff', bg: '#123248', px: 78, ry: Math.PI / 2 });
+      for (const s of [-1, 1]) { gardenBench(g, s * 4.4, -8.5, Math.PI); streetLamp(g, s * 6.8, -8.6); }
+    })();
+    // ② 정상 승강장 — 솔빛산 정상 정자 옆(동쪽). 바닥 308.3m(정자 마당 305m 보다 3m 위 — 계단 10칸).
+    //  로컬 −Z 로 케이블이 들어오고 +Z 가 정자 쪽. 입구 포털이 케이블을 승강장 높이(312.5m)로 들여보낸다.
+    (function summitStation() {
+      const g = group(zoneC, b[0], 0, b[1], ry);
+      for (const sx of [-5.3, 5.3]) for (const sz of [-4.0, 1.0, 6.0]) box(g, .9, 37.1, .9, 0xd9d6cc, sx, 288.55, sz);   // 기둥 6 — 산허리(270m)에 박혀 선다
+      box(g, 12.0, 1.2, 13.0, STONE, 0, 307.7, .6);              // 승강장 바닥(윗면 308.3)
+      for (const sx of [-5.2, 5.2]) for (const sz of [-5.8, 0, 5.8]) cyl(g, .26, .3, 6.35, WHITE, sx, 311.47, sz, { seg: 8 });
+      rbox(g, 13.2, .5, 15.2, .26, RED, 0, 314.9, 0);           // 빨간 지붕(정자·옛 케이블카 역과 같은 산꼭대기 색)
+      box(g, 8.8, .3, 11.0, WHITE, 0, 315.3, 0);
+      cyl(g, 2.3, 2.3, .3, 0x9aa4aa, 0, 313.05, 0, { seg: 22 }); // 불휠
+      cyl(g, .55, .65, .6, GOLD, 0, 313.1, 0, { seg: 12 });
+      M.textPlane(g, ['🚡 솔빛산 정상 곤돌라'], 10.0, 0, 316.6, -7.76, { color: '#fff', bg: '#123248', px: 84, ry: Math.PI });
+      for (let i = 0; i < 10; i++) box(g, 4.2, .3, .62, STONE, 0, 308.0 - i * .38, 7.35 + i * .58);   // 정자 쪽 계단 10칸
+      // 입구 포털(포탈 타워) — 케이블을 승강장 높이로 나란히 들여보내는 문
+      const pz = (R.GONDOLA_PORTAL[0] - 1) * L, py = R.GONDOLA_PORTAL[1];
+      for (const sx of [-4.6, 4.6]) box(g, .9, py - 282.0, .9, STEEL, sx, (py + 282.0) / 2, pz);
+      box(g, 10.6, .5, 1.0, NAVY, 0, py - .35, pz);
+      box(g, 1.2, .46, 1.2, GOLD, 0, py - .05, pz);
+      for (const lane of [-1, 1]) for (const dz2 of [-1.8, 0, 1.8]) cyl(g, .44, .44, .3, 0x9aa4aa, lane * R.GONDOLA_LANE, py - .36, pz + dz2, { rz: Math.PI / 2, seg: 10 });
+    })();
+    // ③ 지지 타워 3개 — 들판 2 · 산허리 1. 4기둥 철탑 + 가로 보 + 케이블 받침대(sheave).
+    for (let i = 0; i < R.GONDOLA_TOWERS.length; i++) {
+      const t = R.GONDOLA_TOWERS[i][0], top = R.GONDOLA_TOWERS[i][1];
+      const x = a[0] + dx * t, z = a[1] + dz * t;
+      const gy = M.ridgeHeight ? M.ridgeHeight(x, z) : 0;
+      const H = top - gy;
+      const g = group(zoneC, x, gy, z, ry);
+      box(g, 6.4, 4.0, 6.4, CONCRETE, 0, -.8, 0);              // 기단(산허리에서는 경사면에 묻히도록 깊게)
+      const bw = 2.35, tw = .95, y0 = .9, y1 = H - 1.4;
+      const leg = (sx, sz, y) => { const w = bw + (tw - bw) * (y - y0) / (y1 - y0); return [sx * w, y, sz * w]; };
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) beam(g, leg(sx, sz, y0), leg(sx, sz, y1), .2, STEEL, 6);
+      const rings = Math.max(3, Math.round(H / 9));
+      for (let r = 1; r <= rings; r++) {
+        const y = y0 + (y1 - y0) * r / rings;
+        const c0 = leg(-1, -1, y), c1 = leg(1, -1, y), c2 = leg(1, 1, y), c3 = leg(-1, 1, y);
+        beam(g, c0, c1, .11, NAVY, 5); beam(g, c1, c2, .11, NAVY, 5); beam(g, c2, c3, .11, NAVY, 5); beam(g, c3, c0, .11, NAVY, 5);
+      }
+      for (let r = 0; r < rings; r++) {
+        const ya = y0 + (y1 - y0) * r / rings, yb = y0 + (y1 - y0) * (r + 1) / rings;
+        beam(g, leg(-1, -1, ya), leg(1, -1, yb), .09, STEEL, 5);
+        beam(g, leg(1, -1, ya), leg(-1, -1, yb), .09, STEEL, 5);
+        beam(g, leg(1, 1, ya), leg(-1, 1, yb), .09, STEEL, 5);
+        beam(g, leg(-1, 1, ya), leg(1, 1, yb), .09, STEEL, 5);
+      }
+      box(g, 7.2, .5, 1.1, NAVY, 0, H - .55, 0);               // 꼭대기 가로 보
+      box(g, 1.2, .46, 1.2, GOLD, 0, H - .3, 0);
+      for (const lane of [-1, 1]) for (const sz of [-2.2, -.75, .75, 2.2])
+        cyl(g, .44, .44, .3, 0x9aa4aa, lane * R.GONDOLA_LANE, H - .36, sz, { rz: Math.PI / 2, seg: 10 });   // sheave 4개 × 2줄
+    }
+    // ④ 케이블 두 줄 — 승강장 불휠 사이를 궤도 높이 곡선 그대로 따라간다.
+    for (const lane of [-1, 1]) {
+      const pts = [];
+      const N = 260;
+      for (let i = 0; i <= N; i++) {
+        const t = G_T0 + (G_T1 - G_T0) * i / N;
+        pts.push(new V(a[0] + dx * t + nx * lane * R.GONDOLA_LANE, gondolaY(t), a[1] + dz * t + nz * lane * R.GONDOLA_LANE));
+      }
+      const tube = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 280, .22, 4, false), M.mat(0x1f2933, { rough: .6, metal: .4 }));
+      tube.castShadow = false; tube.receiveShadow = false; zoneC.add(tube);
+    }
   }
 
   // ── 재사용 로켓 부스터 (로컬 y=0 이 엔진 끝·착륙 패드 접촉면) ──────────────────
@@ -757,9 +882,10 @@
         M.ribbon(zoneB, [[CX + R.PLAZA_R * Math.sin(a), CZ + R.PLAZA_R * Math.cos(a)], [CX + R.RING_R * Math.sin(a), CZ + R.RING_R * Math.cos(a)]], 1.9, .12, 0xf3ead6, { rough: .95 });
       }
 
-      // (k) 순환 산책로 밖 연결 길 — 발사 관람 광장(북동) · 곤돌라 승강장(북서) · 남서 공원 길 · 북쪽 안내판
+      // (k) 순환 산책로 밖 연결 길 — 발사 관람 광장(북동) · 버스 승강장(북서) · 남서 공원 길 · 북쪽 안내판
       M.ribbon(zoneB, [[CX + R.RING_R * Math.sin(140 * Math.PI / 180), CZ + R.RING_R * Math.cos(140 * Math.PI / 180)], [1210, -46], [1228, -72], [1232, -100], [1224, -130], [R.VIEW[0], R.VIEW[1]]], 1.9, .12, 0xf3ead6, { rough: .95 });
-      M.ribbon(zoneB, [[CX + R.RING_R * Math.sin(240 * Math.PI / 180), CZ + R.RING_R * Math.cos(240 * Math.PI / 180)], [1050, -55], [1054, -90], [R.GONDOLA_TO[0], R.GONDOLA_TO[1] + 8]], 1.9, .12, 0xf3ead6, { rough: .95 });
+      // v5.9.3 — 예전 곤돌라 승강장 자리는 걸어서 교통 허브(버스 정류장·역)로 내려가는 길만 남긴다.
+      M.ribbon(zoneB, [[CX + R.RING_R * Math.sin(240 * Math.PI / 180), CZ + R.RING_R * Math.cos(240 * Math.PI / 180)], [1050, -55], [1054, -90], [1052, -132]], 1.9, .12, 0xf3ead6, { rough: .95 });
       M.ribbon(zoneB, [[CX + R.RING_R * Math.sin(300 * Math.PI / 180), CZ + R.RING_R * Math.cos(300 * Math.PI / 180)], [1036, 108], [1026, 150], [1030, 186]], 1.9, .12, 0xf3ead6, { rough: .95 });
       M.ribbon(zoneB, [[CX, CZ - R.RING_R], [1122, -66]], 1.9, .12, 0xf3ead6, { rough: .95 });
       // 남쪽 정원 광장(반지름 8.6) — 화단·벤치 4·가로등 4
@@ -829,6 +955,7 @@
           if (Math.hypot(x - PG[0], z - PG[1]) < 8.5) return true;
           if (Math.hypot(x - SG[0], z - SG[1]) < 11.5) return true;
           for (let j = 0; j < R.GREENHOUSE_COUNT; j++) { const c = greenhouseCenter(j); if (Math.hypot(x - c[0], z - c[1]) < 5.2) return true; }
+          if (Math.hypot(x - R.GONDOLA_FROM[0], z - R.GONDOLA_FROM[1]) < 14.5) return true; // v5.9.3 정상 곤돌라 아래 승강장
           return false;
         };
         for (let i = 0; i < 84; i++) {
@@ -844,40 +971,8 @@
     // 5) ③ 교통 허브 — 곤돌라 승강장·버스 정류장·평지 도로·역 → ④ 관제 연결 길 (v5.8.1: 선착장·다리 제거)
     const zoneC = group(far, 0, 0, 0, 0);
     (function hub() {
-      // 곤돌라 승강장 2곳: 미래시 쪽(서) · 로켓 마을 쪽(동)
-      function gondolaStation(cx, cz, title, side) {
-        box(zoneC, 13, .5, 15, CONCRETE, cx, .25, cz);
-        box(zoneC, 11, 1.0, 12, STONE, cx, 1.0, cz);
-        // 승강장 지붕 · 기둥 4
-        rbox(zoneC, 12.4, .5, 13.6, .2, side ? TEAL : BLUE, cx, 6.6, cz);
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(zoneC, .24, .3, 5.4, WHITE, cx + sx * 5.2, 3.7, cz + sz * 5.9, { seg: 8 });
-        // 와이어 지지 타워 2 (높이 GONDOLA_H=12) — 수평 빔
-        const dir = side ? -1 : 1;
-        for (const sz of [-1.6, 1.6]) {
-          cyl(zoneC, .34, .46, R.GONDOLA_H, NAVY, cx + dir * 5.5, R.GONDOLA_H / 2, cz + sz, { seg: 8 });
-        }
-        box(zoneC, 1.2, .5, 4.2, GOLD, cx + dir * 5.5, R.GONDOLA_H, cz);
-        box(zoneC, 4.5, .36, 3.8, WHITE, cx + dir * 5.5, R.GONDOLA_H - .8, cz);
-        M.textPlane(zoneC, [title], 8.4, cx, 8.4, cz + (side ? -6.95 : 6.95), { color: '#fff', bg: '#123248', px: 82, ry: side ? Math.PI : 0 });
-        // 계단
-        for (let i = 0; i < 4; i++) box(zoneC, 4.2, .24, .7, STONE, cx, .9 - i * .22, cz + (side ? -7.6 - i * .6 : 7.6 + i * .6));
-      }
-      gondolaStation(R.GONDOLA_FROM[0], R.GONDOLA_FROM[1], '미래시 동쪽 곤돌라 승강장', 0);
-      gondolaStation(R.GONDOLA_TO[0], R.GONDOLA_TO[1], '로켓 마을 곤돌라 승강장', 1);
-      // 평행 와이어 두 줄 — 가는 줄(+1.6) · 오는 줄(-1.6), 처짐 5m
-      (function cables() {
-        const a = R.GONDOLA_FROM, b = R.GONDOLA_TO;
-        const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz), nx = -dz / len, nz = dx / len;
-        for (const lane of [1.6, -1.6]) {
-          const pts = [];
-          for (let i = 0; i <= 20; i++) {
-            const s = i / 20;
-            pts.push(new V(a[0] + dx * s + nx * lane, R.GONDOLA_H - Math.sin(Math.PI * s) * 5, a[1] + dz * s + nz * lane));
-          }
-          const tube = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 20, .11, 4, false), M.mat(0x2f3a44, { rough: .6, metal: .4 }));
-          tube.castShadow = false; tube.receiveShadow = false; zoneC.add(tube);
-        }
-      })();
+      // 🚡 v5.9.3 — 장거리 정상 곤돌라 건설(아래 승강장·지지 타워 4·정상 승강장·케이블 2줄)
+      buildLongGondola(zoneC);
       // 버스 정류장 (4차선 외곽 도로 남쪽 — 로켓 마을 접근선)
       const [sx, sz] = R.BUS_STOP;
       box(zoneC, 10, .3, 4.2, CONCRETE, sx, .16, sz - 1.2);
@@ -896,9 +991,10 @@
         if (Math.hypot(x - R.LAUNCH[0], z - R.LAUNCH[1]) < 24) return true;
         if (Math.hypot(x - R.LANDING[0], z - R.LANDING[1]) < 21) return true;
         if (Math.hypot(x - R.VILLAGE_CX, z - R.VILLAGE_CZ) < 106) return true; // v5.8.2 에코 헥사 콜로니 전체(순환 산책로·온실)
+        if (Math.hypot(x - R.GONDOLA_FROM[0], z - R.GONDOLA_FROM[1]) < 13.5) return true; // v5.9.3 정상 곤돌라 아래 승강장
+        if (M.distToSeg(x, z, R.GONDOLA_FROM[0], R.GONDOLA_FROM[1], 984, 131) < 8) return true; // 승강장을 떠나는 케이블 아래
         if (Math.hypot(x - R.DOME[0], z - R.DOME[1]) < 20) return true;
         if (Math.abs(x - R.HANGAR[0]) < 28 && Math.abs(z - R.HANGAR[1]) < 18) return true;
-        if (Math.hypot(x - R.GONDOLA_TO[0], z - R.GONDOLA_TO[1]) < 12) return true;
         if (Math.hypot(x - R.VIEW[0], z - R.VIEW[1]) < 15) return true;
         if (x > 974 && x < 1160 && z > -124 && z < -82) return true; // 버스 길·정류장
         if (Math.hypot(x - 1171, z - 131) < 11) return true;        // 연료 탱크
@@ -921,8 +1017,8 @@
         if (x < 1060 && z > -40) continue; // 서쪽 가장자리는 비움
         treeLow(zoneC, x, z, .75 + rnd() * .8, rnd() < .6, rnd() < .5 ? 0x3f7f4a : 0x5a9c56);
       }
-      // v5.8.1 — 옛 운하 자리(미래시와 로켓 마을 사이 x 978..1016)의 잔디 둔덕·나무 — 케이블카 아래를 공원처럼 채운다.
-      //  버스길(z -119..-84) · 곤돌라 캐빈 선(z -152±10) · 순환열차 선(z -232..-204) · 산책길은 비운다.
+      // v5.8.1 — 옛 운하 자리(미래시와 로켓 마을 사이 x 978..1016)의 잔디 둔덕·나무 — v5.9.3 부터는 새 정상 곤돌라 아래 공원이다.
+      //  버스길(z -119..-84) · 순환열차 선(z -232..-204) · 산책길은 비운다.
       for (const [gx, gz, grx, grz] of [[995, -40, 13, 26], [990, 22, 12, 24], [996, 84, 11, 22], [992, 168, 13, 24], [994, -172, 13, 16]]) {
         const m = new T.Mesh(new T.CircleGeometry(1, 28), M.mat(GRASS2, { rough: .98 }));
         m.rotation.x = -Math.PI / 2; m.position.set(gx, .014, gz); m.scale.set(grx, grz, 1);
@@ -931,10 +1027,10 @@
       for (let i = 0; i < 46; i++) {
         const x = 981 + rnd() * 33, z = -300 + rnd() * 500;
         if (z > -126 && z < -78) continue;                 // 4차선 버스길
-        if (Math.abs(z + 150) < 16) continue;              // 곤돌라 와이어·승강장
         if (z > -246 && z < -196) continue;                // 순환열차 선로
         if (Math.abs(z + 140 + (x - 942) * 0.11) < 5) continue; // 연구단지 산책길
         if (x > 1010 && z > 40 && z < 200) continue;
+        if (M.distToSeg(x, z, 1045, 114, 984, 131) < 7) continue;  // v5.9.3 정상 곤돌라 케이블 아래
         treeLow(zoneC, x, z, .7 + rnd() * .7, rnd() < .55, rnd() < .5 ? 0x3f7f4a : 0x5a9c56);
       }
     })();
@@ -1082,7 +1178,7 @@
   };
   M.rocketPoseAt = function (clk) { const p = rocketPose(clk); return { x: p[0], y: p[1], z: p[2], phase: launchState(clk).phase, tilt: rocketTilt(clk) }; };
   M.rocket = R;
-  R.launchState = launchState; R.rocketPose = rocketPose; R.gondolaPose = gondolaPose; R.rocketHome = rocketHome; R.isLand = isLand;
+  R.launchState = launchState; R.rocketPose = rocketPose; R.gondolaPose = gondolaPose; R.gondolaY = gondolaY; R.rocketHome = rocketHome; R.isLand = isLand;
   // v5.8.2 — 에코 헥사 콜로니 검사용 접근점(화면 동작에는 쓰지 않는다)
   R.rocketDoor = rocketDoor; R.homeAngle = homeAngle; R.podAngle = podAngle; R.podCenter = podCenter;
   R.greenhouseCenter = greenhouseCenter; R.hubHouseCenter = hubHouseCenter; R.hubHouseAngle = hubHouseAngle;

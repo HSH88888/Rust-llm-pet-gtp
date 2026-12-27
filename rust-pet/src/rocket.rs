@@ -133,11 +133,27 @@ pub const FLANK_ROCKET_R: f32 = 20.5;
 pub const FLANK_ROCKET_BODY: f32 = 1.5;
 /// 집 중심에서 현관 앞 자리까지(안쪽으로)
 pub const DOOR_OFFSET: f32 = 3.4;
-/// ③ 교통 허브
+/// ③ 교통 허브 · 🚡 v5.9.3 장거리 정상 곤돌라 — 에코 헥사 콜로니 서쪽 가장자리 승강장 ↔ 솔빛산 정상 승강장.
+///  (v5.8.0 의 짧은 평행식 곤돌라 (934,-150)↔(1056,-150) 은 없앴다.)
 pub const TRAIN_STATION: (f32, f32) = (1066.0, -212.0);
-pub const GONDOLA_MIRAE: (f32, f32) = (934.0, -150.0);
-pub const GONDOLA_ROCKET: (f32, f32) = (1056.0, -150.0);
-pub const GONDOLA_TOWER_H: f32 = 12.0;
+pub const GONDOLA_LOW: (f32, f32) = (1045.0, 114.0);
+pub const GONDOLA_HIGH: (f32, f32) = (102.0, 377.0);
+/// 예전 이름 — 로켓 마을(에코 헥사 콜로니) 쪽 승강장. v5.8.2 로켓 주민 산책지가 이 자리를 쓴다.
+pub const GONDOLA_ROCKET: (f32, f32) = GONDOLA_LOW;
+/// 두 승강장 중심의 케이블 높이(세계 y) — 아래 승강장 바닥 1.45m 위 5.7m · 정상 승강장 바닥 308.3m 위 313.5m
+pub const GONDOLA_LOW_Y: f32 = 5.7;
+pub const GONDOLA_HIGH_Y: f32 = 313.5;
+/// 오르는 줄(+2.2m) · 내려오는 줄(−2.2m)
+pub const GONDOLA_LANE: f32 = 2.2;
+/// 정차 10초 · 편도 90초(약 10.8 m/s)
+pub const GONDOLA_DWELL: f32 = 10.0;
+pub const GONDOLA_RUN: f32 = 90.0;
+/// 지지 타워 3개 [t(0~1), 케이블 높이(세계 y)] — 들판 2 · 산허리 1
+pub const GONDOLA_TOWERS: [(f32, f32); 3] = [(0.26, 32.0), (0.55, 54.0), (0.88, 186.0)];
+/// 정상 승강장 입구 포털 [t, 케이블 높이] — 마지막 케이블을 승강장 높이로 나란히 들여보낸다
+pub const GONDOLA_PORTAL: (f32, f32) = (0.9918, 312.5);
+/// 구간별 처짐 계수(구간 길이 × k = 4u(1-u) 최대 처짐) — 아래 승강장→타워1→타워2→타워3→포털→정상 승강장
+pub const GONDOLA_SAG: [f32; 5] = [0.022, 0.040, 0.035, 0.030, 0.012];
 /// 자율주행 4차선 버스 정류장 (로켓 마을 접근선 큰길가)
 pub const BUS_STOP: (f32, f32) = (1122.0, -119.0);
 /// 로켓 마을 발사대 광장(주민 관람 자리)
@@ -450,40 +466,67 @@ pub fn train_station() -> (f32, f32) { TRAIN_STATION }
 /// ② 자율주행 4차선 버스 정류장 — 로켓 마을 접근선(평지 4차선 도로).
 pub fn bus_stop() -> (f32, f32) { BUS_STOP }
 
-/// ③ 평행식 곤돌라(케이블카) — 미래시 동쪽 승강장 ↔ 로켓 마을 승강장 직결.
-///    `k` = 캐빈 번호(4대). 반환값: (x, y, z, yaw). 공중 와이어는 두 줄(평행)이다.
-pub const GONDOLA_CABINS: usize = 4;
+/// ③ 장거리 정상 곤돌라(케이블카) — 에코 헥사 콜로니 승강장 ↔ 솔빛산 정상 승강장, 약 980m.
+///    `k` = 캐빈 번호(6대). 반환값: (x, y, z, yaw). 두 줄(±2.2m) 위를 번갈아 오르내리고,
+///    승강장에서 10초 동안 180° 회차한다. `rocket.js` 의 gondolaPose 와 같은 식이다.
+pub const GONDOLA_CABINS: usize = 6;
+/// 두 승강장 중심 사이 거리(약 980.2m)
+pub fn gondola_len() -> f32 {
+    (GONDOLA_HIGH.0 - GONDOLA_LOW.0).hypot(GONDOLA_HIGH.1 - GONDOLA_LOW.1)
+}
+/// 케이블 높이(세계 y). t = 0(에코 헥사 콜로니 승강장) ~ 1(솔빛산 정상 승강장). 구간마다 포물선 처짐.
+pub fn gondola_y(t: f32) -> f32 {
+    if t <= 0.0 { return GONDOLA_LOW_Y; }
+    if t >= 1.0 { return GONDOLA_HIGH_Y; }
+    let mut pts: Vec<(f32, f32)> = Vec::with_capacity(GONDOLA_TOWERS.len() + 4);
+    pts.push((0.0, GONDOLA_LOW_Y));
+    pts.extend_from_slice(&GONDOLA_TOWERS);
+    pts.push(GONDOLA_PORTAL);
+    pts.push((1.0, GONDOLA_HIGH_Y));
+    for i in 0..pts.len() - 1 {
+        let (t0, y0) = pts[i];
+        let (t1, y1) = pts[i + 1];
+        if t <= t1 {
+            let u = (t - t0) / (t1 - t0);
+            let span = (t1 - t0) * gondola_len();
+            return y0 + (y1 - y0) * u - GONDOLA_SAG[i] * span * 4.0 * u * (1.0 - u);
+        }
+    }
+    GONDOLA_HIGH_Y
+}
 pub fn gondola_pose(clock: f32, k: usize) -> (f32, f32, f32, f32) {
-    let a = GONDOLA_MIRAE;
-    let b = GONDOLA_ROCKET;
-    // 케이블는 두 줄 — 캐빈이 가는 줄(0)과 오는 줄(1)이 1.6m 나란히 평행하다.
-    let lane = if k % 2 == 0 { 1.6 } else { -1.6 };
-    let dx = b.0 - a.0;
-    let dz = b.1 - a.1;
-    let len = (dx * dx + dz * dz).sqrt();
+    let a = GONDOLA_LOW;
+    let b = GONDOLA_HIGH;
+    let (dx, dz) = (b.0 - a.0, b.1 - a.1);
+    let len = gondola_len();
     let (nx, nz) = (-dz / len, dx / len);
-    // 왕복 — 0.0 미래시 출발 → 1.0 로켓 마을 → 되돌아온다. 정박 6초 · 편도 24초.
-    const DWELL: f32 = 6.0;
-    const RUN: f32 = 24.0;
-    let period = 2.0 * (DWELL + RUN);
-    let phase = (k / 2) as f32 * 0.5; // 같은 줄의 두 캐빈은 반 주기씩 떨어져 있다
-    let t = (clock + phase * period + if k % 2 == 0 { 0.0 } else { 0.0 }).rem_euclid(period);
-    let (u, dir) = if t < DWELL {
-        (0.0, 1.0)
-    } else if t < DWELL + RUN {
-        ((t - DWELL) / RUN, 1.0)
-    } else if t < DWELL + RUN + DWELL {
-        (1.0, -1.0)
+    let period = 2.0 * (GONDOLA_DWELL + GONDOLA_RUN);
+    let n = GONDOLA_CABINS as f32;
+    let ph = (clock + (k % GONDOLA_CABINS) as f32 * period / n).rem_euclid(period);
+    let yaw_up = dx.atan2(dz);
+    let (u, dir, lane, yaw) = if ph < GONDOLA_DWELL {
+        // 아래 승강장 회차 — 내려온 줄(−)에서 오르는 줄(+)로
+        let q = ph / GONDOLA_DWELL;
+        (0.0, 1.0, -1.0 + 2.0 * q, yaw_up + std::f32::consts::PI * (1.0 - q))
+    } else if ph < GONDOLA_DWELL + GONDOLA_RUN {
+        // 오르기
+        ((ph - GONDOLA_DWELL) / GONDOLA_RUN, 1.0, 1.0, yaw_up)
+    } else if ph < 2.0 * GONDOLA_DWELL + GONDOLA_RUN {
+        // 정상 승강장 회차 — 오른 줄(+)에서 내려오는 줄(−)로
+        let q = (ph - GONDOLA_DWELL - GONDOLA_RUN) / GONDOLA_DWELL;
+        (1.0, -1.0, 1.0 - 2.0 * q, yaw_up + std::f32::consts::PI * q)
     } else {
-        (1.0 - (t - (DWELL + RUN + DWELL)) / RUN, -1.0)
+        // 내려오기
+        (1.0 - (ph - 2.0 * GONDOLA_DWELL - GONDOLA_RUN) / GONDOLA_RUN, -1.0, -1.0, yaw_up + std::f32::consts::PI)
     };
-    let s = u * u * (3.0 - 2.0 * u) * 0.35 + u * 0.65;
-    let x = a.0 + dx * s + nx * lane;
-    let z = a.1 + dz * s + nz * lane;
-    // 와이어 처짐 — 양 끝은 승강장 높이(12m), 가운데는 5m 처진다.
-    let sag = (std::f32::consts::PI * s).sin() * 5.0;
-    let y = GONDOLA_TOWER_H - sag;
-    let yaw = if dir > 0.0 { dx.atan2(dz) } else { (-dx).atan2(-dz) };
+    let _ = dir;
+    let s = u * u * (3.0 - 2.0 * u) * 0.30 + u * 0.70;
+    let t0 = 5.0 / len;
+    let t1 = 1.0 - t0;
+    let t = t0 + (t1 - t0) * s;
+    let x = a.0 + dx * t + nx * lane * GONDOLA_LANE;
+    let z = a.1 + dz * t + nz * lane * GONDOLA_LANE;
+    let y = gondola_y(t);
     (x, y, z, yaw)
 }
 
@@ -492,10 +535,10 @@ pub fn transit_summary_json(clock: f32) -> String {
     let ts = train_station();
     let (gx, gy, gz, gyaw) = gondola_pose(clock, 0);
     format!(
-        "{{\"train\":{{\"station\":\"로켓마을역\",\"x\":{:.1},\"z\":{:.1},\"stops\":4}},\"gondola\":{{\"cabins\":{},\"from\":{{\"name\":\"미래시 동쪽 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"to\":{{\"name\":\"로켓 마을 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"lead\":{{\"x\":{:.2},\"y\":{:.2},\"z\":{:.2},\"yaw\":{:.3}}}}},\"busStop\":{{\"name\":\"로켓 마을 정류장\",\"x\":{:.1},\"z\":{:.1},\"speed\":{:.1}}}}}",
+        "{{\"train\":{{\"station\":\"로켓마을역\",\"x\":{:.1},\"z\":{:.1},\"stops\":4}},\"gondola\":{{\"cabins\":{},\"from\":{{\"name\":\"에코 헥사 콜로니 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"to\":{{\"name\":\"솔빛산 정상 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"lead\":{{\"x\":{:.2},\"y\":{:.2},\"z\":{:.2},\"yaw\":{:.3}}}}},\"busStop\":{{\"name\":\"로켓 마을 정류장\",\"x\":{:.1},\"z\":{:.1},\"speed\":{:.1}}}}}",
         ts.0, ts.1,
         GONDOLA_CABINS,
-        GONDOLA_MIRAE.0, GONDOLA_MIRAE.1, GONDOLA_ROCKET.0, GONDOLA_ROCKET.1,
+        GONDOLA_LOW.0, GONDOLA_LOW.1, GONDOLA_HIGH.0, GONDOLA_HIGH.1,
         gx, gy, gz, gyaw,
         BUS_STOP.0, BUS_STOP.1, crate::world::BUS_SPEED
     )
@@ -831,20 +874,56 @@ mod tests {
         assert!(on_rocket_land(stop.0, stop.1));
         let nearest = crate::world::bus_route_points().iter().map(|p| (p.0 - stop.0).hypot(p.2 - stop.1)).fold(f32::MAX, f32::min);
         assert!(nearest < 16.0, "버스 노선이 로켓 마을 정류장에서 {nearest}m");
-        // ③ 곤돌라 — 미래시 동쪽 승강장 ↔ 로켓 마을 승강장 직결, 왕복(평지 위를 지나는 케이블카).
-        assert!(on_rocket_land(GONDOLA_ROCKET.0, GONDOLA_ROCKET.1));
-        assert!(GONDOLA_MIRAE.0 < 1000.0 && GONDOLA_ROCKET.0 > 1000.0, "미래시 ↔ 로켓 마을을 잇는다");
+        // ③ 곤돌라 — 에코 헥사 콜로니 승강장 ↔ 솔빛산 정상 승강장, 약 980m 장거리 케이블카(v5.9.3).
+        assert!(on_rocket_land(GONDOLA_LOW.0, GONDOLA_LOW.1));
+        assert!(gondola_len() > 950.0 && gondola_len() < 1010.0, "장거리 {:.1}m", gondola_len());
+        assert!(GONDOLA_HIGH_Y > 300.0 && GONDOLA_HIGH_Y < 320.0, "정상 승강장 높이 {GONDOLA_HIGH_Y}");
         let mut xs = (f32::MAX, f32::MIN);
-        for s in 0..120 {
-            let (x, y, z, yaw) = gondola_pose(s as f32 * 0.6, 0);
-            xs = (xs.0.min(x), xs.1.max(x));
-            assert!(y >= GONDOLA_TOWER_H - 5.1 && y <= GONDOLA_TOWER_H + 0.01, "와이어 높이 {y}");
-            assert!(yaw.is_finite() && z.is_finite());
+        let mut ys = (f32::MAX, f32::MIN);
+        let mut lanes = [0.0f32; 2];
+        for k in 0..GONDOLA_CABINS {
+            for s in 0..400 {
+                let (x, y, z, yaw) = gondola_pose(k as f32 * 7.0 + s as f32 * 0.5, k);
+                xs = (xs.0.min(x), xs.1.max(x));
+                ys = (ys.0.min(y), ys.1.max(y));
+                assert!(yaw.is_finite() && z.is_finite());
+            }
+            let (_, _, _, _) = gondola_pose(0.0, k);
         }
-        assert!(xs.0 < GONDOLA_MIRAE.0 + 3.0 && xs.1 > GONDOLA_ROCKET.0 - 3.0, "미래시 ↔ 로켓 마을 왕복");
+        // 두 줄 위를 오르내린다 — 같은 시각에 캐빈마다 줄(±2.2m)이 다르다.
+        for k in 0..GONDOLA_CABINS {
+            let (x, _, z, _) = gondola_pose(37.0, k);
+            let t = ((x - GONDOLA_LOW.0) * (GONDOLA_HIGH.0 - GONDOLA_LOW.0) + (z - GONDOLA_LOW.1) * (GONDOLA_HIGH.1 - GONDOLA_LOW.1)) / (gondola_len() * gondola_len());
+            let nx = -(GONDOLA_HIGH.1 - GONDOLA_LOW.1) / gondola_len();
+            let nz = (GONDOLA_HIGH.0 - GONDOLA_LOW.0) / gondola_len();
+            let off = (x - GONDOLA_LOW.0) * nx + (z - GONDOLA_LOW.1) * nz;
+            let lane = if off > 0.0 { 0 } else { 1 };
+            lanes[lane] += 1.0;
+            let _ = t;
+        }
+        assert!(lanes[0] > 0.0 && lanes[1] > 0.0, "두 줄에 캐빈이 나뉘어 있다");
+        assert!(xs.0 < GONDOLA_HIGH.0 + 12.0 && xs.1 > GONDOLA_LOW.0 - 12.0, "승강장 ↔ 정상 왕복");
+        assert!(ys.0 >= GONDOLA_LOW_Y - 0.1 && ys.1 <= GONDOLA_HIGH_Y + 0.1, "케이블 높이 {:.1}..{:.1}", ys.0, ys.1);
         let j = transit_summary_json(1234.0);
         for key in ["\"train\"", "\"gondola\"", "\"busStop\""] { assert!(j.contains(key), "{key}"); }
         assert!(!j.contains("ferry") && !j.contains("선착장"), "유람선 항목이 남지 않는다");
+    }
+
+    #[test]
+    fn long_gondola_pose_matches_the_screen_engine() {
+        // rocket.js gondolaPose 와 같은 좌표 — 화면(Three.js)과 러스트가 한 식을 쓴다(v5.9.3).
+        let cases = [
+            (51.8f32, 0usize, 611.048f32, 37.39f32, 232.744f32, -1.2988f32),
+            (145.5, 0, 461.449, 74.265, 279.035, 1.8428),
+            (105.0, 0, 106.816, 312.787, 375.657, 0.272),
+        ];
+        for (clk, k, x, y, z, yaw) in cases {
+            let (px, py, pz, pyaw) = gondola_pose(clk, k);
+            assert!(
+                (px - x).abs() < 0.02 && (py - y).abs() < 0.02 && (pz - z).abs() < 0.02 && (pyaw - yaw).abs() < 0.002,
+                "clock {clk} k {k}: ({px:.3},{py:.3},{pz:.3},{pyaw:.4}) vs ({x},{y},{z},{yaw})"
+            );
+        }
     }
 
     #[test]

@@ -442,7 +442,7 @@ public final class WorldSnapshot {
                 + " 원 · 지난 배당 " + WorldPet.won(r.lastEach) + " 원 · 누계 " + WorldPet.won(r.dividendTotal) + " 원");
         out.add("👥 로켓 마을 자율 주민 " + r.residents + "명 합류 — 총 " + pets.size() + "마리 생활");
         out.add("🛠️ 미래시 연구단지 — " + r.miraeRole);
-        out.add("🚉 교통 3종 — 로켓마을역(외곽 순환열차) · 평행식 곤돌라 4대 · 자율주행 4차선 버스 정류장");
+        out.add("🚉 교통 3종 — 로켓마을역(외곽 순환열차) · 해솔 정상 곤돌라 6대(에코 헥사 콜로니 ↔ 솔빛산 정상) · 자율주행 4차선 버스 정류장");
         return out;
     }
 

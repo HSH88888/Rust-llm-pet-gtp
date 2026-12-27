@@ -1967,6 +1967,17 @@
     var talks = (app.world && app.world.talk) || [];
     var looks = app.listening || nowMs < app.glanceUntil;
     var lodFar = lodFarNow();
+    // v5.9.3 — 근무 중인 버스 기사 로봇(실제 배우)은 숨긴다 — 운전석 안에는 전용 기사 모델(mirae.js 의 b.driver)이
+    //  이미 앉아 있다. 예전에는 실제 로봇이 15 m/s 버스를 6 m/s 보간으로 쫓아가며 뒤에 붙어 다녔다.
+    //  교대 준비 30분(autonomous)에는 기사가 버스를 내려 맨몸으로 걸어 다니므로 다시 보인다.
+    var busDrivers = null;
+    var tbuses = app.world && app.world.transit && app.world.transit.buses;
+    if (tbuses) for (var bd = 0; bd < tbuses.length; bd++) {
+      var bsv = tbuses[bd];
+      if (bsv && !bsv.autonomous && bsv.driverId !== undefined && bsv.driverId !== null && bsv.driverId >= 0) {
+        (busDrivers || (busDrivers = {}))[bsv.driverId] = 1;
+      }
+    }
     app.pets.forEach(function (p, i) {
       var r = app.robots[i];
       if (!r) return;
@@ -1980,6 +1991,8 @@
       var seat = (app.interior < 0 && !p.atHome && p.ride) ? seatFor(p, r) : null;
       var visible = app.eye !== i;
       var hidden = false;
+      // v5.9.3 — 버스 기사로 일하는 로봇은 버스 안(운전석)에 앉아 있으니 도로의 배우 로봇은 숨긴다.
+      if (busDrivers && (busDrivers[p.id] || busDrivers[i])) hidden = true;
 
       if (app.interior >= 0) {
         if (inRoom) {

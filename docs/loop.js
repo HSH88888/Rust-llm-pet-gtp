@@ -97,10 +97,10 @@
   }
   function boardGondola(k,cam){
     remember(cam);
-    ride=-1;busRide=-1;rocketRide=-1;gondolaRide=k;yaw=0;pitch=-.12;
+    ride=-1;busRide=-1;rocketRide=-1;gondolaRide=k;yaw=.22;pitch=0;
     const gy=M.rocketGondola&&M.rocketGondola[k];
-    let note='미래시 동쪽 승강장 ↔ 로켓 마을 승강장 · 평행 와이어 위를 오가요 · 마을과 들판을 내려다봐요';
-    controls('🚡 로켓 곤돌라 '+(k+1)+'호',[
+    let note='에코 헥사 콜로니 승강장 ↔ 솔빛산 정상 승강장 · 약 980m · 강과 도시를 내려다보며 산꼭대기로 올라가요';
+    controls('🚡 정상 곤돌라 '+(k+1)+'호',[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
       ['하차',()=>{gondolaRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
     ],note);
@@ -133,8 +133,8 @@
     }
     if(typeof choice==='number'&&choice>=300&&choice<400){
       const k=choice-300;
-      controls('🚡 로켓 곤돌라 '+(k+1)+'호',[['탑승',()=>boardGondola(k,cam)],['닫기',()=>panel.style.display='none']],
-        '미래시 동쪽 승강장 ↔ 로켓 마을 승강장 · 평행 와이어 왕복');
+      controls('🚡 정상 곤돌라 '+(k+1)+'호',[['탑승',()=>boardGondola(k,cam)],['닫기',()=>panel.style.display='none']],
+        '에코 헥사 콜로니 승강장 ↔ 솔빛산 정상 승강장 · 약 980m · 두 줄 위를 오르내린다');
       return true;
     }
     if(typeof choice==='number'&&choice>=100){
@@ -342,7 +342,7 @@
       if(name==='rocket'){Object.assign(cam,{tx:1186,tz:-45,ty:6,dist:255,az:-0.55,el:.62});return true;}
       if(name==='rocketVillage'){Object.assign(cam,{tx:1128,tz:36,ty:4,dist:215,az:-0.42,el:.56});return true;}
       if(name==='rocketPad'){Object.assign(cam,{tx:1235,tz:-165,ty:18,dist:120,az:-0.6,el:.32});return true;}
-      if(name==='rocketGondola'){Object.assign(cam,{tx:996,tz:-150,ty:10,dist:120,az:-0.4,el:.32});return true;}
+      if(name==='rocketGondola'||name==='summitGondola'||name==='gondola'){Object.assign(cam,{tx:560,tz:246,ty:40,dist:1180,az:1.32,el:.40});return true;}
       // v5.8.1 — 옛 직선 운하 자리(평지 4차선 도로와 곤돌라). 예전 이름 rocketDock 의 자리를 그대로 쓴다.
       if(name==='rocketCanal'||name==='rocketDock'){Object.assign(cam,{tx:1000,tz:-104,ty:2,dist:150,az:-0.5,el:.5});return true;}
       return false;
@@ -389,8 +389,8 @@
       // 🚡 곤돌라 캐빈 안에서 — 마을과 들판을 내려다본다
       if(gondolaRide>=0 && M.rocketGondola && M.rocketGondola[gondolaRide]){
         const g=M.rocketGondola[gondolaRide]; g.updateWorldMatrix(true,false);
-        camera.position.copy(g.localToWorld(new V(0,-2.3,.55)));
-        const a=g.rotation.y+yaw, p=-.08+pitch;
+        camera.position.copy(g.localToWorld(new V(0,-2.05,.9)));
+        const a=g.rotation.y+yaw, p=pitch;
         camera.lookAt(camera.position.clone().add(new V(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p))));
         return;
       }

@@ -417,26 +417,25 @@
   const cur = { clk: 0, phase: 'idle', progress: 0, throttle: 0, x: 0, y: 0, z: 0 };
 
   // ── 곤돌라 캐빈 — 로컬 y=0 이 와이어 집게, 몸통은 아래로 매달린다 ──────────────
-  //  v5.9.3 — 정상 곤돌라 6대: 파랑·청록·주황 3색 순환, 번호 01~06.
+  //  v5.9.4 — 솔빛산 케이블카(01)의 예쁜 유선형 캐빈을 공유 공장(M.gondolaCabinModel, ridge.js)으로 그대로 재사용한다:
+  //   둥근 지붕 · 통유리창 · 하단 번호판 01~06 · 곡선 행거 암. 빨강/청록/파랑 3색 순환.
+  //   강/미래시/타워/로켓 마을이 시원하게 보이도록 0.66배・행거 높이 0.40배 — 아래 승강장 케이블 5.7m 에서 바닥 1.85m(승강장 바닥 1.45m).
+  const GONDOLA_PAINTS = [0xe03a2e, 0x1aa59a, 0x2f7fbf];   // 빨강 · 청록 · 파랑
+  const G_SCALE = 0.66, G_ARM_H = 0.40, G_ARM_W = 0.78;
+  const G_GRIP_Y = (-0.78 + 3.28 * G_ARM_H) * G_SCALE;       // 0.351 — 집게 높이(로컬)
+  const G_BOTTOM = -(G_GRIP_Y + 4.52 * G_SCALE);              // -3.334 — 캐빈 바닥(로컬) — 승강장 바닥 1.45m 위 2.37m
   function gondolaCabin(k) {
     const g = group(M.actors, 0, 0, 0, 0);
-    const hull = [BLUE, TEAL, 0xe8872a][k % 3];
-    box(g, .16, 1.3, .16, DARK, 0, -.65, 0);
-    box(g, .9, .22, .5, GOLD, 0, -.05, 0);
-    // 몸통: 위 지붕·유리 띠·아래 하체
-    rbox(g, 2.5, .34, 3.3, .12, hull, 0, -1.45, 0);
-    box(g, 2.3, 1.25, 3.1, 0x9fd3e8, 0, -2.2, 0, { shadow: false });
-    rbox(g, 2.5, 1.0, 3.05, .18, hull, 0, -3.05, 0);
-    for (const s of [-1, 1]) {
-      box(g, .12, 1.25, .16, WHITE, s * 1.18, -2.2, 1.48);
-      box(g, .12, 1.25, .16, WHITE, s * 1.18, -2.2, -1.48);
-    }
-    box(g, 2.34, .12, 3.14, WHITE, 0, -1.56, 0);
-    rbox(g, 1.0, .18, 1.0, .08, GOLD, 0, -3.62, 0);
-    M.textPlane(g, ['정상 곤돌라 ' + (k + 1)], 2.0, 0, -3.02, 1.56, { color: '#fff', bg: '#123248', px: 66 });
+    const car = M.gondolaCabinModel({
+      parent: g, paint: GONDOLA_PAINTS[k % 3], label: ('0' + (k + 1)).slice(-2),
+      armH: G_ARM_H, armW: G_ARM_W, scaleX: 1.38 * G_SCALE, scaleY: G_SCALE, scaleZ: 1.34 * G_SCALE
+    });
+    car.position.y = -G_GRIP_Y;      // 집게가 와이어(로컬 y=0)에 물린다
     M.bakeRig(g, []);
     M.noShadowCast(g);
-    M.blobShadow(g, 3.4, 4.2, -3.72);
+    M.blobShadow(g, 3.6, 3.7, G_BOTTOM - 0.03);
+    g.userData.cabin = car;
+    g.userData.cabinHalf = { w: 1.47, l: 1.48, top: -(G_GRIP_Y + 0.73 * G_SCALE) };
     M.actors.add(g);
     return g;
   }

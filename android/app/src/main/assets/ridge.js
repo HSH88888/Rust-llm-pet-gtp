@@ -330,8 +330,15 @@
     cyl(pavilion,.72,1.05,2.1,0x60795d,0,2.55,0,{seg:16});
     eaves(pavilion,2.8,2.6,3.8,1.53);
   }
-  function gondola(s){
-    const car=group(M.actors,0,0,0,0),paint=s<0?0xe73924:0xffb91d;
+  // v5.9.4 — 예쁜 유선형 캐빈 공유 공장. 솔빛산 케이블카(01·02)는 기본값 그대로, 장거리 정상 곤돌라 6대(01~06·빨강/청록/파랑)는
+  //  paint · label · armH(곡선 행거 높이 비율) · armW(곡선 행거 폭 비율) · scaleX/Y/Z 로 같은 모델을 쓴다.
+  //  opt: { parent, paint, label, armH=1, armW=1, scaleX=1.38, scaleY=1, scaleZ=1.34 }
+  //  로컬 y=0 은 캐빈 몸통 기준 — 집게(와이어) 자리는 userData.gripY, 바닥은 userData.bottomY.
+  M.gondolaCabinModel=function(opt){
+    opt=opt||{};
+    const parent=opt.parent||M.actors, paint=opt.paint===undefined?0xe73924:opt.paint, label=opt.label||'01';
+    const armH=opt.armH===undefined?1:opt.armH, armW=opt.armW===undefined?1:opt.armW;
+    const car=group(parent,0,0,0,0);
     const trim=0x172935;
     const shell=M.mat(paint,{rough:.38}),rubber=M.mat(trim);
     const glazing=new T.MeshStandardMaterial({color:0x539abe,transparent:true,opacity:.36,roughness:.16,depthWrite:false});
@@ -370,16 +377,25 @@
       }
       box(car,.09,.54,.07,white,side*1.61,-2.74,.15);
       box(car,.07,.77,.06,trim,side*1.45,-4,0,{rz:side*-.22});
-      M.textPlane(car,[s<0?'01':'02'],.76,0,-4,side*1.58,{ry:side<0?pi:0,bg:'#172935',color:'#ffffff'});
+      M.textPlane(car,[label],.76,0,-4,side*1.58,{ry:side<0?pi:0,bg:'#172935',color:'#ffffff'});
     }
     cyl(car,.53,.72,.26,trim,0,-.86,0);
-    bar([[0,-.78,0],[0,-.36,0],[.83,.53,0],[.84,1.8,0],[0,2.5,0]].map(v=>new T.Vector3(...v)),.125,slate);
-    const grip=group(car,0,2.5,0,0);
+    // 곡선 행거 암 — 기본(솔빛산)은 원래 꼭짓점 그대로: (0,-.78) → (.83,.53) → (.84,1.8) → (0,2.5).
+    //  armH 는 위로 솟는 높이(3.28)의 비율, armW 는 좌우로 부푸는 폭(.83/.84)의 비율.
+    const HY=3.28*armH, gripY=-.78+HY;
+    bar([[0,-.78,0],[0,-.78+.128*HY,0],[.83*armW,-.78+.399*HY,0],[.84*armW,-.78+.787*HY,0],[0,gripY,0]].map(v=>new T.Vector3(...v)),.125,slate);
+    const grip=group(car,0,gripY,0,0);
     box(grip,.51,.38,1.3,trim,0,0,0);
     for(const z of [-.44,.44])cyl(grip,.24,.24,.67,0x9aa4aa,0,.1,z,{rz:pi/2});
-    car.scale.set(1.38,1,1.34);
+    car.scale.set(opt.scaleX===undefined?1.38:opt.scaleX, opt.scaleY===undefined?1:opt.scaleY, opt.scaleZ===undefined?1.34:opt.scaleZ);
     car.userData.grip=grip;
+    car.userData.label=label; car.userData.paint=paint; car.userData.armH=armH; car.userData.armW=armW;
+    car.userData.gripY=gripY*(opt.scaleY===undefined?1:opt.scaleY);
+    car.userData.bottomY=-4.52*(opt.scaleY===undefined?1:opt.scaleY);
     return car;
+  };
+  function gondola(s){
+    return M.gondolaCabinModel({paint:s<0?0xe73924:0xffb91d, label:s<0?'01':'02'});
   }
   // Two counterbalanced gondolas. Coordinates here are world metres.
   function cable(){

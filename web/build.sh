@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# 러스트 펫 GTP v5.9.3 — 웹 페이지 빌드
+# 러스트 펫 GTP v5.9.4 — 웹 페이지 빌드
 #
 #   web/wasm (순수 러스트, 외부 크레이트 0개) → wasm32-unknown-unknown
-#   android/app/src/main/assets 의 v5.9.3 3D 리소스를 그대로 재사용한다.
+#   android/app/src/main/assets 의 v5.9.4 3D 리소스를 그대로 재사용한다.
 #   결과는 web/dist/ — GitHub Pages 가 이 폴더를 그대로 올린다.
 #
 # 쓰는 법:  ./web/build.sh            (로컬)

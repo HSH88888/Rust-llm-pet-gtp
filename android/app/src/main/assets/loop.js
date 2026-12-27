@@ -97,7 +97,7 @@
   }
   function boardGondola(k,cam){
     remember(cam);
-    ride=-1;busRide=-1;rocketRide=-1;gondolaRide=k;yaw=.22;pitch=0;
+    ride=-1;busRide=-1;rocketRide=-1;gondolaRide=k;yaw=.34;pitch=-.06;
     const gy=M.rocketGondola&&M.rocketGondola[k];
     let note='에코 헥사 콜로니 승강장 ↔ 솔빛산 정상 승강장 · 약 980m · 강과 도시를 내려다보며 산꼭대기로 올라가요';
     controls('🚡 정상 곤돌라 '+(k+1)+'호',[
@@ -120,7 +120,7 @@
     if(M.buses)M.buses.forEach((b,k)=>test(b.g,4.2,3.0,1.55,100+k));
     // v5.8.0 — 🚀 재사용 로켓 · 🚡 곤돌라 캐빈 (v5.8.1 — 유람선 페리 제거)
     if(M.rocketBooster)test(M.rocketBooster,4.8,44,4.8,200);
-    if(M.rocketGondola)M.rocketGondola.forEach((g,k)=>test(g,1.7,-1.3,2.1,300+k,-4.1));
+    if(M.rocketGondola)M.rocketGondola.forEach((g,k)=>test(g,1.6,-0.3,1.6,300+k,-3.95));
     if(M.tour){
       test(M.tour.ship,3.6,6.7,10,4);
       for(const p of M.tour.ports)test(p.g,10,5,7,4);
@@ -386,10 +386,11 @@
         }
         return;
       }
-      // 🚡 곤돌라 캐빈 안에서 — 마을과 들판을 내려다본다
+      // 🚡 v5.9.4 — 곤돌라 캐빈 앞유리 안쪽·약간 앞·아래 — 위의 행거 암·집게·케이블은 카메라 뒤·위로 빠져 시야를 가리지 않고
+      //  앞유리 너머로 강·미래시·타워·로켓 마을이 시원하게 보인다. (좌우 드래그 dx·상하 dy 반전과 하차 버튼은 그대로)
       if(gondolaRide>=0 && M.rocketGondola && M.rocketGondola[gondolaRide]){
         const g=M.rocketGondola[gondolaRide]; g.updateWorldMatrix(true,false);
-        camera.position.copy(g.localToWorld(new V(0,-2.05,.9)));
+        camera.position.copy(g.localToWorld(new V(.42,-1.98,.92)));
         const a=g.rotation.y+yaw, p=pitch;
         camera.lookAt(camera.position.clone().add(new V(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p))));
         return;

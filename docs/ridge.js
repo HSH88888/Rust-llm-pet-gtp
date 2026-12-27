@@ -187,149 +187,357 @@
     }
     box(g,w*1.74,.36,.45,slate,0,y+rise+.12,0);
   }
-  // Sansa courtyard: worship, teaching, communal living and a raised entrance pavilion.
-  function precinct(g){
-    function plaque(p,name,y,z){
-      M.textPlane(p,[name],3.6,0,y,z,{px:96,color:'#ffdc88',bg:'#332721'});
+  // ──────────────── v5.9.5 — 🛕 예산 수덕사 배치 (사용자 위성 지도 그대로 · 계단식 3단 중심축) ────────────────
+  //  하단 진입부: 사천왕문 → 칠층석탑 → 가로로 넓은 누각 황하정루(중앙 계단 통로)
+  //  중간 마당: 금강보탑 · 왼쪽 범종각(범종)·청련당 · 오른쪽 조인정사·백련당
+  //  상단 본당 마당: 삼층석탑 → 맞배지붕·주심포 대웅전(양옆 삼각 박공 벽·배흘림기둥) · 왼쪽 심우당(ㄷ자 요사채) · 오른쪽 엄화실(작은 잔디 정원)
+  //  좌표: +z = 들머리(하단·서쪽), -z = 대웅전(상단·동쪽), -x = 왼쪽(북), +x = 오른쪽(남).
+  const T_L2 = 1.40, T_L3 = 2.85;              // 중간 마당 · 상단 본당 마당 높이 (1단 돌마당 0.375)
+
+  // 맞배지붕 — 용마루는 x 방향, 두 지붕면이 ±z 로 휘어 내려온다. 양 끝 삼각 박공 벽은 따로 세운다.
+  function gableRoof(g, w, d, y, rise, o) {
+    o = o || {};
+    const nx = 18, nt = 8, lift = o.lift === undefined ? .5 : o.lift, sag = o.sag === undefined ? .22 : o.sag, zc = o.z || 0;
+    function gy(u, t) {
+      return y + rise * Math.pow(1 - t, 1.55) - sag * Math.pow(Math.abs(u), 3) * (1 - t) + lift * Math.pow(Math.abs(u), 3) * t * t;
     }
-    function wing(name,x,z,a,w,d,color,kind){
-      const p=group(g,x,.38,z,a);
-      box(p,w+1,.6,d+1,stone,0,.3,0);
-      box(p,w,3.6,d,color,0,2.4,0);
-      const bays=Math.round(w/3);
-      for(let i=0;i<=bays;i++){
-        const u=w*(i/bays-.5);
-        cyl(p,.17,.23,4,cedar,u,2.45,d/2+.28);
-        if(i===bays)continue;
-        const cx=u+w/bays/2;
-        box(p,w/bays-.37,2.9,.16,kind==='living'?0x694632:0x175b55,cx,2.13,d/2+.12);
-        for(let j=-1;j<2;j++)box(p,.54,kind==='living'?1.45:2.24,.1,0xffdf9d,cx+j*.68,2.38,d/2+.24);
+    for (const s of [-1, 1]) {
+      const v = [], idx = [];
+      for (let i = 0; i <= nx; i++) for (let j = 0; j <= nt; j++) {
+        const u = i / nx * 2 - 1, t = j / nt;
+        v.push(u * w / 2, gy(u, t), zc + s * t * d / 2);
+        const k = i * (nt + 1) + j;
+        if (i < nx && j < nt) idx.push(k, k + 1, k + nt + 2, k, k + nt + 2, k + nt + 1);
       }
-      box(p,w+1,.56,d+1,0x267766,0,4.32,0);
-      eaves(p,w/2+1.5,d/2+1.4,4.75,Math.min(3,w*.23));
-      plaque(p,name,3.92,d/2+1.48);
-      box(p,4,.32,1.2,stone,0,.16,d/2+1);
-      if(kind==='living')cyl(p,.43,.53,6.3,0x786d61,-w/2-1,3.15,-d/3);
-    }
-    wing('강당',-19,0,pi/2,16,7,0xa44332);
-    wing('요사채',19,0,-pi/2,18,6,0xe3c597,'living');
-    wing('선방',-27,-23,.52,13,6,0xe6d4ab,'living');
-    wing('산신각',0,-37,0,7,5,cedar);
-    wing('명부전',23,-24,-.5,10,7,0x924138);
-    wing('공양간',35,9,-1.23,12,6,0xead7af,'living');
-    function gate(name,z,w,d,h){
-      const p=group(g,0,.38,z,0);
-      const tower=h>6;
-      for(const x of (z>40?[-3,3]:[-w+1,-3,3,w-1])){
-        for(const v of (z>40?[0]:[-d+.8,d-.8])){
-          cyl(p,.57,.72,.66,stone,x,.33,v);
-          cyl(p,.32,.43,h,cedar,x,h/2,v);
-        }
-      }
-      if(tower){
-        box(p,2*w,.56,d*2,0x825232,0,4.1,0);
-        for(let s of [-1,1]){
-          box(p,w*2,.18,.2,cedar,0,5.47,s*d);
-          for(let i=-w;i<=w;i++)box(p,.11,1.2,.12,cedar,i,4.87,s*d);
-        }
-      }else if(z<40){
-        for(let s of [-1,1]){
-          box(p,3.5,3.9,3,0x924331,s*4.8,2,0);
-          for(let j=-1;j<=1;j++)box(p,.44,2.7,.3,gold,s*4.8+j*.83,2,1.56);
-        }
-      }
-      box(p,w*2,.59,d*2,0x267766,0,h,0);
-      eaves(p,w+1,d+1,h+.36,2.34);
-      plaque(p,name,h-.56,d+1.1);
-    }
-    gate('솔빛사',46,5,1.6,4.9);
-    gate('천왕문',32,7,2.8,5);
-    gate('보제루',17,10,4.1,7.7);
-    // Broad courtyard and narrower processional path through the three gates.
-    box(g,28,.08,29,0xe9d4ac,0,.39,0);
-    for(let j=0;j<28;j++)box(g,4,.09,1.38,stone,0,.425,13+j*1.46);
-    for(const s of [-1,1]){
-      // Join each wall section to its neighbours along the courtyard arc.
-      for(let j=0;j<10;j++){
-        const a=7+j*2.6,b=a+2.6,z=34-.014*a*a,end=34-.014*b*b;
-        const w=Math.hypot(b-a,z-end),rot={ry:s*Math.atan2(z-end,b-a)};
-        box(g,w+.1,1.63,.65,white,s*(a+b)/2,1.17,(z+end)/2,rot);
-        box(g,w+.16,.32,1,slate,s*(a+b)/2,2.08,(z+end)/2,rot);
-      }
-      for(const z of [-7,9,39]){
-        const x=s*4;
-        cyl(g,.31,.55,1.6,stone,x,1.17,z);
-        cyl(g,.46,.46,.69,gold,x,2.26,z);
-        cyl(g,.21,.93,.59,slate,x,2.88,z,{seg:6});
-      }
-      for(const [x,z,r] of [[16,23,5],[12,-30,4],[32,-9,6],[25,32,3]]){
-        cyl(g,r,r+.2,.12,0x8ebc54,s*x,.425,z,{seg:20});
-        pine(g,s*x,.46,z,5);
-        for(let j=0;j<7;j++){
-          const u=s*x+Math.cos(j)*r*.68,v=z+Math.sin(j)*r*.68;
-          M.sph(g,.86,0x408947,u,.84,v);
-          M.sph(g,.43,j%2?0xef8692:0xffce85,u,1.52,v);
-        }
+      mesh(g, v, idx, new T.MeshStandardMaterial({ color: 0x2b3c4d, side: T.DoubleSide, roughness: .83 }));
+      for (let i = 0; i <= 14; i++) {
+        const u = i / 14 * 2 - 1, pts = [];
+        for (let j = 0; j <= nt; j++) { const t = j / nt; pts.push(new T.Vector3(u * w / 2, gy(u, t) + .02, zc + s * t * d / 2)); }
+        g.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(pts), 8, .07, 5, false), M.mat(0x506779)));
+        M.sph(g, .1, gold, u * w / 2, gy(u, 1) + .03, zc + s * d / 2);
       }
     }
-    const pond=group(g,-34,.39,4,.31);
-    pond.scale.z=1.58;
-    cyl(pond,5.7,6,.2,0x778781,0,.11,0,{seg:32});
-    cyl(pond,5.3,5.3,.09,0x40959b,0,.24,0,{seg:32});
-    for(let i=0;i<11;i++){
-      const x=Math.cos(i*2.4)*(2+i*.22),z=Math.sin(i*2.4)*3.6;
-      cyl(pond,.55,.55,.06,0x67a851,x,.32,z);
-      if(i%2)M.sph(pond,.29,0xffb5bb,x,.49,z);
-    }
-    for(let i=0;i<42;i++){
-      const a=.36+i*.136;
-      if(Math.abs(a-pi)<.27)continue;
-      pine(g,Math.sin(a)*46,.36,Math.cos(a)*46,4+rand()*4);
+    // 용마루 · 양 끝 치미
+    box(g, w * .99, .42, .52, slate, 0, y + rise + .12, zc);
+    for (const s of [-1, 1]) {
+      box(g, .5, .62, .6, 0x33414f, s * w * .485, y + rise + .34, zc);
+      M.cone(g, .24, .8, gold, s * w * .485, y + rise + .95, zc, { seg: 6 });
     }
   }
-  function temple(){
-    const g=garden(-150,0,court),hall=group(g,0,0,-16,0);
-    precinct(g);
-    g.rotation.y=pi/2;
-    box(hall,18,1.1,11,0xb0a893,0,.88,0);
-    box(hall,17,.28,10.4,stone,0,1.5,0);
-    box(hall,14.8,4.4,7.4,0x975336,0,3.81,0);
-    for(let j=-2;j<=2;j++){
-      box(hall,2.67,3.58,.2,0x186d60,j*2.94,3.48,3.84);
-      for(let k=-2;k<=2;k++)box(hall,.39,2.54,.14,0xeab963,j*2.94+k*.472,3.87,3.99);
-      for(let k=0;k<5;k++)box(hall,2.5,.075,.1,0x175c54,j*2.94,2.92+k*.48,4.1);
+  // 배흘림기둥 — 아래에서 살짝 부풀었다가 위로 가며 홀쭉해진다.
+  function entasisCol(g, x, y, z, h, r0, r1) {
+    const pts = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8;
+      pts.push(new T.Vector2(r0 + (r1 - r0) * t + Math.sin(Math.PI * t) * (r0 - r1) * .62, h * t));
     }
-    for(let j=0;j<=5;j++)for(const s of [-1,1]){
-      const x=(j-2.5)*3.08;
-      cyl(hall,.27,.35,5,cedar,x,3.96,s*4.59,{seg:10});
-      box(hall,1.23,.37,1.74,0x1b8874,x,5.87,s*4.6);
-      box(hall,.87,.31,2.55,0xd38b35,x,6.19,s*4.6);
-    }
-    for(const s of [-1,1])box(hall,18,.55,1,0x246457,0,6.4,s*5);
-    box(hall,16,1.05,7,cedar,0,6.77,0);
-    eaves(hall,10.6,6.3,6.68,3.74);
-    M.textPlane(hall,['대웅전'],4.3,0,5.55,6.38,{px:105,color:'#ffd779',bg:'#332721'});
-    for(let i=0;i<5;i++)box(hall,5,.23,.67,stone,0,1.36-i*.22,5.74+i*.65);
-    for(const s of [-1,1]){
-      for(let i=0;i<4;i++){
-        const x=s*(3.8+i*.54),z=22+i*2.1;
-        cyl(g,.07,.1,2.6,cedar,x,1.62,z);
-        M.sph(g,.45,i%2?0xffb433:0xf1514e,x,3,z);
-        cyl(g,.19,.2,.17,gold,x,3.44,z);
-      }
-    }
-    const pagoda=group(g,-6,.08,0,pi/4);
-    for(let i=0;i<3;i++){
-      const r=2.24-i*.36;
-      box(pagoda,r,1.3,r,stone,0,1+i*1.98,0);
-      cyl(pagoda,r*.5,r*1.18,.69,0x777b7e,0,1.96+i*1.98,0,{seg:4,ry:pi/4});
-    }
-    M.cone(pagoda,.5,1.8,gold,0,7,0,{seg:8});
-    const pavilion=group(g,8,.08,4,0);
-    for(let x of [-1.6,1.6])for(let z of [-1.5,1.5])cyl(pavilion,.19,.23,3.6,cedar,x,2,z);
-    cyl(pavilion,.72,1.05,2.1,0x60795d,0,2.55,0,{seg:16});
-    eaves(pavilion,2.8,2.6,3.8,1.53);
+    const m = new T.Mesh(new T.LatheGeometry(pts, 10), M.mat(0x8f4327, { rough: .82 }));
+    m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
   }
+  // 주심포 공포 — 기둥머리 위에 놓이는 작은 블록 3단.
+  function gongpo(p, x, y, z, w) {
+    w = w || 1;
+    box(p, .46 * w, .22, .95 * w, 0x267766, x, y + .11, z);
+    box(p, .26 * w, .2, 1.5 * w, 0x9c4a2e, x, y + .32, z);
+    box(p, .54 * w, .18, .8 * w, 0x2a7a66, x, y + .51, z);
+    box(p, .28 * w, .18, 1.85 * w, 0x9c4a2e, x, y + .68, z);
+  }
+  function stoneStairs(g, x, z0, z1, y0, y1, w, n) {
+    const dz = (z1 - z0) / n, dy = (y1 - y0) / n;
+    for (let i = 0; i < n; i++) {
+      const top = y0 + dy * (i + 1);
+      box(g, w, top - .28, Math.abs(dz) + .05, 0xd6c7a4, x, (top + .28) / 2, z0 + dz * (i + .5));
+    }
+  }
+  function stoneWall(g, x0, z0, x1, z1, y, h) {
+    const len = Math.hypot(x1 - x0, z1 - z0), ry = -Math.atan2(z1 - z0, x1 - x0);
+    box(g, len, h, .55, 0xe2d4b6, (x0 + x1) / 2, y + h / 2, (z0 + z1) / 2, { ry });
+    box(g, len + .16, .2, .86, slate, (x0 + x1) / 2, y + h + .1, (z0 + z1) / 2, { ry });
+  }
+  function maple(g, x, y, z, s) {
+    cyl(g, .13 * s, .2 * s, 1.7 * s, 0x6b3f2a, x, y + .85 * s, z, { seg: 6 });
+    M.sph(g, .95 * s, 0xd2602a, x, y + 2.25 * s, z);
+    M.sph(g, .62 * s, 0xe58a3a, x + .55 * s, y + 1.95 * s, z + .25 * s);
+    M.sph(g, .56 * s, 0xc7492b, x - .5 * s, y + 2.5 * s, z - .25 * s);
+  }
+  function stoneLantern(g, x, y, z) {
+    cyl(g, .62, .7, .22, 0xcdbf9f, x, y + .11, z, { seg: 8 });
+    cyl(g, .18, .24, 1.15, 0xb9ad94, x, y + .8, z, { seg: 8 });
+    box(g, .64, .5, .64, 0xd9ccae, x, y + 1.62, z);
+    box(g, .3, .34, .3, 0xffe9a8, x, y + 1.62, z, { material: M.mat(0xffdf8f, { rough: .5 }) });
+    M.cone(g, .72, .58, 0x7d7a70, x, y + 2.16, z, { seg: 8 });
+    M.sph(g, .12, gold, x, y + 2.52, z);
+  }
+  // 살림채(전각) 한 채 — 돌기단·기둥·격자 문창·기와지붕·이름 현판. 로컬 +z 가 앞면.
+  function hall(p, name, w, d, wallH, roofRise, o) {
+    o = o || {};
+    const base = o.base === undefined ? .55 : o.base;
+    const wall = o.wall || 0xe8d8b4, front = o.front || 0x1a6e60;
+    box(p, w + 1.3, base, d + 1.3, 0xd6c7a4, 0, base / 2, 0);
+    box(p, w + .3, .22, d + .3, 0xe6d9bc, 0, base + .11, 0);
+    const y0 = base + .22;
+    box(p, w, wallH, d, wall, 0, y0 + wallH / 2, 0);
+    const bays = Math.max(2, Math.round(w / 3.1));
+    for (let i = 0; i <= bays; i++) {
+      const x = w * (i / bays - .5);
+      cyl(p, .2, .25, wallH + .15, cedar, x, y0 + (wallH + .15) / 2, d / 2 + .16, { seg: 8 });
+      if (i === bays) continue;
+      const cx = x + w / bays / 2, bw = w / bays - .46;
+      box(p, bw, wallH * .8, .14, front, cx, y0 + wallH * .55, d / 2 + .05);
+      for (let k = -2; k <= 2; k++) box(p, .3, wallH * .62, .1, 0xffdf9d, cx + k * bw / 5.6, y0 + wallH * .58, d / 2 + .13);
+      for (let k = 0; k < 3; k++) box(p, bw, .07, .11, 0x16594f, cx, y0 + wallH * (.3 + k * .24), d / 2 + .14);
+    }
+    box(p, w + .85, .34, .34, 0x267766, 0, y0 + wallH + .17, d / 2 + .1);
+    box(p, w + .85, .34, .34, 0x267766, 0, y0 + wallH + .17, -(d / 2 + .1));
+    const eE = d / 2 + 1.3;
+    eaves(p, w / 2 + 1.3, eE, y0 + wallH + .42, roofRise);
+    if (name) M.textPlane(p, [name], Math.min(4.4, Math.max(2.9, w * .44)), 0, y0 + wallH + .02, eE + .1,
+      { px: 104, color: '#ffdc88', bg: '#332721' });
+    return y0 + wallH + .42;
+  }
+  function temple() {
+    const g = garden(-150, 0, court);
+    g.rotation.y = pi / 2;
+    const BASE = .375;
+    // ── 계단식 3단 돌단 — 1단(진입 돌마당 .375) → 2단(중간 마당 1.40) → 3단(본당 마당 2.85)
+    box(g, 50, .55, 23, 0xe2d4b6, 0, T_L2 - .275, 10.5);
+    box(g, 50.5, .36, .5, 0xcdbb98, 0, T_L2 - .18, 22.05);
+    box(g, .5, .36, 23.5, 0xcdbb98, -25.05, T_L2 - .18, 10.5);
+    box(g, .5, .36, 23.5, 0xcdbb98, 25.05, T_L2 - .18, 10.5);
+    box(g, 54, .6, 26, 0xe2d4b6, 0, T_L3 - .3, -14);
+    box(g, 54.5, .36, .5, 0xcdbb98, 0, T_L3 - .18, -.95);
+    box(g, .5, .36, 26.5, 0xcdbb98, -27.05, T_L3 - .18, -14);
+    box(g, .5, .36, 26.5, 0xcdbb98, 27.05, T_L3 - .18, -14);
+    stoneStairs(g, 0, 4.5, -1.0, T_L2, T_L3, 5.2, 10);          // 2단 → 3단 중앙 돌계단
+    stoneStairs(g, 0, 27.4, 22.0, BASE, T_L2, 5.6, 12);         // 1단 → 2단 — 황하정루 중앙 통로 계단
+
+    // ── 하단 진입부
+    (function gateCheonwang() {                                  // 사천왕문
+      const p = group(g, 0, 0, 44.4, 0), y0 = BASE;
+      box(p, 13.2, .42, 4.2, 0xd6c7a4, 0, y0 + .21, 0);
+      for (const x of [-4.4, -1.5, 1.5, 4.4]) for (const z of [-1.55, 1.55]) {
+        cyl(p, .42, .5, .3, stone, x, y0 + .57, z, { seg: 8 });
+        cyl(p, .3, .34, 4.2, cedar, x, y0 + 2.55, z, { seg: 10 });
+      }
+      for (const s of [-1, 1]) {
+        for (const z of [-1.55, 1.55]) {
+          box(p, 2.6, 2.9, .42, 0x924331, s * 2.95, y0 + 2.15, z);
+          box(p, .74, 1.75, .1, gold, s * 2.95, y0 + 2.2, z + Math.sign(z) * .24);
+          box(p, .48, 1.22, .1, 0x8a2f22, s * 2.95, y0 + 2.2, z + Math.sign(z) * .28);
+        }
+      }
+      box(p, 10.8, .46, .56, 0x267766, 0, y0 + 4.86, 1.55);
+      box(p, 10.8, .46, .56, 0x267766, 0, y0 + 4.86, -1.55);
+      for (const x of [-4.4, -1.5, 1.5, 4.4]) for (const z of [-1.55, 1.55]) gongpo(p, x, y0 + 5.12, z, .72);
+      eaves(p, 7.4, 2.85, y0 + 5.44, 2.3);
+      M.textPlane(p, ['사천왕문'], 3.6, 0, y0 + 4.5, 2.98, { px: 104, color: '#ffdc88', bg: '#332721' });
+    })();
+    (function pagoda7() {                                        // 칠층석탑
+      const x = 0, z = 35.4, y = BASE;
+      box(g, 4.8, .55, 4.8, 0xc9bda2, x, y + .275, z);
+      box(g, 3.9, .36, 3.9, 0xd6c9ae, x, y + .73, z);
+      let cy = y + 1.0;
+      for (let i = 0; i < 7; i++) {
+        const bw = 2.0 - i * .13, rh = .58 - i * .025;
+        box(g, bw, rh, bw, 0xd2c6ac, x, cy + rh / 2, z);
+        box(g, bw + 1.0 - i * .07, .2, bw + 1.0 - i * .07, 0xb9ae97, x, cy + rh + .1, z);
+        box(g, bw + .5 - i * .05, .15, bw + .5 - i * .05, 0xa39a86, x, cy + rh + .27, z);
+        cy += rh + .35;
+      }
+      cyl(g, .16, .2, .42, 0x9a9284, x, cy + .21, z, { seg: 8 });
+      M.sph(g, .26, gold, x, cy + .62, z);
+      M.cone(g, .14, .55, gold, x, cy + 1.02, z, { seg: 8 });
+      M.textPlane(g, ['칠층석탑'], 2.0, x, y + .62, z + 3.05, { px: 96, color: '#ffdc88', bg: '#332721' });
+    })();
+    (function hwangha() {                                        // 황하정루 — 가로로 넓은 누각(중앙 계단 통로)
+      const p = group(g, 0, 0, 24, 0), y0 = BASE;
+      for (const s of [-1, 1]) {                                 // 좌우 돌기단 — 가운데 x ±2.9 는 계단 통로
+        box(p, 10.9, .95, 6.6, 0xd6c7a4, s * 8.4, y0 + .475, 0);
+        box(p, 11.2, .14, 6.9, 0xcdbb98, s * 8.4, y0 + .95, 0);
+      }
+      const cols = [-13.3, -10.1, -6.9, -3.0, 3.0, 6.9, 10.1, 13.3], yF = y0 + 1.02;
+      for (const x of cols) {
+        cyl(p, .27, .31, 4.02 - yF, cedar, x, 4.02 - (4.02 - yF) / 2, 3.1, { seg: 10 });
+        cyl(p, .27, .31, 4.02 - T_L2, cedar, x, 4.02 - (4.02 - T_L2) / 2, -3.1, { seg: 10 });
+      }
+      box(p, 28.6, .36, 7.6, 0x96613a, 0, 4.2, 0);              // 누각 마루
+      for (const s of [-1, 1]) {
+        box(p, 28.8, .3, .34, 0x267766, 0, 4.04, s * 3.72);
+        box(p, 28.8, .14, .16, 0xa4462e, 0, 5.3, s * 3.82);
+        for (let i = 0; i < 13; i++) box(p, .14, 1.05, .14, 0xa4462e, -13.9 + i * 2.32, 4.8, s * 3.82);
+      }
+      for (const s of [-1, 1]) {
+        box(p, .34, .3, 7.6, 0x267766, s * 14.2, 4.04, 0);
+        box(p, .16, .14, 7.6, 0xa4462e, s * 14.32, 5.3, 0);
+        for (let i = 1; i < 4; i++) box(p, .14, 1.05, .14, 0xa4462e, s * 14.32, 4.8, -3.8 + i * 1.9);
+      }
+      const uc = [-12.6, -8.4, -4.2, 0, 4.2, 8.4, 12.6];
+      for (const x of uc) for (const z of [-2.55, 2.55]) cyl(p, .2, .24, 2.3, cedar, x, 4.38 + 1.15, z, { seg: 8 });
+      for (let i = 0; i < uc.length - 1; i++) {
+        const cx = (uc[i] + uc[i + 1]) / 2, bw = 4.2 - .5;
+        for (const z of [-1, 1]) {
+          box(p, bw, 1.55, .14, 0x1a6e60, cx, 5.5, z * 2.58);
+          for (let k = -2; k <= 2; k++) box(p, .24, 1.2, .1, 0xffdf9d, cx + k * .72, 5.5, z * 2.66);
+        }
+      }
+      for (const s of [-1, 1]) {
+        box(p, .14, 1.55, 4.9, 0x1a6e60, s * 12.66, 5.5, 0);
+        for (let k = -2; k <= 2; k++) box(p, .1, 1.2, .26, 0xffdf9d, s * 12.74, 5.5, k * .9);
+        box(p, 25.8, .34, .36, 0x267766, 0, 6.24, s * 2.6);
+        box(p, .36, .34, 5.4, 0x267766, s * 12.7, 6.24, 0);
+      }
+      eaves(p, 14.2, 3.95, 6.86, 2.55);
+      M.textPlane(p, ['황하정루'], 4.8, 0, 6.05, 4.05, { px: 106, color: '#ffdc88', bg: '#332721' });
+    })();
+
+    // ── 중간 마당 (금강보탑 · 범종각 · 청련당 · 조인정사 · 백련당)
+    (function geumgang() {                                       // 금강보탑
+      const x = 0, z = 12.6, y = T_L2;
+      cyl(g, 1.65, 1.85, .3, 0xc9bda2, x, y + .15, z, { seg: 8 });
+      cyl(g, 1.2, 1.35, .26, 0xd6c9ae, x, y + .43, z, { seg: 8 });
+      cyl(g, 1.35, 1.35, .14, 0xb9ae97, x, y + .63, z, { seg: 8 });
+      cyl(g, .62, .74, 1.3, 0xd2c6ac, x, y + 1.36, z, { seg: 8 });
+      cyl(g, 1.12, 1.12, .2, 0xb9ae97, x, y + 2.1, z, { seg: 8 });
+      M.cone(g, 1.02, .62, 0x9a9284, x, y + 2.5, z, { seg: 8 });
+      M.sph(g, .26, gold, x, y + 2.98, z);
+      M.cone(g, .15, .6, gold, x, y + 3.35, z, { seg: 8 });
+      M.textPlane(g, ['금강보탑'], 2.0, x, y + .44, z + 2.3, { px: 96, color: '#ffdc88', bg: '#332721' });
+    })();
+    (function bellPavilion() {                                   // 범종각 (왼쪽 · 범종)
+      const p = group(g, -18.4, T_L2, 16.2, pi / 2);
+      box(p, 5.4, .5, 5.4, 0xd6c7a4, 0, .25, 0);
+      box(p, 4.9, .18, 4.9, 0xcdbb98, 0, .59, 0);
+      for (const x of [-1.95, 1.95]) for (const z of [-1.95, 1.95]) {
+        cyl(p, .36, .42, .3, stone, x, .8, z, { seg: 8 });
+        cyl(p, .2, .25, 3.2, cedar, x, 2.5, z, { seg: 10 });
+      }
+      for (const s of [-1, 1]) {
+        box(p, 4.5, .32, .34, 0x267766, 0, 4.18, s * 1.95);
+        box(p, .34, .32, 4.5, 0x267766, s * 1.95, 4.18, 0);
+      }
+      const bronze = M.mat(0xb08a3e, { metal: .55, rough: .42 });
+      cyl(p, .1, .14, .5, 0x5e4a26, 0, 4.02, 0, { seg: 8 });
+      cyl(p, .42, .6, 1.3, null, 0, 3.22, 0, { seg: 16, material: bronze });
+      cyl(p, .66, .66, .16, 0x8a6a2f, 0, 2.52, 0, { seg: 16 });
+      cyl(p, .54, .54, .1, 0xc9a24a, 0, 2.98, 0, { seg: 16 });
+      M.sph(p, .17, 0x8a6a2f, 0, 2.4, 0);
+      eaves(p, 3.4, 3.4, 4.55, 2.05);
+      M.textPlane(p, ['범종각'], 2.9, 0, 4.15, 2.55, { px: 104, color: '#ffdc88', bg: '#332721' });
+    })();
+    (function sideHalls() {
+      const q = group(g, -17.4, T_L2, 5.4, pi / 2); hall(q, '청련당', 9.6, 5.0, 3.5, 2.3);
+      const w = group(g, 17.4, T_L2, 5.4, -pi / 2); hall(w, '백련당', 9.6, 5.0, 3.5, 2.3);
+      const a = group(g, 18.4, T_L2, 16.6, -pi / 2); hall(a, '조인정사', 7.6, 4.4, 3.3, 2.05);
+    })();
+    stoneLantern(g, -4.3, T_L2, 5.9); stoneLantern(g, 4.3, T_L2, 5.9);
+
+    // ── 상단 본당 마당 (삼층석탑 → 대웅전 · 심우당 · 엄화실)
+    (function pagoda3() {                                        // 삼층석탑
+      const x = 0, z = -5.6, y = T_L3;
+      box(g, 3.7, .45, 3.7, 0xc9bda2, x, y + .225, z);
+      box(g, 3.0, .32, 3.0, 0xd6c9ae, x, y + .61, z);
+      let cy = y + .84;
+      for (let i = 0; i < 3; i++) {
+        const bw = 1.5 - i * .22, rh = .62;
+        box(g, bw, rh, bw, 0xd2c6ac, x, cy + rh / 2, z);
+        box(g, bw + .86, .2, bw + .86, 0xb9ae97, x, cy + rh + .1, z);
+        box(g, bw + .42, .15, bw + .42, 0xa39a86, x, cy + rh + .27, z);
+        cy += rh + .35;
+      }
+      cyl(g, .13, .17, .4, 0x9a9284, x, cy + .2, z, { seg: 8 });
+      M.sph(g, .24, gold, x, cy + .58, z);
+      M.cone(g, .12, .5, gold, x, cy + .96, z, { seg: 8 });
+      M.textPlane(g, ['삼층석탑'], 2.0, x, y + .5, z + 2.5, { px: 96, color: '#ffdc88', bg: '#332721' });
+    })();
+    // 🛕 대웅전 — 수덕사의 상징: 맞배지붕 · 주심포 · 배흘림기둥 · 양옆 삼각 박공 벽
+    (function daeungjeon() {
+      const hz = -17.5, y = T_L3, colH = 4.55, colX = [-6.35, -3.8, -1.27, 1.27, 3.8, 6.35];
+      box(g, 20.4, .72, 11.6, 0xd6c7a4, 0, y + .36, hz);
+      box(g, 18.6, .42, 9.6, 0xe2d4b6, 0, y + .93, hz);
+      const fY = y + 1.14;
+      stoneStairs(g, 0, -9.7, -11.7, y, y + .72, 5.0, 4);
+      box(g, 4.8, .42, .9, 0xd6c7a4, 0, y + .93, hz + 5.3);
+      const zf = hz + 3.7, zb = hz - 3.7;
+      for (const x of colX) for (const z of [zf, zb]) {
+        cyl(g, .4, .48, .2, stone, x, fY + .1, z, { seg: 10 });
+        entasisCol(g, x, fY + .2, z, colH - .2, .35, .27);
+      }
+      box(g, 13.4, colH - .15, 6.8, 0xefe2c4, 0, fY + (colH - .15) / 2, hz);
+      // 앞면 5칸 격자 문창
+      box(g, 13.4, .5, .2, 0x8f4327, 0, fY + .25, zf - .28);
+      for (let i = 0; i < colX.length - 1; i++) {
+        const cx = (colX[i] + colX[i + 1]) / 2, bw = colX[i + 1] - colX[i] - .52;
+        box(g, bw, 3.25, .14, 0x1a6e60, cx, fY + 2.2, zf - .28);
+        for (let k = -1; k <= 1; k++) box(g, .42, 2.5, .09, 0xffdf9d, cx + k * .62, fY + 2.2, zf - .2);
+        for (let k = 0; k < 4; k++) box(g, bw, .07, .11, 0x16594f, cx, fY + (.95 + k * .82), zf - .19);
+      }
+      // 창방(머리 들보) + 주심포 공포
+      for (const z of [zf - .05, zb + .05]) {
+        box(g, 15.0, .42, .5, 0x267766, 0, fY + colH + .01, z);
+        for (const x of colX) gongpo(g, x, fY + colH + .24, z, .95);
+      }
+      for (const s of [-1, 1]) box(g, .5, .42, 7.48, 0x267766, s * 6.65, fY + colH + .01, hz);
+      // 맞배지붕 + 양옆 삼각 박공 벽(박공널·판벽)
+      const roofY = fY + colH + .24 + .86, RW = 19.8, RD = 11.6, rise = 3.95;
+      gableRoof(g, RW, RD, roofY, rise, { z: hz });
+      const u = 6.7 / (RW / 2), apex = roofY + rise - .22 * Math.pow(u, 3);
+      for (const s of [-1, 1]) {
+        const sh = new T.Shape();
+        sh.moveTo(-3.72, 0); sh.lineTo(3.72, 0); sh.lineTo(0, apex - (fY + colH + .22));
+        const gm = new T.Mesh(new T.ExtrudeGeometry(sh, { depth: .3, bevelEnabled: false }),
+          new T.MeshStandardMaterial({ color: 0xf0e4c8, roughness: .9, side: T.DoubleSide }));
+        gm.rotation.y = pi / 2; gm.position.set(s > 0 ? 6.68 : -6.98, fY + colH + .22, hz);
+        gm.castShadow = true; gm.receiveShadow = true; g.add(gm);
+        box(g, .16, apex - (fY + colH + .22) - .3, .34, 0x8f4327, s * 6.98, (apex + fY + colH + .22) / 2 - .1, hz);
+        const yE = roofY + .5 * Math.pow(u, 3), drop = apex - yE, run = RD / 2;
+        const ang = Math.atan2(drop, run), len = Math.hypot(run, drop);
+        for (const zs of [-1, 1]) box(g, .2, .44, len, 0x7a4226, s * 7.0, (apex + yE) / 2 - .12, hz + zs * run / 2, { rx: zs * ang });
+      }
+      M.textPlane(g, ['대웅전'], 4.6, 0, fY + colH - .42, zf + 2.0, { px: 112, color: '#ffd779', bg: '#332721' });
+    })();
+    (function simwoodang() {                                    // 심우당 — ㄷ자/날개형 요사채 (왼쪽)
+      const main = group(g, -23.0, T_L3, -16, pi / 2);
+      hall(main, '심우당', 17.0, 5.0, 3.3, 2.25, { base: .5 });
+      const front = group(g, -17.6, T_L3, -8.9, 0);
+      hall(front, '', 6.4, 4.1, 3.0, 1.95, { base: .45, wall: 0xe3d3ae });
+      const back = group(g, -17.6, T_L3, -23.1, 0);
+      hall(back, '', 6.4, 4.1, 3.0, 1.95, { base: .45, wall: 0xe3d3ae });
+    })();
+    (function eomhwasil() {                                     // 엄화실 — 작은 전각 + 초록 잔디 정원 마당 (오른쪽)
+      const p = group(g, 23.4, T_L3, -16.5, -pi / 2);
+      hall(p, '엄화실', 7.6, 4.6, 3.15, 2.05, { base: .5 });
+      cyl(g, 3.2, 3.45, .12, 0x7cc455, 17.0, T_L3 + .06, -16.5, { seg: 24 });
+      maple(g, 17.4, T_L3 + .1, -15.2, 1.0);
+      M.sph(g, .34, 0xff9fb0, 18.4, T_L3 + .3, -17.4);
+      M.sph(g, .3, 0xffd76a, 16.2, T_L3 + .28, -17.7);
+      M.sph(g, .28, 0xff7a8a, 16.6, T_L3 + .26, -15.4);
+    })();
+    stoneLantern(g, -4.1, T_L3, -2.4); stoneLantern(g, 4.1, T_L3, -2.4);
+
+    // ── 돌담 · 소나무 · 단풍나무
+    for (const s of [-1, 1]) {
+      stoneWall(g, s * 24.6, 21.6, s * 24.6, -.6, T_L2, .85);
+      stoneWall(g, s * 26.6, -.6, s * 26.6, -26.6, T_L3, .85);
+      stoneWall(g, s * 23.2, 43.0, s * 23.2, 29.0, BASE, .8);
+    }
+    stoneWall(g, -26.6, -26.8, 26.6, -26.8, T_L3, .85);
+    pine(g, -9.8, BASE, 44.4, 3.6); pine(g, 9.8, BASE, 44.4, 3.6);
+    maple(g, -12.4, BASE, 38.2, 1.1); maple(g, 12.4, BASE, 38.2, 1.05);
+    pine(g, -11.2, BASE, 31.2, 3.2); pine(g, 11.2, BASE, 31.2, 3.0);
+    pine(g, -8.6, T_L2, 17.8, 3.5); pine(g, 8.6, T_L2, 17.8, 3.2);
+    maple(g, -9.8, T_L2, 2.4, 1.05); maple(g, 9.8, T_L2, 2.4, 1.0);
+    maple(g, -12.0, T_L3, -6.6, 1.05); maple(g, 12.2, T_L3, -6.8, 1.0);
+    pine(g, -7.4, T_L3, -8.6, 3.3); pine(g, 7.4, T_L3, -8.8, 3.0);
+    pine(g, -3.4, T_L3, -25.2, 3.6); pine(g, 3.4, T_L3, -25.4, 3.4);
+    maple(g, -25.0, T_L3, -4.4, 1.1); maple(g, 25.2, T_L3, -25.0, 1.0);
+    // 절 바깥 둘레 숲 — 소나무와 단풍나무가 돌마당 가장자리를 감싼다.
+    for (const [tx, tz, kind, sc] of [[-30, 38, 0, 3.4], [30, 38, 1, 1.15], [-38, 27, 1, 1.1], [38, 27, 0, 3.3],
+      [-40, 12, 0, 3.5], [40, 12, 1, 1.05], [-39, -10, 1, 1.1], [39, -10, 0, 3.2],
+      [-33, -25, 0, 3.4], [33, -25, 1, 1.1], [-12, -40, 0, 3.6], [12, -40, 1, 1.15]]) {
+      if (kind === 0) pine(g, tx, BASE, tz, sc); else maple(g, tx, BASE, tz, sc);
+    }
+  }
+
   // v5.9.4 — 예쁜 유선형 캐빈 공유 공장. 솔빛산 케이블카(01·02)는 기본값 그대로, 장거리 정상 곤돌라 6대(01~06·빨강/청록/파랑)는
   //  paint · label · armH(곡선 행거 높이 비율) · armW(곡선 행거 폭 비율) · scaleX/Y/Z 로 같은 모델을 쓴다.
   //  opt: { parent, paint, label, armH=1, armW=1, scaleX=1.38, scaleY=1, scaleZ=1.34 }
@@ -400,7 +608,9 @@
   // Two counterbalanced gondolas. Coordinates here are world metres.
   function cable(){
     const base=group(M.far,0,0,0,0);
-    const stops=[[136,132,7],[104,286,205],[87,362,320],[84,371,312]];
+    // v5.9.5 — 🚡 하부 승강장을 4차선 도로 위 (136,132) 에서 놀이공원 오른쪽 빈터(옛 주차장 자리 · 74,-37.5)로 옮겼다.
+    //  중간 철탑 2기(104,286 · 87,362)와 정상역(84,371)은 그대로이고, 와이어·캐빈 궤도도 새 자리에서 다시 이어진다.
+    const stops=[[74,-37.5,7],[104,286,205],[87,362,320],[84,371,312]];
     for(const [i,[x,z,y]] of stops.entries()){
       const h=M.ridgeHeight(x,z);
       if(i===0||i===3){
@@ -408,7 +618,9 @@
         box(deck,15,.55,8,stone,0,.27,0);
         for(const a of [-6.9,6.9])for(const b of [-3.5,3.5])cyl(deck,.25,.32,10,slate,a,5,b);
         box(deck,16,.52,8,0xad3b35,0,10.35,0);
-        M.textPlane(deck,[i?'정상역':'솔빛산 케이블카'],6,0,9,-4.05,{ry:pi,bg:'#173b43',color:'#fff8d2'});
+        // 하부 승강장은 마을 광장 쪽(+z)을 향해 간판을 달고, 뒤쪽(-z)에도 같은 간판을 하나 더 단다.
+        M.textPlane(deck,[i?'정상역':'솔빛산 케이블카'],6,0,9,i?-4.05:4.05,{ry:i?pi:0,bg:'#173b43',color:'#fff8d2'});
+        if(i===0)M.textPlane(deck,['솔빛산 케이블카'],6,0,9,-4.05,{ry:pi,bg:'#173b43',color:'#fff8d2'});
       }else{
         for(const s of [-1,1])cyl(base,.46,1.2,y-h,slate,x+s*6.4,(y+h)/2,z);
         box(base,14,.6,1,white,x,y+2.97,z);
@@ -421,9 +633,12 @@
         }
       }
     }
+    // 구간 길이 비례로 나눈 매개변수 — 아래 승강장이 멀어져(157m → 327m) 세 구간 속도가 고르게 흐르게 한다.
+    const segL=[0,1,2].map(k=>Math.hypot(stops[k+1][0]-stops[k][0],stops[k+1][1]-stops[k][1]));
+    const totL=segL[0]+segL[1]+segL[2], T1=segL[0]/totL, T2=(segL[0]+segL[1])/totL;
     function line(t,s){
-      const k=t<.61?0:t<.95?1:2;
-      const a=stops[k],b=stops[k+1],u=(t-[0,.61,.95][k])/[.61,.34,.05][k];
+      const k=t<T1?0:t<T2?1:2;
+      const a=stops[k],b=stops[k+1],u=(t-[0,T1,T2][k])/[T1,T2-T1,1-T2][k];
       return new T.Vector3(a[0]+(b[0]-a[0])*u+s*3.1,
         a[2]+(b[2]-a[2])*u-[5,2,.1][k]*4*u*(1-u),a[1]+(b[1]-a[1])*u);
     }
@@ -446,7 +661,7 @@
     M.onCable=()=>!!trip;
     M.moveCable=(dt,time,robots,camera,finish)=>{
       if(trip)trip.elapsed+=dt;
-      const t=trip?Math.min(1,trip.elapsed/22):.5-.5*Math.cos(time*.11);
+      const t=trip?Math.min(1,trip.elapsed/36):.5-.5*Math.cos(time*.066);
       cars[0].position.copy(line(t,-1));cars[1].position.copy(line(1-t,1));
       cars.forEach((car,i)=>{
         const u=i?1-t:t;

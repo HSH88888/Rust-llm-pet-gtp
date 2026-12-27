@@ -1382,8 +1382,13 @@
       for (var k = 0; k < 2; k++) {
         MV.box(g, 0.7, 8.2, 0.7, null, -20 + k * 40, 4.1, 0, { material: MV.mat(0xb8a684, { rough: 0.9 }) });
       }
-      for (var s of [-1,1]) for (var j=0;j<27;j++) {
-        MV.box(g,1.04,.34,5,0xcdbb98,s*(22.5+j),8.1-j*.305,0);
+      // v5.9.5 — 1.00m 간격에 폭 1.04m 인 발판 54장을 겹쳐 놓던 경사로는 원경에서 깊이 정밀도가
+      //  부족해 가로 줄무늬로 깜빡였다(Z-fighting). 발판을 모두 없애고 한 쪽당 기울어진 경사판
+      //  메쉬 1장씩으로 바꿔, 상판 끝(8.55)과 지면 쪽 끝(0.34)에 틈·겹침 없이 이어지게 한다.
+      for (var s of [-1,1]) {
+        var run=27, drop=8.55-0.34, ang=Math.atan2(drop,run), len=Math.hypot(run,drop);
+        MV.box(g,len,.34,5,null,s*(22+run/2-.17*Math.sin(ang)),
+          8.55-drop/2-.17*Math.cos(ang),0,{rz:-s*ang,material:MV.mat(0xcdbb98,{rough:.9})});
       }
       [-2.2, 2.2].forEach(function (z) {
         MV.box(g, 42, 0.14, 0.16, null, 0, 9.2, z, { material: MV.mat(0xe8dcc0, { rough: 0.8 }) });

@@ -783,6 +783,8 @@
   // 실제로 그리는 값과 같아야 한다.
   MV.WATER = {
     lake: { x: 10, z: -270, rx: 150, rz: 90 },
+    // v5.9.2 — 하류 거대 호수. 서쪽 강(굽은 본강) 끝(−850,580) 어귀 밖, 둥근 언덕들 사이의 들판.
+    bigLake: { x: -1750, z: 1470, rx: 1020, rz: 900 },
     lines: [
       {a:[-128,-220],b:[-135,-70],half:20},
       {a:[-135,-70],b:[-142,20],half:20},
@@ -794,6 +796,24 @@
     ]
   };
 
+  /** v5.9.2 — 큰 호수의 유기적인 물가 흔들림과 정규화 거리(<1 이면 물속). buildBigLake 의 물가 고리와 같은 식. */
+  MV.bigLakeWobble = function (a) {
+    return 1 + Math.sin(a * 3 + 0.45) * 0.075 + Math.sin(a * 5 + 1.7) * 0.05 + Math.sin(a * 2 + 2.6) * 0.045 + Math.sin(a * 7 + 0.9) * 0.022;
+  };
+  MV.bigLakeD = function (x, z) {
+    var L = MV.WATER.bigLake;
+    if (!L) return 9;
+    var dx = x - L.x, dz = z - L.z;
+    var a = Math.atan2(dz / L.rz, dx / L.rx);
+    var k = MV.bigLakeWobble(a);
+    var nx = dx / (L.rx * k), nz = dz / (L.rz * k);
+    return Math.sqrt(nx * nx + nz * nz);
+  };
+
+  // v5.9.2 — 큰 호수 수면 높이. 멀리서(2~6km) 넓은 들판(지면 −0.06)과 겹쳐 보이지 않도록
+  //  기본 강(0.09)보다 조금 높게 얹는다 — 아주 먼 거리에서도 깊이 정밀도 부족으로 깜빡이지 않는다.
+  MV.bigLakeY = 0.42;
+
   /** (x,z) 가 물(또는 다리) 위인가 — m 만큼 여유를 두고 넓혀 본다. */
   MV.inWater = function (x, z, m) {
     m = m || 0;
@@ -801,6 +821,8 @@
     var L = W.lake;
     var ex = (x - L.x) / (L.rx + m), ez = (z - L.z) / (L.rz + m);
     if (ex * ex + ez * ez <= 1.29) return true;
+    var B = W.bigLake;
+    if (B && MV.bigLakeD(x, z) <= 1 + m / Math.min(B.rx, B.rz)) return true;
     for (var i = 0; i < W.lines.length; i++) {
       var r = W.lines[i];
       var dx = r.b[0] - r.a[0], dz = r.b[1] - r.a[1];
@@ -930,25 +952,47 @@
     var curve = new T.CatmullRomCurve3(control.map(function(p){return new T.Vector3(p[0],0,p[1]);}));
     var pts = curve.getPoints(control.length*16).map(function(p){return [p.x,p.z];});
     var half = width / 2;
-    // v5.8.1 — 강 어귀가 호수로 자연스럽게 합류한다.
+
+    // v5.9.2 — 강이 **큰 호수**(하류) 안에서 시작하면, 호수 물가 안쪽 12m 부터 물속(0.022)에
+    //  잠겨 있다가 물가를 지나 10m 에 걸쳐 수면(0.09) 위로 매끄럽게 올라온다. 물가 물결과
+    //  겹쳐 강-호수 경계가 끊겨 보이지 않는다. (v5.8.1 의 윤슬호 어귀 합류와 같은 방식)
+    var headTrim = 0, headExit = -1, headBlendEnd = -1;
+    if (o.fromBigLake) {
+      for (var h0 = 0; h0 < pts.length; h0++) { if (MV.bigLakeD(pts[h0][0], pts[h0][1]) > 0.985) { headExit = h0; break; } }
+      if (headExit < 0) headExit = 0;
+      var accH = 0; headTrim = headExit;
+      for (var h1 = headExit; h1 > 0; h1--) {
+        accH += Math.hypot(pts[h1][0] - pts[h1 - 1][0], pts[h1][1] - pts[h1 - 1][1]);
+        headTrim = h1 - 1;
+        if (accH >= 12) break;
+      }
+      var accH2 = 0; headBlendEnd = headExit;
+      for (var h2 = headExit; h2 < pts.length - 1; h2++) {
+        accH2 += Math.hypot(pts[h2 + 1][0] - pts[h2][0], pts[h2 + 1][1] - pts[h2][1]);
+        headBlendEnd = h2 + 1;
+        if (accH2 >= 10) break;
+      }
+    }
+
+    // v5.8.1 — 강 어귀(끝 쪽)가 윤슬호로 자연스럽게 합류한다.
     //  예전에는 서쪽 강 리본(높이 0.09)이 호수 수면(0.05) **위로** 50m 넘게 겹쳐 들어와
     //  네모난 절단면이 호수 위에 그대로 보였다. 이제 호수 물가(타원 0.985) 안으로 들어가면
     //  강 수면을 호수 수면 아래(0.022)로 매끄럽게 가라앉히며 폭도 줄여, 호수의 물결 수면이
     //  강 어귀를 덮어 경계가 자연스럽게 이어진다.
     var lake = o.intoLake || null;
+    var enter = -1, lakeEnd = pts.length - 1;
     if (lake) {
       var lrx = lake.rx, lrz = lake.rz, lsc = o.lakeScale || 0.985;
       // 호수 물가 고리는 buildLake 의 흔들림(wob)과 안쪽 0.987 축소만큼 울퉁불퉁하므로 같은 식으로 잰다.
-      function lakeD(x, z) {
+      var lakeD2 = function (x, z) {
         var dx = x - lake.x, dz = z - lake.z;
         var a0 = Math.atan2(dz / lrz, dx / lrx);
         var wob = 1 + Math.sin(a0 * 3 + 0.7) * 0.05 + Math.sin(a0 * 5 + 2.1) * 0.03;
         var k = wob * lsc;
         var nx = dx / (lrx * k), nz = dz / (lrz * k);
         return Math.sqrt(nx * nx + nz * nz);
-      }
-      var enter = -1;
-      for (var i = 0; i < pts.length; i++) { if (lakeD(pts[i][0], pts[i][1]) < 1) { enter = i; break; } }
+      };
+      for (var i = 0; i < pts.length; i++) { if (lakeD2(pts[i][0], pts[i][1]) < 1) { enter = i; break; } }
       if (enter > 1) {
         // 어귀에서 호수 안쪽으로 약 10m — 그 구간에서 수면을 호수 밑으로 가라앉히고 폭을 조금 줄인다.
         //  (길게 끌면 강 수면이 호수 위에 밝은 혀처럼 보인다 → 호수 물결 수면(0.05) 아래로 빨리 잠근다.)
@@ -957,35 +1001,77 @@
           acc += Math.hypot(pts[j + 1][0] - pts[j][0], pts[j + 1][1] - pts[j][1]);
           if (acc >= blend) { end = j + 1; break; }
         }
-        pts = pts.slice(0, end + 1);
-        var u0 = enter / (pts.length - 1);
-        var wfn = function (t) {
-          if (t <= u0) return half;
-          var k = Math.min(1, (t - u0) / Math.max(1e-6, 1 - u0));
-          var s = k * k * (3 - 2 * k);
-          return half * (1 - 0.22 * s);
-        };
-        var yfn = function (t) {
-          if (t <= u0) return 0.09;
-          var k = Math.min(1, (t - u0) / Math.max(1e-6, 1 - u0));
-          var s = k * k * (3 - 2 * k);
-          return 0.09 - 0.068 * s;      // 0.09 → 0.022: 호수 수면(0.05) 아래로 잠긴다
-        };
-        for (var i2 = 1; i2 < enter; i2++) MV.WATER.lines.push({a:pts[i2-1],b:pts[i2],half:half});
-        var w2 = MV.ribbon(parent, pts, wfn, yfn, 0x5fb2d4, { rough: 0.55, metal: 0.06 });
-        w2.material.transparent = true;
-        w2.material.opacity = 0.96;
-        // 둑은 물가까지 — 호수 안은 호수 물가 모래가 대신한다.
-        MV.ribbon(parent, pts.slice(0, enter + 1), half + 1.4, 0.012, 0xdccd96, { rough: 1 });
-        return pts;
-      }
+        lakeEnd = end;
+      } else enter = -1;
     }
-    for(var i=1;i<pts.length;i++) MV.WATER.lines.push({a:pts[i-1],b:pts[i],half:half});
-    var water = MV.ribbon(parent, pts, half, 0.09, 0x5fb2d4, { rough: 0.55, metal: 0.06 });
+
+    pts = pts.slice(headTrim, lakeEnd + 1);
+    var N = pts.length, denom = Math.max(1, N - 1);
+    var uHeadExit = (headExit > 0) ? Math.max(0, headExit - headTrim) / denom : -1;
+    var uHeadEnd = (headExit > 0) ? Math.max(0, headBlendEnd - headTrim) / denom : -1;
+    var uTailEnter = (enter > 1) ? Math.max(0, enter - headTrim) / denom : 2;
+    // sinkAt(t) 0..1 — 1 이면 호수 수면 아래(0.022·0.78폭), 0 이면 보통 강 수면(0.09)
+    var sinkAt = function (t) {
+      var s1 = 0, s2 = 0;
+      if (uHeadExit >= 0) {
+        if (t <= uHeadExit) s1 = 1;
+        else if (t < uHeadEnd) {
+          var k1 = (t - uHeadExit) / Math.max(1e-6, uHeadEnd - uHeadExit);
+          s1 = 1 - k1 * k1 * (3 - 2 * k1);
+        }
+      }
+      if (uTailEnter <= 1 && t > uTailEnter) {
+        var k2 = Math.min(1, (t - uTailEnter) / Math.max(1e-6, 1 - uTailEnter));
+        s2 = k2 * k2 * (3 - 2 * k2);
+      }
+      return Math.max(s1, s2);
+    };
+    var wfn = function (t) { return half * (1 - 0.22 * sinkAt(t)); };
+    // 높이 — 보통 강 수면 0.09.  v5.9.2: 큰 호수 쪽 머리는 호수 수면 바로 아래(0.37)에서 시작해
+    //  t=0.45 쯤 보통 수면으로 내려오고, 지평선까지 이어지는 상류 강(riseTo)은 먼 끝에서 조금씩 높아진다.
+    //  (아주 먼 거리에서 들판과 겹쳐 깜빡이는 것을 막는 높이 — 눈으로는 구분되지 않는다)
+    var headSinkY = (MV.bigLakeY || 0.05) - 0.05;
+    var yAt = function (t) {
+      var y = 0.09;
+      if (o.fromBigLake && uHeadExit >= 0) {
+        var kh = Math.min(1, Math.max(0, (t - uHeadExit) / Math.max(1e-6, 0.45 - uHeadExit)));
+        var sh = kh * kh * (3 - 2 * kh);
+        y = headSinkY - (headSinkY - 0.09) * sh;
+      } else if (o.riseTo) {
+        var t0 = o.riseFrom || 0;
+        var kr = Math.min(1, Math.max(0, (t - t0) / Math.max(1e-6, 1 - t0)));
+        var sr = kr * kr * (3 - 2 * kr);
+        y = 0.09 + (o.riseTo - 0.09) * sr;
+      }
+      return y;
+    };
+    var yfn = function (t) {
+      var y = yAt(t), s1 = 0, s2 = 0;
+      if (uHeadExit >= 0 && t <= uHeadEnd) {
+        s1 = (t <= uHeadExit) ? 1 : 1 - (function () { var kk = (t - uHeadExit) / Math.max(1e-6, uHeadEnd - uHeadExit); return kk * kk * (3 - 2 * kk); })();
+        y = y + (headSinkY - y) * s1;
+      }
+      if (uTailEnter <= 1 && t > uTailEnter) {
+        var k2 = Math.min(1, (t - uTailEnter) / Math.max(1e-6, 1 - uTailEnter));
+        s2 = k2 * k2 * (3 - 2 * k2);
+        y = y + (0.022 - y) * s2;
+      }
+      return y;
+    };
+    var water = MV.ribbon(parent, pts, wfn, yfn, 0x5fb2d4, { rough: 0.55, metal: 0.06 });
     water.material.transparent = true;
     water.material.opacity = 0.96;
-    // 둑
-    MV.ribbon(parent, pts, half + 1.4, 0.012, 0xdccd96, { rough: 1 });
+    // 둑 — 큰 호수 물가에서 윤슬호 물가까지 (호수 안쪽 구간은 호수 물가 모래가 대신한다)
+    var bankA = (headExit > 0) ? Math.max(0, headExit - headTrim) : 0;
+    var bankB = (enter > 1) ? Math.min(N - 1, Math.max(bankA, enter - headTrim)) : N - 1;
+    var bankN = Math.max(1, bankB - bankA);
+    var bankY = function (ts) {
+      var t = (bankA + ts * bankN) / denom;
+      return Math.max(0.012, yAt(t) - 0.078);
+    };
+    MV.ribbon(parent, pts.slice(bankA, bankB + 1), half + 1.4, bankY, 0xdccd96, { rough: 1 });
+    // 물길 등록 — 나무·밭이 물 위에 서지 않게, 언덕 배치 보호점으로도 쓰인다.
+    for (var i2 = bankA + 1; i2 <= bankB; i2++) MV.WATER.lines.push({a:pts[i2 - 1], b:pts[i2], half:half});
     return pts;
   }
 
@@ -1067,6 +1153,183 @@
     MV.box(boat, 1.1, 0.42, 3.0, null, 0, 0.2, 0, { material: MV.mat(0xf2e6cc, { rough: 0.85 }) });
     MV.box(boat, 0.9, 0.2, 2.2, null, 0, 0.42, 0, { material: MV.mat(0x8d6a44, { rough: 0.9 }) });
     return water;
+  }
+
+  // ---------------------------------------------------------------- v5.9.2 큰 호수(하류) · 섬 · 등대 · 돛단배
+  /**
+   * 하류 거대 호수 — 서쪽 강(굽은 본강)이 끝나는 곳(−850,580) 어귀 밖 들판에 펼쳐진다.
+   *  · 모래 물가 → 얕은 청록 → 청록 물결 수면(MV.bigLakeTex 는 pet3d frame 이 천천히 흐르게 민다)
+   *  · 2안 랜드마크: 소나무 숲 섬 · 빨강/흰 줄무늬 등대 · 흰 돛단배 2척(호수 위를 천천히 떠돈다)
+   *  · 물가는 유기적인 타원(MV.bigLakeWobble). 언덕 배치는 이 물가를 피해 둘러선다(buildHills).
+   */
+  function buildBigLake() {
+    var L = MV.WATER.bigLake;
+    var N = 192, ring = [];
+    for (var i = 0; i < N; i++) {
+      var a = (i / N) * Math.PI * 2;
+      var wob = MV.bigLakeWobble(a);
+      ring.push([L.x + Math.cos(a) * L.rx * wob, L.z + Math.sin(a) * L.rz * wob]);
+    }
+    MV.bigLakeShore = ring;
+    var LY = MV.bigLakeY;
+    MV.ribbon(MV.far, ring, 9.0, LY - 0.042, 0xdccb98, { closed: true, rough: 1 });   // 모래 물가
+    MV.ribbon(MV.far, ring, 5.0, LY - 0.022, 0x93e6e2, { closed: true, rough: 0.4 }); // 얕은 물(옅은 청록)
+
+    var c = document.createElement('canvas'); c.width = c.height = 256;
+    var g2 = c.getContext('2d');
+    g2.fillStyle = '#40c6c2'; g2.fillRect(0, 0, 256, 256);
+    for (var k = 0; k < 260; k++) {
+      var x = Math.random() * 256, y = Math.random() * 256, w = 5 + Math.random() * 22;
+      g2.strokeStyle = 'rgba(255,255,255,' + (0.05 + Math.random() * 0.16).toFixed(3) + ')';
+      g2.lineWidth = 0.8 + Math.random() * 1.6;
+      g2.beginPath(); g2.moveTo(x, y); g2.lineTo(x + w, y + 0.7); g2.stroke();
+    }
+    for (var k2 = 0; k2 < 46; k2++) {
+      var x2 = Math.random() * 256, y2 = Math.random() * 256;
+      g2.fillStyle = 'rgba(255,255,255,' + (0.16 + Math.random() * 0.3).toFixed(3) + ')';
+      g2.beginPath(); g2.arc(x2, y2, 0.8 + Math.random() * 1.5, 0, 6.2832); g2.fill();
+    }
+    var tex = new T.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = T.RepeatWrapping;
+    tex.repeat.set(11, 9);
+    if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
+    MV.bigLakeTex = tex;
+
+    var bed = new T.ShapeGeometry(new T.Shape(ring.map(function (p) {
+      return new T.Vector2((p[0] - L.x) * 0.987, (L.z - p[1]) * 0.987);
+    })));
+    var uv = bed.attributes.uv;
+    for (var q = 0; q < uv.count; q++) uv.setXY(q, uv.getX(q) / (2 * L.rx) + 0.5, uv.getY(q) / (2 * L.rz) + 0.5);
+    var water = new T.Mesh(bed, new T.MeshStandardMaterial({
+      color: 0xffffff, map: tex, roughness: 0.52, metalness: 0.05,
+      transparent: true, opacity: 0.97
+    }));
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(L.x, LY, L.z);
+    water.name = 'bigLake';
+    MV.scene.add(water);
+    MV.bigLake = water;
+
+    buildBigLakeIsland();
+    buildBigLakeBoats();
+    return water;
+  }
+
+  /** 섬 둔덕 높이(로컬 좌표) — 소나무·등대가 둔덕 위에 자연스럽게 얹히게. */
+  function bigIslandH(lx, lz) {
+    var I = MV.bigLakeIsland;
+    var q = Math.hypot(lx / (I.rx * 0.74), lz / (I.rz * 0.74));
+    return Math.max(0.09, 5.6 * Math.max(0, 1 - q * q));
+  }
+
+  function buildBigLakeIsland() {
+    var L = MV.WATER.bigLake;
+    var ix = L.x + L.rx * 0.10, iz = L.z + L.rz * 0.60;      // 호수 남쪽 가운데쯤
+    var RX = 122, RZ = 98;
+    MV.bigLakeIsland = { x: ix, z: iz, rx: RX, rz: RZ };
+    // 물 수면(0.42)보다 섬 둑을 0.1 정도 올려 먼 거리에서도 깜빡이지 않게
+    var g = MV.group(MV.far, ix, MV.bigLakeY + 0.05, iz, 0.2);
+    // 모래 물가 → 잔디 → 완만한 숲 둔덕
+    var sand = new T.Mesh(new T.CircleGeometry(1, 30), MV.mat(0xe7d7a2, { rough: 1 }));
+    sand.rotation.x = -Math.PI / 2; sand.position.y = 0.058; sand.scale.set(RX, RZ, 1);
+    sand.castShadow = false; sand.receiveShadow = true; g.add(sand);
+    var grass = new T.Mesh(new T.CircleGeometry(1, 30), MV.mat(0x5fbd4f, { rough: 1 }));
+    grass.rotation.x = -Math.PI / 2; grass.position.y = 0.085; grass.scale.set(RX * 0.84, RZ * 0.82, 1);
+    grass.castShadow = false; grass.receiveShadow = true; g.add(grass);
+    var mound = new T.Mesh(MV.sphGeo(1, 18, 10), MV.mat(0x57b24a, { rough: 1, flat: true }));
+    mound.position.y = -1.0; mound.scale.set(RX * 0.62, 6.6, RZ * 0.62);
+    mound.castShadow = false; mound.receiveShadow = true; g.add(mound);
+    var mound2 = new T.Mesh(MV.sphGeo(1, 16, 8), MV.mat(0x68c358, { rough: 1, flat: true }));
+    mound2.position.set(-RX * 0.16, -1.2, -RZ * 0.08); mound2.scale.set(RX * 0.40, 5.8, RZ * 0.40);
+    mound2.castShadow = false; mound2.receiveShadow = true; g.add(mound2);
+
+    // 소나무 숲 — 섬의 왼쪽 절반에 무리지어
+    var pines = [
+      [-0.40, 0.10, 1.25], [-0.30, -0.16, 1.55], [-0.20, 0.26, 1.40], [-0.12, 0.02, 1.70],
+      [-0.46, 0.36, 1.10], [-0.30, 0.44, 1.32], [-0.04, 0.34, 1.18], [-0.56, -0.06, 1.08],
+      [0.02, -0.30, 1.28], [-0.62, 0.24, 1.00], [-0.18, -0.40, 1.22], [0.14, 0.06, 1.05]
+    ];
+    var treCols = [0x1e5a3e, 0x2b7550, 0x3b9059];
+    pines.forEach(function (p) {
+      var px = p[0] * RX, pz = p[1] * RZ, s = p[2];
+      var gy = bigIslandH(px, pz) - 0.3;
+      MV.cyl(g, 0.6 * s, 0.82 * s, 4.4 * s, 0x7a5233, px, gy + 2.2 * s, pz, { seg: 6, rough: 1, shadow: false });
+      for (var l = 0; l < 3; l++) {
+        var rr = (3.6 - l * 0.78) * s, hh = (5.0 - l * 0.5) * s;
+        MV.cone(g, rr, hh, treCols[l % 3], px, gy + (4.2 + l * 2.7) * s, pz, { seg: 7, rough: 1, shadow: false, flat: true });
+      }
+    });
+
+    // 빨강·흰 줄무늬 등대 — 섬 오른쪽(물가 쪽)
+    var lx = -RX * 0.32, lz = -RZ * 0.40;
+    buildBigLakeLighthouse(g, lx, bigIslandH(lx, lz) - 0.4, lz);
+  }
+
+  function buildBigLakeLighthouse(parent, lx, ly, lz) {
+    var g = MV.group(parent, lx, ly, lz, 0.25);
+    g.scale.setScalar(1.25);
+    g.name = 'bigLakeLighthouse';
+    MV.bigLakeLighthouse = g;
+    var white = 0xf7f4ec, red = 0xd9433a, dark = 0x37475c;
+    MV.cyl(g, 6.4, 7.0, 2.0, 0xe6dfcc, 0, 1.0, 0, { seg: 14, rough: 1, shadow: false });
+    // 빨강·흰 줄무늬 원뿔대 탑
+    var bands = [[5.2, 4.7, 6.6, white], [4.7, 4.2, 5.8, red], [4.2, 3.8, 5.8, white], [3.8, 3.4, 5.6, red], [3.4, 3.1, 5.6, white]];
+    var yy = 2.0;
+    bands.forEach(function (b) {
+      MV.cyl(g, b[0], b[1], b[2], b[3], 0, yy + b[2] / 2, 0, { seg: 14, rough: 0.85, shadow: false });
+      yy += b[2];
+    });
+    // 전망 회랑(빨간 테) + 등명실(노란 불빛) + 빨간 지붕
+    MV.cyl(g, 5.6, 5.2, 1.2, red, 0, yy + 0.6, 0, { seg: 14, rough: 0.8, shadow: false });
+    var lampMat = new T.MeshStandardMaterial({ color: 0xfff3b8, emissive: 0xffe07a, emissiveIntensity: 0.95, roughness: 0.4 });
+    var lamp = new T.Mesh(MV.cylGeo(2.9, 2.9, 5.2, 12), lampMat);
+    lamp.position.set(0, yy + 1.2 + 2.6, 0); lamp.castShadow = false; lamp.receiveShadow = false; g.add(lamp);
+    for (var c = 0; c < 4; c++) {
+      var a = c * Math.PI / 2 + Math.PI / 4;
+      MV.cyl(g, 0.4, 0.4, 5.4, dark, Math.cos(a) * 3.05, yy + 1.2 + 2.7, Math.sin(a) * 3.05, { seg: 6, shadow: false });
+    }
+    MV.cone(g, 4.3, 5.2, red, 0, yy + 1.2 + 5.2 + 2.6, 0, { seg: 14, shadow: false, flat: true });
+    MV.sph(g, 0.85, 0xffd769, 0, yy + 1.2 + 5.2 + 5.5, 0, { shadow: false });
+    MV.box(g, 2.2, 3.6, 0.6, dark, 0, 2.0 + 1.8, 5.1, { shadow: false });
+    return g;
+  }
+
+  function buildBigLakeBoats() {
+    var L = MV.WATER.bigLake;
+    var sailMat = new T.MeshStandardMaterial({ color: 0xfdfdf6, emissive: 0x4d4d4d, emissiveIntensity: 1, side: T.DoubleSide, roughness: 0.82, metalness: 0 });
+    var hullMat = MV.mat(0xf6f4ec, { rough: 0.6 });
+    var woodMat = MV.mat(0xc9a26b, { rough: 0.8 });
+    var mastMat = MV.mat(0xe9e3d2, { rough: 0.7 });
+    function sailShape(pts) {
+      var sh = new T.Shape();
+      sh.moveTo(pts[0][0], pts[0][1]);
+      for (var i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
+      var m = new T.Mesh(new T.ShapeGeometry(sh), sailMat);
+      m.castShadow = false; m.receiveShadow = false; m.userData.noMerge = true;
+      return m;
+    }
+    function boat(cx, cz, rad, spd, ph, ell) {
+      var g = new T.Group();
+      g.scale.setScalar(1.75);
+      g.position.set(cx, MV.bigLakeY, cz);
+      MV.box(g, 9.4, 1.1, 2.9, null, 0, 0.62, 0, { material: hullMat, shadow: false });
+      MV.cone(g, 1.45, 3.4, null, 5.9, 0.62, 0, { material: hullMat, rz: -Math.PI / 2, seg: 4, shadow: false });
+      MV.box(g, 8.0, 0.22, 2.2, null, -0.2, 1.24, 0, { material: woodMat, shadow: false });
+      MV.box(g, 2.2, 0.9, 1.5, null, -2.8, 1.75, 0, { material: hullMat, shadow: false });
+      MV.cyl(g, 0.18, 0.22, 14.5, null, 0.6, 8.4, 0, { material: mastMat, seg: 6, shadow: false });
+      var main = sailShape([[0, 0], [0, 11.0], [-5.6, 0]]);
+      main.position.set(0.42, 2.5, 0); g.add(main);
+      var jib = sailShape([[0, 0], [0, 8.8], [4.4, 0]]);
+      jib.position.set(0.78, 2.3, 0); g.add(jib);
+      g.traverse(function (o) { if (o.isMesh) { o.castShadow = false; o.userData.noMerge = true; } });
+      g.userData = { cx: cx, cz: cz, rad: rad, spd: spd, ph: ph, ell: ell || 1 };
+      MV.far.add(g);                      // far 그룹 안이지만 noMerge 라 굽지 않고 따로 움직인다
+      (MV.bigLakeBoats = MV.bigLakeBoats || []).push(g);
+      return g;
+    }
+    // 호수 위를 천천히 떠도는 흰 돛단배 2척
+    boat(L.x - L.rx * 0.08, L.z - L.rz * 0.34, 46, 0.018, 0.6, 0.72);
+    boat(L.x + L.rx * 0.30, L.z + L.rz * 0.02, 38, 0.015, 3.3, 0.86);
   }
 
   function cloudPuff(x, y, z, s) {
@@ -1200,10 +1463,19 @@
   function buildNature() {
     // 강 — 서쪽 대각선(호수로 흘러든다) · 동쪽 대각선 (v4.1.1: 더 넓고 진한 물빛으로 —
     //  안개에 묻혀 실오라기처럼 보이던 것을 화면에서 강으로 읽히게)
-    // v5.8.1 — 서쪽 강은 윤슬호 어귀에서 수면 아래로 가라앉으며 자연스럽게 합류한다(네모난 절단면 제거).
-    waterLine([[-850,580],[-552,361],[-414,230],[-319,141],[-271,-12],[-226,-133],[-169,-239],[-89,-268]], 46, { intoLake: MV.WATER.lake });
+    // v5.9.2 — 서쪽 강(굽은 본강)은 **하류 거대 호수**에서 흘러나와 윤슬호로 들어간다.
+    //  강 머리(큰 호수 안)는 호수 수면 아래로 잠겨 자연스럽게 합류하고, 꼬리(윤슬호 어귀)도 같은 방식(v5.8.1).
+    waterLine([[-1280,1010],[-1080,810],[-850,580],[-552,361],[-414,230],[-319,141],[-271,-12],[-226,-133],[-169,-239],[-89,-268]], 46, { fromBigLake: MV.WATER.bigLake, intoLake: MV.WATER.lake });
     waterLine([[-230,208],[-278,277],[-383,305],[-540,352]],34);
-    waterLine([[101,-294],[172,-285],[233,-239],[344,-123],[381,-45],[461,22],[560,88],[610,237],[594,416],[671,622]], 62);
+    // v5.9.2 — 굽은 본강의 남쪽 끝(671,622)이 끊기지 않고, 안개 너머 지평선에서 굽이굽이 흘러 내려오는
+    //  긴 상류 강줄기로 이어진다(2안). 언덕들은 이 물길을 비켜서 배치된다(buildHills).
+    waterLine([[101,-294],[172,-285],[233,-239],[344,-123],[381,-45],[461,22],[560,88],[610,237],[594,416],[671,622],
+      [760,770],[880,880],[1020,850],[1120,760],[1210,820],[1240,950],[1160,1060],[1080,1150],
+      [1140,1250],[1290,1310],[1440,1280],[1550,1350],[1560,1500],[1460,1630],[1370,1770],
+      [1420,1920],[1580,2010],[1740,2080],[1820,2230],[1770,2390],[1650,2520],[1620,2680],
+      [1720,2820],[1900,2900],[2080,2960],[2200,3100],[2220,3280],[2100,3420],[1980,3540],
+      [2000,3700],[2150,3820],[2330,3900],[2460,4040],[2480,4220],[2380,4360],[2280,4500],
+      [2330,4650],[2500,4760],[2680,4840],[2800,4980],[2820,5150]], 62, { riseFrom: 0.24, riseTo: MV.bigLakeY });
 
     // v5.8.1 — 예전 mountainBand() 원뿔 능선 세 겹은 없앴다(로켓 마을·철도를 뚫고 솟던 뾰족 산).
     //  부드러운 바깥 언덕은 모든 도시·철도가 다 지어진 뒤 pet3d.js 가 MV.buildHills() 로 세운다.
@@ -1213,6 +1485,8 @@
     // 호수 — 마을 북쪽 들판. 기본 시점에서 마을 바로 위로 보이고, 서쪽 강이 이 호수로 흘러든다.
     var L=MV.WATER.lake;
     buildLake(L.x,L.z,L.rx,L.rz);
+    // v5.9.2 — 하류 거대 호수(섬·등대·돛단배 2척)
+    buildBigLake();
     // v5.8.1 — 놀이공원(롤러코스터) 옆에서 4차선 도로를 비스듬히 가로질러 호수로 흘러들던
     //  작은 파란 물줄기(waterLine [-30,-211]..[-6,-118])는 없앴다. 그 자리는 이제 잔디다.
 
@@ -1258,6 +1532,20 @@
     (MV.WATER.lines || []).forEach(function (r) { seg(r.a, r.b, r.half + 8, 24); });
     var LK = MV.WATER.lake;
     if (LK) for (var k = 0; k < 96; k++) { var a2 = k / 96 * Math.PI * 2; add(LK.x + Math.cos(a2) * (LK.rx + 16), LK.z + Math.sin(a2) * (LK.rz + 14), 0); }
+    // v5.9.2 — 하류 거대 호수: 물가 고리(바깥 22m) + 호수 안쪽 격자 보호점
+    //  (큰 호수 한가운데에 언덕이 들어앉지 않게 — 물가 밖으로 둥근 언덕들이 둘러선다)
+    var BL = MV.WATER.bigLake;
+    if (BL) {
+      for (var kb = 0; kb < 192; kb++) {
+        var ab = kb / 192 * Math.PI * 2, wb = MV.bigLakeWobble(ab);
+        add(BL.x + Math.cos(ab) * (BL.rx * wb + 22), BL.z + Math.sin(ab) * (BL.rz * wb + 22), 14);
+      }
+      for (var gx = -BL.rx * 1.05; gx <= BL.rx * 1.05; gx += 90) {
+        for (var gz = -BL.rz * 1.05; gz <= BL.rz * 1.05; gz += 90) {
+          if (MV.bigLakeD(BL.x + gx, BL.z + gz) < 1.05) add(BL.x + gx, BL.z + gz, 0);
+        }
+      }
+    }
     // 4) 해솔 대지 · 로켓 마을 대지 · 솔빛산
     var G = MV.GROUND;
     MV.roundedRectPoints(G.X0 - 4, G.X1 + 4, -G.Z - 4, G.Z + 4, G.R + 4, 14).forEach(function (p) { add(p[0], p[1], 8); });
@@ -1286,21 +1574,25 @@
       { n: 24, gap: 320, rMin: 200, rMax: 360, hMin: 0.17, hMax: 0.28, elLo: 1.20, elHi: 1.52, low: 0x397322, high: 0x4d8c33 },
       { n: 20, gap: 680, rMin: 280, rMax: 460, hMin: 0.16, hMax: 0.26, elLo: 1.25, elHi: 1.55, low: 0x3f7a2a, high: 0x55963c }
     ];
-    var hills = [];
+    var hills = [], skippedHills = 0;
     rings.forEach(function (ring) {
       for (var k = 0; k < ring.n; k++) {
         var ang = (k + (rnd() - 0.5) * 1.1 + 0.5) / ring.n * Math.PI * 2;
         var R1 = ring.rMin + rnd() * (ring.rMax - ring.rMin);   // 장축(접선 방향 — 능선처럼 길쭉하다)
         var r2 = R1 / (ring.elLo + rnd() * (ring.elHi - ring.elLo));   // 단축(반지름 방향)
         var need = R1 + MARGIN;                                 // 보수적 검사: 가장 긴 반지름 + 여유
-        var r = 900 + ring.gap + R1;
-        var cx, cz, d;
-        for (var tries = 0; tries < 48; tries++) {
+        var r = 900 + ring.gap + R1, r0 = r;
+        var cx, cz, d = -1e9;
+        for (var tries = 0; tries < 64; tries++) {
           cx = CENTER.x + Math.cos(ang) * r; cz = CENTER.z + Math.sin(ang) * r;
           d = minGuard(cx, cz);
           if (d >= need) break;
+          // v5.9.2 — 큰 호수·굽이 상류 강은 폭이 넓어 언덕이 수 km 밀려날 수 있다. 3,000m 넘게
+          //  밀려나야 하면 그 자리는 비워 두고 다음 언덕을 놓는다(물 위에 언덕이 겹치지 않게).
+          if (r - r0 > 3000) break;
           r += (need - d) + 3;
         }
+        if (d < need) { skippedHills++; continue; }
         var H = R1 * (ring.hMin + rnd() * (ring.hMax - ring.hMin));
         hills.push({ x: cx, z: cz, R: R1, r2: r2, H: H, ang: ang, low: ring.low, high: ring.high });
       }
@@ -1377,7 +1669,7 @@
     MV.far.add(mesh);
     HILLS = hills;
     MV.hills = hills;
-    MV.hillsStats = { hills: hills.length, verts: pos.length / 3, tris: idx.length / 3, minH: Math.min.apply(null, hills.map(function (q) { return q.H; })), maxH: Math.max.apply(null, hills.map(function (q) { return q.H; })) };
+    MV.hillsStats = { hills: hills.length, skipped: skippedHills, verts: pos.length / 3, tris: idx.length / 3, minH: Math.min.apply(null, hills.map(function (q) { return q.H; })), maxH: Math.max.apply(null, hills.map(function (q) { return q.H; })) };
     MV.hillGuard = guard;
     MV.hillClearance = function () {
       var m = 1e9, who = -1, maxR = 0;

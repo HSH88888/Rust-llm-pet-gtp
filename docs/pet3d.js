@@ -2423,6 +2423,23 @@
       MV.lakeTex.offset.x = (app.clock * 0.006) % 1;
       MV.lakeTex.offset.y = (app.clock * 0.0035) % 1;
     }
+    // v5.9.2 — 하류 큰 호수 물결 텍스처와 그 위를 천천히 떠도는 흰 돛단배 2척
+    if (MV.bigLakeTex) {
+      MV.bigLakeTex.offset.x = (app.clock * 0.0038) % 1;
+      MV.bigLakeTex.offset.y = (app.clock * 0.0021) % 1;
+    }
+    if (MV.bigLakeBoats) {
+      for (var bb = 0; bb < MV.bigLakeBoats.length; bb++) {
+        var bt = MV.bigLakeBoats[bb], ud = bt.userData;
+        var ba = app.clock * ud.spd + ud.ph;
+        bt.position.x = ud.cx + Math.cos(ba) * ud.rad;
+        bt.position.z = ud.cz + Math.sin(ba) * ud.rad * ud.ell;
+        bt.position.y = (MV.bigLakeY || 0.05) + 0.16 * Math.sin(app.clock * 1.1 + bb * 1.7);
+        bt.rotation.y = -ba - Math.PI / 2;
+        bt.rotation.z = 0.045 * Math.sin(app.clock * 1.35 + bb);
+        bt.rotation.x = 0.022 * Math.sin(app.clock * 0.9 + bb * 2.1);
+      }
+    }
     updateCamera(dt);
     MV.moveCable(dt,app.clock,app.robots,camera,function(id){
       window.PetApp.look('summit');

@@ -1257,8 +1257,8 @@
     // v5.8.0 — 버스 속도는 하드코딩이 아니라 스냅숏 `transit.busSpeed`(러스트 BUS_SPEED=15.0)를 따른다.
     if(w.transit&&typeof w.transit.busSpeed==='number'&&w.transit.busSpeed>0) BUS_SPEED=w.transit.busSpeed;
     const autoNow=busAutoAt(clk);
-    // v5.7.2 — 밤(22:00~06:00 · daylight<0.35)에는 천장 실내등(emissive)이 따뜻하게 켜지고 유리가 조금 더 맑아진다.
-    const wantNight=(w.time&&(w.time.night||(typeof w.time.daylight==='number'&&w.time.daylight<.35)))?1:0;
+    // v5.8.1 — 로봇 마을은 밤이 없다(화면은 늘 맑은 낮) → 실내등·야간 유리 표현 없이 낮 상태 고정.
+    const wantNight=0;
     busLightK+=(wantNight-busLightK)*Math.min(1,dt*2.5);
     BUS_LIGHT.emissiveIntensity=.3+1.4*busLightK;
     BUS_GLOW.opacity=.36*busLightK;

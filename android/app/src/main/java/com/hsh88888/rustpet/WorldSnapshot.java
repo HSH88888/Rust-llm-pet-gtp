@@ -406,7 +406,7 @@ public final class WorldSnapshot {
         return out;
     }
 
-    /** v5.8.0 — 🚀 재사용 로켓 발사 상태 · 하루 1억 원 수익 · 250명 완전 균등 배당(1인당 40만 원) · 미래시 역할 · 교통 4종. */
+    /** v5.8.0 — 🚀 재사용 로켓 발사 상태 · 하루 1억 원 수익 · 250명 완전 균등 배당(1인당 40만 원) · 미래시 역할 · 교통 3종(v5.8.1). */
     public List<String> rocketRows() {
         List<String> out = new ArrayList<>();
         Rocket r = rocket;
@@ -427,7 +427,7 @@ public final class WorldSnapshot {
                 + " 원 · 지난 배당 " + WorldPet.won(r.lastEach) + " 원 · 누계 " + WorldPet.won(r.dividendTotal) + " 원");
         out.add("👥 로켓 마을 자율 주민 " + r.residents + "명 합류 — 총 " + pets.size() + "마리 생활");
         out.add("🛠️ 미래시 연구단지 — " + r.miraeRole);
-        out.add("🚉 교통 4종 — 로켓마을역(외곽 순환열차) · 유람선 페리 2척 · 평행식 곤돌라 4대 · 자율주행 4차선 버스 정류장");
+        out.add("🚉 교통 3종 — 로켓마을역(외곽 순환열차) · 평행식 곤돌라 4대 · 자율주행 4차선 버스 정류장");
         return out;
     }
 

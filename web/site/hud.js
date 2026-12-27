@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.8.0 — 웹 HUD (hud.js)
+ * 러스트 펫 GTP v5.8.1 — 웹 HUD (hud.js)
  *
  * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
  *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼
@@ -52,7 +52,8 @@
   function calendarLabel(seconds) {
     var day = Math.floor((seconds + 1800) / 7200);
     var minute = (Math.floor(seconds / 5) + 360) % 1440;
-    return (minute < 360 || minute >= 1320 ? '🌙' : '☀') + ' ' + (day % 28 + 1) + '일 '
+    // v5.8.1 — 밤이 없는 마을 — 24시간 시계는 그대로지만 아이콘은 늘 해(☀)다.
+    return '☀ ' + (day % 28 + 1) + '일 '
       + pad2(Math.floor(minute / 60)) + ':' + pad2(minute % 60);
   }
   function pet(i) {
@@ -423,7 +424,7 @@
     rows = rows.concat(transitRows(w));
     return rows;
   }
-  /** v5.8.0 — 🚀 재사용 로켓 발사 상태 · 하루 1억 원 수익 · 250명 완전 균등 배당(1인당 40만 원) · 미래시 역할 · 교통 4종. */
+  /** v5.8.0 — 🚀 재사용 로켓 발사 상태 · 하루 1억 원 수익 · 250명 완전 균등 배당(1인당 40만 원) · 미래시 역할 · 교통 3종(v5.8.1). */
   function rocketRows(w) {
     var r = w.rocket, out = [];
     var names = { idle: '대기', countdown: '카운트다운', ignition: '점화', ascent: '상승', space: '상공·우주 연결',
@@ -439,7 +440,7 @@
     var rv = (w.pets || []).length;
     out.push('👥 로켓 마을 자율 주민 ' + (r.residentCount || 50) + '명 합류 — 총 ' + rv + '마리 생활');
     out.push('🛠️ 미래시 연구단지 — ' + (r.miraeRole || '재사용 로켓 부스터 재정비 · 배터리 충전 · 부품 연구'));
-    out.push('🚉 교통 4종 — 로켓마을역(외곽 순환열차) · 유람선 페리 2척 · 평행식 곤돌라 4대 · 자율주행 4차선 버스 정류장');
+    out.push('🚉 교통 3종 — 로켓마을역(외곽 순환열차) · 평행식 곤돌라 4대 · 자율주행 4차선 버스 정류장');
     return out;
   }
   /** v5.7.0 — 무상교통 · 기사 급여 · 🤖 자율주행 · 이동·교류왕 Top 10 · 마일리지 등급 · 자산 격차. */

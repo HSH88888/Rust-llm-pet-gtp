@@ -1,28 +1,27 @@
-// rocket.js : v5.8.0 🚀 로켓 마을 — 미래시 동쪽 강 건너 새 부지
+// rocket.js : v5.8.1 🚀 로켓 마을 — 미래시 동쪽 새 부지(옛 직선 운하·유람선은 없앴다)
 //
-//  · 동쪽 강(EAST_RIVER) 건너 로켓 마을 대지(1018..1350, -300..210)를 새로 연다.
+//  · v5.8.1 — 미래시와 로켓 마을 사이를 남북으로 가르던 직선 운하(EAST_RIVER)·유람선 2척·선착장·버스 다리를
+//    없앴다. 그 자리는 잔디와 평지 4차선 도로다(잔디 위에 곤돌라 케이블만 지나간다).
+//  · 로켓 마을 대지(1018..1350, -300..210).
 //  · 4구역: ① 발사대·착륙 패드(재사용 부스터+타워+화염·연기) ② 주거 단지(50채·광장)
-//           ③ 선착장·역사·곤돌라 승강장(교통 허브) ④ 관제·지원 시설(미래시 연구단지 연계)
+//           ③ 역사·곤돌라 승강장·버스 정류장(교통 허브) ④ 관제·지원 시설(미래시 연구단지 연계)
 //  · 하루 1회 재사용 로켓 발사·수직 착륙: 카운트다운 → 점화 → 상승 → 상공·우주 연결 → 하강 → 역추진 착륙.
 //    시각·좌표·식은 러스트 `rocket.rs` 와 1:1 이다(스냅숏 w.clock 을 dt 로 이어 그린다).
-//  · 교통: 유람선(페리) 2척 · 평행식 곤돌라 4캐빈 · 로켓 마을 버스 정류장(4차선 도로) · 외곽 순환열차
+//  · 교통: 평행식 곤돌라 4캐빈 · 로켓 마을 버스 정류장(평지 4차선 도로) · 외곽 순환열차
 //    로켓마을역(loop.js 가 선로·역사를 세운다).
-//  · 움직이는 로켓·곤돌라·유람선은 모두 castShadow=false + 공유 blobShadow(잔상 그림자 0).
+//  · 움직이는 로켓·곤돌라는 모두 castShadow=false + 공유 blobShadow(잔상 그림자 0).
 (function (M, T) {
   'use strict';
   const V = T.Vector3, box = M.box, cyl = M.cyl, group = M.group, rbox = M.rbox, tau = Math.PI * 2;
 
   // ── 좌표·시각 상수 — rust-pet/src/rocket.rs 와 같은 값 ──────────────────────────
   const R = {
-    EAST_RIVER: [[1004, -380], [1000, -260], [998, -150], [1000, -40], [1004, 60], [1010, 160], [1016, 260]],
-    HALF: 14,
     X0: 1018, X1: 1350, Z0: -300, Z1: 210, CORNER: 18,
     LAUNCH: [1262, -180], LAUNCH_R: 15, LANDING: [1192, -84], LANDING_R: 14, TOWER: [1280, -168],
     DOME: [1140, -215], HANGAR: [1190, -248],
     VX: 1108, VZ: 40, PLAZA: 19, INNER: 42, OUTER: 62, INNER_HOUSES: 30, COUNT: 50,
     TRAIN: [1066, -212],
     GONDOLA_FROM: [934, -150], GONDOLA_TO: [1056, -150], GONDOLA_H: 12, GONDOLA_CABINS: 4,
-    FERRY_FROM: [982, 34], FERRY_TO: [1020, 136],
     BUS_STOP: [1122, -119], VIEW: [1210, -150],
     DAY: 7200, COUNTDOWN: 1150, IGNITION: 1200, ASCENT: 1206, SPACE: 1226, DESCENT: 1234,
     TOUCH: 1252, DONE: 1256, DONE_SHOW: 1270, ASCENT_TOP: 560, SPACE_TOP: 1300
@@ -71,26 +70,6 @@
     return 0;
   }
 
-  /** 러스트 rocket::ferry_pose — 유람선 2척(서로 반대 위상) 왕복. */
-  function ferryPose(clock, k) {
-    const pts = [[1002, 44], [1002.5, 62], [1004.5, 86], [1007, 112], [1009, 130]];
-    function route(u) {
-      const n = pts.length - 1, f = Math.max(0, Math.min(1, u)) * n, i = Math.min(n - 1, Math.floor(f)), w = f - i;
-      return [pts[i][0] + (pts[i + 1][0] - pts[i][0]) * w, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * w];
-    }
-    const DWELL = 8, RUN = 22, period = 2 * (DWELL + RUN);
-    const t = (((clock + (k % 2 ? period * 0.5 : 0)) % period) + period) % period;
-    let u, dir;
-    if (t < DWELL) { u = 0; dir = 1; }
-    else if (t < DWELL + RUN) { u = (t - DWELL) / RUN; dir = 1; }
-    else if (t < DWELL + RUN + DWELL) { u = 1; dir = -1; }
-    else { u = 1 - (t - (DWELL + RUN + DWELL)) / RUN; dir = -1; }
-    const a = route(u), b = route(Math.max(0, Math.min(1, u + dir * 0.02)));
-    const dx = b[0] - a[0], dz = b[1] - a[1];
-    const yaw = (Math.abs(dx) + Math.abs(dz) < 1e-4) ? (dir > 0 ? Math.PI : 0) : Math.atan2(dx, dz);
-    return { x: a[0], z: a[1], yaw: yaw, u: u };
-  }
-
   /** 러스트 rocket::gondola_pose — 평행 두 줄 와이어 위 4대 캐빈. */
   function gondolaPose(clock, k) {
     const a = R.GONDOLA_FROM, b = R.GONDOLA_TO;
@@ -136,47 +115,10 @@
 
   // ── 상태 ─────────────────────────────────────────────────────────────────────
   let booster = null, flame = null, flameCore = null, smoke = null, beam = null, halo = null, glowBall = null, burst = null;
-  let rocketRoot = null, cabins = [], ferries = [], lastClock = -1, elapsed = 0;
+  let rocketRoot = null, cabins = [], lastClock = -1, elapsed = 0;
   let smokeOn = 0;
   const smokePuffs = [];
   const cur = { clk: 0, phase: 'idle', progress: 0, throttle: 0, x: 0, y: 0, z: 0 };
-
-  // ── 유람선(페리) ─────────────────────────────────────────────────────────────
-  function ferryBoat(k) {
-    const g = group(M.actors, 0, 0, 0, 0);
-    rbox(g, 3.6, 1.1, 10, .35, NAVY, 0, .5, 0);
-    rbox(g, 3.8, .5, 10.2, .25, WHITE, 0, 1.12, 0);
-    rbox(g, 3.3, .85, 7.6, .22, TEAL, 0, 1.75, 0);
-    box(g, 3.36, .5, 7.2, 0x9fd3e8, 0, 1.86, 0, { shadow: false });
-    rbox(g, 3.7, .26, 8.2, .12, WHITE, 0, 2.32, 0);
-    rbox(g, 2.3, 1.1, 3.0, .25, WHITE, 0, 2.9, -1.4);
-    box(g, 2.0, .5, .1, 0x6fc3e0, 0, 3.0, .12, { shadow: false });
-    box(g, 2.6, .18, 3.2, TEAL, 0, 3.5, -1.4);
-    cyl(g, .42, .55, 1.5, TEAL, 0, 3.3, -3.0);
-    cyl(g, .05, .09, 1.1, WHITE, 0, 4.4, 1.2);
-    // 뱃머리 창과 구명튜브
-    for (const s of [-1, 1]) {
-      M.sph(g, .2, 0xff5a32, s * 1.72, 1.5, -1.8);
-      M.sph(g, .2, 0xff5a32, s * 1.72, 1.5, 1.2);
-      box(g, .08, .7, 2.0, 0x9fd3e8, s * 1.67, 1.9, -1.4, { shadow: false });
-    }
-    rbox(g, 3.2, .36, 3.0, .14, WHITE, 0, 1.25, 3.4);
-    coneBow(g);
-    M.textPlane(g, [k === 0 ? '로켓 페리 1호' : '로켓 페리 2호'], 2.5, 0, 3.0, 1.62, { color: '#fff', bg: '#123248', px: 76 });
-    M.bakeRig(g, []);
-    M.noShadowCast(g);
-    M.blobShadow(g, 6.6, 12.6, .055);
-    M.actors.add(g);
-    return g;
-  }
-  function coneBow(g) {
-    const m = new T.Mesh(M.coneGeo(1.75, 2.2, 4), M.mat(NAVY, { rough: .7 }));
-    m.rotation.x = Math.PI / 2; m.rotation.y = Math.PI / 4;
-    m.scale.set(1, 1, 0.75);
-    m.position.set(0, 1.05, 5.8);
-    m.castShadow = true; m.receiveShadow = true;
-    g.add(m);
-  }
 
   // ── 곤돌라 캐빈 — 로컬 y=0 이 와이어 집게, 몸통은 아래로 매달린다 ──────────────
   function gondolaCabin(k) {
@@ -270,18 +212,7 @@
   // ── 정적 구조물: 발사대·착륙장·관제·격납고·탱크·주거·승강장·선착장 ─────────────
   function buildRocket() {
     const far = M.far;
-    // 1) 동쪽 강 — 북에서 남으로 미래시·로켓 마을 사이를 흐른다
-    (function eastRiver() {
-      const curve = new T.CatmullRomCurve3(R.EAST_RIVER.map(function (p) { return new V(p[0], 0, p[1]); }), false, 'catmullrom', 0.5);
-      const pts = [], n = 110;
-      for (let i = 0; i <= n; i++) { const q = curve.getPoint(i / n); pts.push([q.x, q.z]); }
-      M.ribbon(far, pts, R.HALF + 2.4, 0.012, SAND, { rough: 1 });
-      M.ribbon(far, pts, R.HALF + 0.5, 0.03, 0xa6e0ee, { rough: .5 });
-      const water = M.ribbon(far, pts, R.HALF, 0.045, 0x5fb6d4, { rough: .16, metal: .42 });
-      water.material.transparent = true; water.material.opacity = 0.95;
-      M.WATER = M.WATER || { lake: { x: 0, z: 0, rx: 1, rz: 1 }, lines: [], bridges: [] };
-      for (let i = 1; i < pts.length; i++) M.WATER.lines.push({ a: pts[i - 1], b: pts[i], half: R.HALF });
-    })();
+    // 1) v5.8.1 — 직선 운하(EAST_RIVER)는 없앴다. 그 자리는 들판 잔디와 평지 4차선 도로다.
 
     // 2) 로켓 마을 대지(둥근 사각형 잔디 판)
     (function land() {
@@ -470,14 +401,15 @@
         const a = i * tau / 4 + Math.PI / 4;
         M.ribbon(zoneB, [[R.VX + Math.sin(a) * R.PLAZA, R.VZ + Math.cos(a) * R.PLAZA], [R.VX + Math.sin(a) * (R.INNER - 6), R.VZ + Math.cos(a) * (R.INNER - 6)]], 1.7, .115, 0xf3ead6, { rough: .95 });
       }
-      // 광장 → 발사 관람 광장 / 승강장 / 선착장 길
+      // 광장 → 발사 관람 광장 / 승강장 / 남쪽 공원 길
       M.ribbon(zoneB, [[R.VX + 4, R.VZ - R.PLAZA], [1130, -20], [1160, -70], [1190, -110], [1205, -135], [R.VIEW[0], R.VIEW[1]]], 2.0, .12, 0xf3ead6, { rough: .95 });
       M.ribbon(zoneB, [[R.VX - 14, R.VZ - 12], [1070, -30], [1054, -90], [R.GONDOLA_TO[0], R.GONDOLA_TO[1] + 8]], 1.9, .12, 0xf3ead6, { rough: .95 });
-      M.ribbon(zoneB, [[R.VX - 16, R.VZ + 8], [1060, 70], [1036, 108], [R.FERRY_TO[0] - 4, R.FERRY_TO[1] - 6]], 1.9, .12, 0xf3ead6, { rough: .95 });
+      // v5.8.1 — 광장 남서쪽 → 남쪽 잔디 공원 산책길(옛 선착장 길을 공원 길로 돌려 놓았다)
+      M.ribbon(zoneB, [[R.VX - 16, R.VZ + 8], [1060, 70], [1036, 108], [1026, 150], [1030, 186]], 1.9, .12, 0xf3ead6, { rough: .95 });
     })();
     M.bakeStatic(zoneB, []);
 
-    // 5) ③ 교통 허브 — 곤돌라 승강장·유람선 선착장·버스 정류장·다리·역 → ④ 관제 연결 길
+    // 5) ③ 교통 허브 — 곤돌라 승강장·버스 정류장·평지 도로·역 → ④ 관제 연결 길 (v5.8.1: 선착장·다리 제거)
     const zoneC = group(far, 0, 0, 0, 0);
     (function hub() {
       // 곤돌라 승강장 2곳: 미래시 쪽(서) · 로켓 마을 쪽(동)
@@ -514,21 +446,6 @@
           tube.castShadow = false; tube.receiveShadow = false; zoneC.add(tube);
         }
       })();
-      // 유람선 선착장 2곳 — 강물 안으로 뻗은 나무 부두
-      function pier(cx, cz, dir, title, yaw) {
-        const g = group(zoneC, cx, 0, cz, yaw);
-        for (let j = 0; j < 12; j++) {
-          box(g, 4.6, .3, 1.15, j % 3 ? WOOD : 0xcf9a63, 0, .78, dir * j);
-          if (j % 3 === 0) for (const s of [-1, 1]) cyl(g, .16, .22, 1.8, NAVY, s * 2.1, .55, dir * j, { seg: 6 });
-        }
-        // 대합실 지붕 2기둥
-        for (const s of [-1, 1]) cyl(g, .18, .24, 3.4, WHITE, s * 2.1, 2.7, dir * 2.2, { seg: 7 });
-        box(g, 5.8, .3, 4.4, TEAL, 0, 4.5, dir * 2.2);
-        M.textPlane(g, [title], 6.8, 0, 4.3, dir * 2.2 + .01, { color: '#fff', bg: '#123248', px: 86 });
-        return g;
-      }
-      pier(R.FERRY_FROM[0] + 6, R.FERRY_FROM[1] + 2, 1, '강변 선착장', Math.PI / 2);
-      pier(R.FERRY_TO[0] - 5, R.FERRY_TO[1] - 3, 1, '로켓 마을 선착장', Math.PI / 2);
       // 버스 정류장 (4차선 외곽 도로 남쪽 — 로켓 마을 접근선)
       const [sx, sz] = R.BUS_STOP;
       box(zoneC, 10, .3, 4.2, CONCRETE, sx, .16, sz - 1.2);
@@ -536,20 +453,10 @@
       rbox(zoneC, 9.6, .3, 3.6, .12, TEAL, sx, 3.4, sz - 1.8);
       box(zoneC, 6.4, .22, .9, WOOD, sx, .62, sz - 2.5);
       M.textPlane(zoneC, ['🚀 로켓 마을 정류장'], 7.2, sx, 2.5, sz - 3.55, { color: '#fff', bg: '#123248', px: 84, ry: Math.PI });
-      // 4차선 버스 도로 다리 — 동쪽 강을 z=-110.5(가는 길) · z=-94(오는 길)로 건넌다
-      box(zoneC, 37, .55, 31, 0x9fa29c, 999, -.1, -102.2);
-      for (const zz of [-117.9, -86.5]) {
-        box(zoneC, 37, .32, .34, WHITE, 999, .52, zz);
-        for (let i = 0; i < 12; i++) box(zoneC, .26, .75, .26, 0x7d8792, 982 + i * 3.1, .34, zz);
-      }
-      for (const [px, pz] of [[989, -104], [1009, -104], [989, -116], [1009, -116], [989, -90], [1009, -90]]) {
-        cyl(zoneC, 1.1, 1.3, 1.2, 0xb3b0a6, px, -.45, pz, { seg: 10 });
-      }
-      // 미래시 연구단지 ↔ 로켓 마을 관제 센터 연결 길(다리 위 인도)
+      // v5.8.1 — 옛 운하 자리를 건너던 버스 다리(콘크리트 판·흰 난간·교각)는 없앴다.
+      //  미래시 동쪽 끝(977,-112) → 로켓 마을(1026,-110.5) 4차선 도로는 mirae.js 버스길이 y=0.17 평지로 이어 그린다.
+      // 미래시 연구단지 ↔ 로켓 마을 관제 센터 연결 산책길(평지)
       M.ribbon(zoneC, [[942, -136], [962, -138], [984, -140], [1010, -141], [1036, -142], [1070, -150]], 1.8, .13, 0xf3ead6, { rough: .95 });
-      // 강 건너 인도 다리(연구단지 ↔ 로켓 마을 북쪽)
-      box(zoneC, 34, .4, 4.2, 0xd7d0c0, 999, .12, -140);
-      for (const s of [-1, 1]) box(zoneC, 34, .28, .22, WHITE, 999, .62, -140 + s * 2.0);
       // 로켓 마을 둘레 낮은 울타리 대신 소나무 숲 띠
       const seed = [7];
       function rnd() { seed[0] = (seed[0] * 16807) % 2147483647; return seed[0] / 2147483647; }
@@ -567,13 +474,29 @@
       for (let i = 0; i < 210; i++) {
         const x = R.X0 + 5 + rnd() * (R.X1 - R.X0 - 10), z = R.Z0 + 5 + rnd() * (R.Z1 - R.Z0 - 10);
         if (!isLand(x, z) || blocked(x, z)) continue;
-        if (x < 1060 && z > -40) continue; // 서쪽 강변은 비움
+        if (x < 1060 && z > -40) continue; // 서쪽 가장자리는 비움
         treeLow(zoneC, x, z, .75 + rnd() * .8, rnd() < .6, rnd() < .5 ? 0x3f7f4a : 0x5a9c56);
+      }
+      // v5.8.1 — 옛 운하 자리(미래시와 로켓 마을 사이 x 978..1016)의 잔디 둔덕·나무 — 케이블카 아래를 공원처럼 채운다.
+      //  버스길(z -119..-84) · 곤돌라 캐빈 선(z -152±10) · 순환열차 선(z -232..-204) · 산책길은 비운다.
+      for (const [gx, gz, grx, grz] of [[995, -40, 13, 26], [990, 22, 12, 24], [996, 84, 11, 22], [992, 168, 13, 24], [994, -172, 13, 16]]) {
+        const m = new T.Mesh(new T.CircleGeometry(1, 28), M.mat(GRASS2, { rough: .98 }));
+        m.rotation.x = -Math.PI / 2; m.position.set(gx, .014, gz); m.scale.set(grx, grz, 1);
+        m.receiveShadow = true; m.castShadow = false; zoneC.add(m);
+      }
+      for (let i = 0; i < 46; i++) {
+        const x = 981 + rnd() * 33, z = -300 + rnd() * 500;
+        if (z > -126 && z < -78) continue;                 // 4차선 버스길
+        if (Math.abs(z + 150) < 16) continue;              // 곤돌라 와이어·승강장
+        if (z > -246 && z < -196) continue;                // 순환열차 선로
+        if (Math.abs(z + 140 + (x - 942) * 0.11) < 5) continue; // 연구단지 산책길
+        if (x > 1010 && z > 40 && z < 200) continue;
+        treeLow(zoneC, x, z, .7 + rnd() * .7, rnd() < .55, rnd() < .5 ? 0x3f7f4a : 0x5a9c56);
       }
     })();
     M.bakeStatic(zoneC, []);
 
-    // 6) 움직이는 것들 — 재사용 부스터 · 불꽃 · 연기 · 빔 · 곤돌라 캐빈 · 유람선
+    // 6) 움직이는 것들 — 재사용 부스터 · 불꽃 · 연기 · 빔 · 곤돌라 캐빈
     booster = makeBooster();
     const f = buildFlame(); flame = f.fg; flameCore = f.core;
     smoke = buildSmoke();
@@ -597,14 +520,12 @@
     M.actors.add(burst);
 
     for (let k = 0; k < R.GONDOLA_CABINS; k++) cabins.push(gondolaCabin(k));
-    for (let k = 0; k < 2; k++) ferries.push(ferryBoat(k));
 
     rocketRoot = group(M.actors, 0, 0, 0, 0); // (검사용 빈 그룹)
     M.rocketBooster = booster;
     M.rocketGondola = cabins;
-    M.rocketFerries = ferries;
     updateRocket(R.COUNTDOWN + 1, 0);
-    updateGondola(0); updateFerry(0);
+    updateGondola(0);
     return M.rocket;
   }
 
@@ -701,16 +622,7 @@
       g.rotation.z = Math.sin(clk * 1.3 + k) * .025;
     }
   }
-  function updateFerry(clk) {
-    for (let k = 0; k < ferries.length; k++) {
-      const q = ferryPose(clk, k), g = ferries[k];
-      g.position.set(q.x, .07 + .04 * Math.sin(clk * 1.4 + k), q.z);
-      g.rotation.y = q.yaw;
-      g.rotation.z = Math.sin(clk * 1.1 + k * 2) * .012;
-    }
-  }
-
-  /** 프레임마다 — 스냅숏 시계를 dt 로 이어 로켓·곤돌라·유람선을 움직인다. */
+  /** 프레임마다 — 스냅숏 시계를 dt 로 이어 로켓·곤돌라를 움직인다. */
   function rocketFrame(w, dt) {
     if (!w) return;
     if (lastClock !== w.clock) { elapsed = 0; lastClock = w.clock; }
@@ -718,7 +630,6 @@
     const clk = lastClock + elapsed;
     updateRocket(clk, dt);
     updateGondola(clk);
-    updateFerry(clk);
   }
 
   /** 검사용 — 지금 로켓 상태(발사 단계·위치·불꽃). */
@@ -727,11 +638,10 @@
   };
   M.rocketPoseAt = function (clk) { const p = rocketPose(clk); return { x: p[0], y: p[1], z: p[2], phase: launchState(clk).phase, tilt: rocketTilt(clk) }; };
   M.rocket = R;
-  R.launchState = launchState; R.rocketPose = rocketPose; R.ferryPose = ferryPose; R.gondolaPose = gondolaPose; R.rocketHome = rocketHome; R.isLand = isLand;
+  R.launchState = launchState; R.rocketPose = rocketPose; R.gondolaPose = gondolaPose; R.rocketHome = rocketHome; R.isLand = isLand;
   M.rocketParts = { booster: function () { return booster; }, flame: function () { return flame; }, smoke: function () { return smoke; }, beam: function () { return beam; }, halo: function () { return halo; } };
   M.buildRocket = buildRocket;
   M.rocketFrame = rocketFrame;
   M.rocketBoosterAt = function () { return booster ? { x: booster.position.x, y: booster.position.y, z: booster.position.z } : null; };
   M.gondolaCabinAt = function (k) { const g = cabins[k]; return g ? { x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y } : null; };
-  M.ferryAt = function (k) { const g = ferries[k]; return g ? { x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y } : null; };
 })(window.MV, window.THREE);

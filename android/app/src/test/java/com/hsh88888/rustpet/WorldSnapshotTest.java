@@ -310,13 +310,13 @@ public class WorldSnapshotTest {
 
     @Test
     public void parsesRocketVillageAndLedgerShowsEqualDividend() {
-        String json = "{\"ok\":true,\"version\":\"5.8.0\",\"tick\":3,\"clock\":1210,\"selected\":0,"
+        String json = "{\"ok\":true,\"version\":\"5.8.1\",\"tick\":3,\"clock\":1210,\"selected\":0,"
                 + "\"summary\":\"250마리 생활 중 · 🚀 로켓 상승\",\"pets\":[{\"id\":0,\"name\":\"모모\"}],"
                 + "\"rocket\":{\"phase\":\"ascent\",\"label\":\"상승\",\"progress\":0.35,\"untilIgnition\":0,"
                 + "\"launches\":1,\"dailyRevenue\":100000000,\"revenueTotal\":100000000,\"each\":400000,"
                 + "\"lastEach\":400000,\"dividendTotal\":100000000,\"lastTotal\":100000000,\"lastDay\":0,"
                 + "\"count\":250,\"residentCount\":50,\"miraeRole\":\"재사용 로켓 부스터 재정비 · 배터리 충전 · 부품 연구\"},"
-                + "\"transit\":{\"busSpeed\":15,\"rocketTransit\":{\"train\":{\"station\":\"로켓마을역\"},\"ferry\":{\"count\":2},\"gondola\":{\"cabins\":4},\"busStop\":{\"x\":1122,\"z\":-119}}}}";
+                + "\"transit\":{\"busSpeed\":15,\"rocketTransit\":{\"train\":{\"station\":\"로켓마을역\"},\"gondola\":{\"cabins\":4},\"busStop\":{\"x\":1122,\"z\":-119}}}}";
         WorldSnapshot w = WorldSnapshot.parse(json);
         assertTrue(w.ok);
         assertEquals("ascent", w.rocket.phase);
@@ -327,15 +327,15 @@ public class WorldSnapshotTest {
         assertEquals(250, w.rocket.count);
         assertEquals(50, w.rocket.residents);
         java.util.List<String> rows = w.summaryRows();
-        boolean hasDividend = false, hasMirae = false, hasFour = false;
+        boolean hasDividend = false, hasMirae = false, hasThree = false;
         for (String r : rows) {
             if (r.contains("250명 전원 완전 동등") && r.contains("1인당 오늘 40만 원")) hasDividend = true;
             if (r.contains("미래시 연구단지") && r.contains("부스터 재정비")) hasMirae = true;
-            if (r.contains("교통 4종") && r.contains("곤돌라")) hasFour = true;
+            if (r.contains("교통 3종") && r.contains("곤돌라") && !r.contains("유람선")) hasThree = true;
         }
         assertTrue(rows.toString(), hasDividend);
         assertTrue(rows.toString(), hasMirae);
-        assertTrue(rows.toString(), hasFour);
+        assertTrue(rows.toString(), hasThree);
         // 옛(v5.7.2) 스냅숏에 rocket 이 없어도 기본값으로 안전하다.
         WorldSnapshot old = WorldSnapshot.parse("{\"ok\":true,\"pets\":[]}");
         assertEquals("idle", old.rocket.phase);

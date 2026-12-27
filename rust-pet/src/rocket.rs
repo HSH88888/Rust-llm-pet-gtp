@@ -1,11 +1,12 @@
-//! v5.8.0 — 🚀 로켓 마을: 미래시 동쪽 강 건너 새 부지.
+//! v5.8.1 — 🚀 로켓 마을: 미래시 동쪽 새 부지(옛 직선 운하 없음 — 평지).
 //!
 //! * **자율 주민 50명**(번호 200~249) — 기존 200마리 뒤에 붙어 번호를 바꾸지 않는다.
 //! * **하루 1회 재사용 로켓 발사·수직 착륙** — 게임 하루(7,200초, 06:00 시작)의 10:00(t=1200)에
 //!   카운트다운(50초) → 점화(6초) → 상승(20초) → 상공·우주 연결(8초) → 하강(18초) → 역추진 착륙(4초).
 //!   착륙이 끝나는 순간(t=1256) **수익 1억 원 → 250명 전원 완전 동등 균등 배당(1인당 40만 원)**.
-//! * **교통 4종** — 외곽 순환열차 연장(로켓마을역) · 유람선(페리) 2척 · 자율주행 4차선 버스 확장(로켓 마을 정류장) ·
-//!   평행식 곤돌라(미래시 동쪽 승강장 ↔ 로켓 마을 승강장).
+//! * **교통 3종** — 외곽 순환열차 연장(로켓마을역) · 자율주행 4차선 버스(로켓 마을 정류장, 평지 도로) ·
+//!   평행식 곤돌라(미래시 동쪽 승강장 ↔ 로켓 마을 승강장). v5.8.1 에서 미래시↔로켓 마을 직선 운하와
+//!   유람선 2척·선착장은 없앴다.
 //! * 좌표는 화면(`rocket.js` · `loop.js` · `mirae.js`)과 **같은 값**을 쓴다. 러스트는 판단·상태만,
 //!   Three.js 가 그 스냅숏을 그린다(외부 크레이트 0개).
 
@@ -25,10 +26,10 @@ pub const PEOPLE: [(&str, &str, &str); COUNT] = [
     ("달빛", "다정한 관제연구원", "로켓 마을에서 관제연구원으로 일하며 비행을 살펴요"),
     ("전류", "호기심많은 배터리기술자", "로켓 마을에서 배터리기술자로 일하며 충전을 맡아요"),
     ("부품", "섬세한 부품연구원", "로켓 마을에서 부품연구원으로 일하며 새 부품을 연구해요"),
-    ("나루별", "느긋한 선착장지기", "로켓 마을 선착장지기로 유람선을 맞아요"),
-    ("케이블", "활기찬 곤돌라기사", "로켓 마을에서 곤돌라기사로 강을 건너요"),
+    ("나루별", "느긋한 곤돌라역지기", "로켓 마을 곤돌라 승강장을 지켜요"),
+    ("케이블", "활기찬 곤돌라기사", "로켓 마을과 미래시를 곤돌라로 오가요"),
     ("역마루", "친절한 역무원", "로켓마을역에서 순환열차를 안내해요"),
-    ("뱃사공", "대담한 유람선선장", "로켓 마을 유람선을 몰아 강을 건너요"),
+    ("철길", "대담한 열차기관사", "로켓 마을 순환열차를 살펴요"),
     ("안전", "신중한 안전관리자", "로켓 마을에서 발사 안전을 지켜요"),
     ("구름손", "총명한 기상분석가", "로켓 마을에서 날씨를 읽어 발사 때를 알려요"),
     ("전파", "재빠른 통신기사", "로켓 마을에서 관제 통신을 이어요"),
@@ -55,8 +56,8 @@ pub const PEOPLE: [(&str, &str, &str); COUNT] = [
     ("별지기", "다정한 천문관측원", "로켓 마을에서 별을 살펴요"),
     ("궤도차", "느긋한 수송기사", "로켓 마을에서 부품을 나릅니다"),
     ("연결", "꼼꼼한 교통안내원", "로켓 마을 교통 허브를 안내해요"),
-    ("부두별", "친절한 부두지기", "로켓 마을 선착장 부두를 지켜요"),
-    ("강바람", "활기찬 뱃길지기", "로켓 마을 뱃길을 살펴요"),
+    ("부두별", "친절한 정류장지기", "로켓 마을 버스 정류장을 지켜요"),
+    ("강바람", "활기찬 들길지기", "로켓 마을 들길과 공원을 살펴요"),
     ("대기", "신중한 대기연구원", "로켓 마을에서 대기를 관측해요"),
     ("점화", "씩씩한 점화기사", "로켓 마을에서 점화를 맡아요"),
     ("역전", "차분한 전력기사", "로켓 마을에서 전력을 관리해요"),
@@ -71,19 +72,7 @@ pub const PEOPLE: [(&str, &str, &str); COUNT] = [
 
 // ---------------------------------------------------------------- 배치 (미래시 rocket.js 와 같은 값)
 
-/// 동쪽 강 — 미래시와 로켓 마을 사이를 남북으로 흐른다. `half` 는 반폭.
-pub const EAST_RIVER: [(f32, f32); 7] = [
-    (1004.0, -380.0),
-    (1000.0, -260.0),
-    (998.0, -150.0),
-    (1000.0, -40.0),
-    (1004.0, 60.0),
-    (1010.0, 160.0),
-    (1016.0, 260.0),
-];
-pub const EAST_RIVER_HALF: f32 = 14.0;
-
-/// 로켓 마을 대지(둥근 사각형) — 강 동쪽.
+/// 로켓 마을 대지(둥근 사각형) — 미래시 동쪽(옛 직선 운하는 v5.8.1 에서 없앴다).
 pub const LAND_X0: f32 = 1018.0;
 pub const LAND_X1: f32 = 1350.0;
 pub const LAND_Z0: f32 = -300.0;
@@ -113,9 +102,6 @@ pub const TRAIN_STATION: (f32, f32) = (1066.0, -212.0);
 pub const GONDOLA_MIRAE: (f32, f32) = (934.0, -150.0);
 pub const GONDOLA_ROCKET: (f32, f32) = (1056.0, -150.0);
 pub const GONDOLA_TOWER_H: f32 = 12.0;
-/// 유람선 선착장 — 미래시 강변 선착장 ↔ 로켓 마을 선착장
-pub const FERRY_MIRAE_STAND: (f32, f32) = (982.0, 34.0);
-pub const FERRY_ROCKET_STAND: (f32, f32) = (1020.0, 136.0);
 /// 자율주행 4차선 버스 정류장 (로켓 마을 접근선 큰길가)
 pub const BUS_STOP: (f32, f32) = (1122.0, -119.0);
 /// 로켓 마을 발사대 광장(주민 관람 자리)
@@ -300,57 +286,18 @@ pub fn rocket_tilt(clock: f32) -> f32 {
     }
 }
 
-// ---------------------------------------------------------------- 교통 4종
+// ---------------------------------------------------------------- 교통 3종 (v5.8.1 — 유람선·운하 제거)
 
-/// 교통 4종 이름 — 스냅샷·시험 공용.
-pub const TRANSIT_KINDS: [&str; 4] = ["train", "ferry", "bus", "gondola"];
+/// 교통 3종 이름 — 스냅샷·시험 공용.
+pub const TRANSIT_KINDS: [&str; 3] = ["train", "bus", "gondola"];
 
 /// ① 외곽 순환열차 — 로켓마을역 정차 위치(역사·승강장 중심).
 pub fn train_station() -> (f32, f32) { TRAIN_STATION }
 
-/// ② 유람선(페리) — 미래시 강변 선착장 ↔ 로켓 마을 선착장을 강물 안으로 왕복한다.
-///    `k` = 0·1 두 척(서로 반대 위상). 반환값: (x, z, yaw).
-pub fn ferry_pose(clock: f32, k: usize) -> (f32, f32, f32) {
-    //水道 안쪽 항로 — 동쪽 강 중심선을 따라 선착장 사이를 오간다.
-    let route = |u: f32| -> (f32, f32) {
-        // u 0 = 미래시 선착장 쪽(북), 1 = 로켓 마을 선착장 쪽(남)
-        let pts = [(1002.0, 44.0), (1002.5, 62.0), (1004.5, 86.0), (1007.0, 112.0), (1009.0, 130.0)];
-        let n = pts.len() - 1;
-        let f = u.clamp(0.0, 1.0) * n as f32;
-        let i = (f.floor() as usize).min(n - 1);
-        let w = f - i as f32;
-        let a = pts[i];
-        let b = pts[i + 1];
-        (a.0 + (b.0 - a.0) * w, a.1 + (b.1 - a.1) * w)
-    };
-    // 한쪽 끝 정박 8초 · 항해 22초 · 반대쪽 정박 8초 · 항해 22초 = 한 주기 60초
-    const DWELL: f32 = 8.0;
-    const RUN: f32 = 22.0;
-    let period = 2.0 * (DWELL + RUN);
-    let t = (clock + if k % 2 == 0 { 0.0 } else { period * 0.5 }).rem_euclid(period);
-    let (u, dir) = if t < DWELL {
-        (0.0, 1.0)
-    } else if t < DWELL + RUN {
-        ((t - DWELL) / RUN, 1.0)
-    } else if t < DWELL + RUN + DWELL {
-        (1.0, -1.0)
-    } else {
-        (1.0 - (t - (DWELL + RUN + DWELL)) / RUN, -1.0)
-    };
-    let (x, z) = route(u);
-    let (nx, nz) = route((u + dir * 0.02).clamp(0.0, 1.0));
-    let yaw = if (nx - x).abs() + (nz - z).abs() < 1e-4 {
-        if dir > 0.0 { std::f32::consts::PI } else { 0.0 }
-    } else {
-        (nx - x).atan2(nz - z)
-    };
-    (x, z, yaw)
-}
-
-/// ③ 자율주행 4차선 버스 정류장 — 로켓 마을 접근선.
+/// ② 자율주행 4차선 버스 정류장 — 로켓 마을 접근선(평지 4차선 도로).
 pub fn bus_stop() -> (f32, f32) { BUS_STOP }
 
-/// ④ 평행식 곤돌라(케이블카) — 미래시 동쪽 승강장 ↔ 로켓 마을 승강장 직결.
+/// ③ 평행식 곤돌라(케이블카) — 미래시 동쪽 승강장 ↔ 로켓 마을 승강장 직결.
 ///    `k` = 캐빈 번호(4대). 반환값: (x, y, z, yaw). 공중 와이어는 두 줄(평행)이다.
 pub const GONDOLA_CABINS: usize = 4;
 pub fn gondola_pose(clock: f32, k: usize) -> (f32, f32, f32, f32) {
@@ -390,35 +337,15 @@ pub fn gondola_pose(clock: f32, k: usize) -> (f32, f32, f32, f32) {
 /// 지금 시각의 교통 요약 — 스냅샷 `transit.rocket` 에 들어간다.
 pub fn transit_summary_json(clock: f32) -> String {
     let ts = train_station();
-    let (fx0, fz0, _) = ferry_pose(clock, 0);
-    let (fx1, fz1, _) = ferry_pose(clock, 1);
     let (gx, gy, gz, gyaw) = gondola_pose(clock, 0);
     format!(
-        "{{\"train\":{{\"station\":\"로켓마을역\",\"x\":{:.1},\"z\":{:.1},\"stops\":4}},\"ferry\":{{\"count\":2,\"docks\":[{{\"name\":\"강변 선착장\",\"x\":{:.1},\"z\":{:.1}}},{{\"name\":\"로켓 마을 선착장\",\"x\":{:.1},\"z\":{:.1}}}],\"boats\":[{{\"x\":{:.2},\"z\":{:.2}}},{{\"x\":{:.2},\"z\":{:.2}}}]}},\"gondola\":{{\"cabins\":{},\"from\":{{\"name\":\"미래시 동쪽 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"to\":{{\"name\":\"로켓 마을 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"lead\":{{\"x\":{:.2},\"y\":{:.2},\"z\":{:.2},\"yaw\":{:.3}}}}},\"busStop\":{{\"name\":\"로켓 마을 정류장\",\"x\":{:.1},\"z\":{:.1},\"speed\":{:.1}}}}}",
+        "{{\"train\":{{\"station\":\"로켓마을역\",\"x\":{:.1},\"z\":{:.1},\"stops\":4}},\"gondola\":{{\"cabins\":{},\"from\":{{\"name\":\"미래시 동쪽 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"to\":{{\"name\":\"로켓 마을 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"lead\":{{\"x\":{:.2},\"y\":{:.2},\"z\":{:.2},\"yaw\":{:.3}}}}},\"busStop\":{{\"name\":\"로켓 마을 정류장\",\"x\":{:.1},\"z\":{:.1},\"speed\":{:.1}}}}}",
         ts.0, ts.1,
-        FERRY_MIRAE_STAND.0, FERRY_MIRAE_STAND.1, FERRY_ROCKET_STAND.0, FERRY_ROCKET_STAND.1,
-        fx0, fz0, fx1, fz1,
         GONDOLA_CABINS,
         GONDOLA_MIRAE.0, GONDOLA_MIRAE.1, GONDOLA_ROCKET.0, GONDOLA_ROCKET.1,
         gx, gy, gz, gyaw,
         BUS_STOP.0, BUS_STOP.1, crate::world::BUS_SPEED
     )
-}
-
-/// 동쪽 강 중심선까지 거리 — 배가 물 위에 있는지 시험한다.
-pub fn east_river_distance(x: f32, z: f32) -> f32 {
-    let mut best = f32::MAX;
-    for i in 0..EAST_RIVER.len() - 1 {
-        let (ax, az) = EAST_RIVER[i];
-        let (bx, bz) = EAST_RIVER[i + 1];
-        let (dx, dz) = (bx - ax, bz - az);
-        let l2 = dx * dx + dz * dz;
-        let t = (((x - ax) * dx + (z - az) * dz) / l2).clamp(0.0, 1.0);
-        let px = ax + dx * t;
-        let pz = az + dz * t;
-        best = best.min((x - px).hypot(z - pz));
-    }
-    best
 }
 
 /// 로켓 마을 땅 안인가(둥근 사각형 — 화면 `rocket.js` 와 같은 모양).
@@ -544,38 +471,20 @@ mod tests {
     }
 
     #[test]
-    fn four_transport_links_connect_rocket_village() {
-        assert_eq!(TRANSIT_KINDS, ["train", "ferry", "bus", "gondola"]);
-        // ① 기차역 — 로켓 마을 땅 안, 강 동쪽.
+    fn three_transport_links_connect_rocket_village_without_the_old_canal() {
+        assert_eq!(TRANSIT_KINDS, ["train", "bus", "gondola"], "v5.8.1 — 유람선·운하 제거");
+        // ① 기차역 — 로켓 마을 땅 안.
         let (tx, tz) = train_station();
         assert!(on_rocket_land(tx, tz), "로켓마을역 ({tx},{tz})");
-        assert!(tx > LAND_X0 + EAST_RIVER_HALF && east_river_distance(tx, tz) > EAST_RIVER_HALF);
-        // ② 유람선 — 두 척이 강물 안에서만 다니고 왕복한다.
-        let mut seen_a = (f32::MAX, f32::MIN);
-        for k in 0..2 {
-            for s in 0..180 {
-                let (x, z, yaw) = ferry_pose(s as f32, k);
-                let d = east_river_distance(x, z);
-                assert!(d < EAST_RIVER_HALF - 2.5, "유람선이 물가로 나갔다: {d}");
-                assert!(yaw.is_finite());
-                if k == 0 { seen_a = (seen_a.0.min(z), seen_a.1.max(z)); }
-            }
-        }
-        assert!(seen_a.1 - seen_a.0 > 70.0, "유람선이 두 선착장 사이를 오간다");
-        // 서로 다른 자리(위상 반대).
-        let (a0x, a0z, _) = ferry_pose(30.0, 0);
-        let (a1x, a1z, _) = ferry_pose(30.0, 1);
-        assert!((a0x - a1x).hypot(a0z - a1z) > 20.0, "두 척이 떨어져 운행");
-        // ③ 버스 — 대순환 노선이 로켓 마을 정류장에 닿는다.
+        assert!(tx > LAND_X0);
+        // ② 버스 — 대순환 노선이 로켓 마을 정류장에 닿는다.
         let stop = bus_stop();
         assert!(on_rocket_land(stop.0, stop.1));
         let nearest = crate::world::bus_route_points().iter().map(|p| (p.0 - stop.0).hypot(p.2 - stop.1)).fold(f32::MAX, f32::min);
         assert!(nearest < 16.0, "버스 노선이 로켓 마을 정류장에서 {nearest}m");
-        // ④ 곤돌라 — 미래시 동쪽 승강장 ↔ 로켓 마을 승강장 직결, 왕복.
+        // ③ 곤돌라 — 미래시 동쪽 승강장 ↔ 로켓 마을 승강장 직결, 왕복(평지 위를 지나는 케이블카).
         assert!(on_rocket_land(GONDOLA_ROCKET.0, GONDOLA_ROCKET.1));
-        assert!(east_river_distance(GONDOLA_ROCKET.0, GONDOLA_ROCKET.1) > EAST_RIVER_HALF);
-        assert!(east_river_distance(GONDOLA_MIRAE.0, GONDOLA_MIRAE.1) > EAST_RIVER_HALF);
-        assert!(GONDOLA_MIRAE.0 < 1000.0 && GONDOLA_ROCKET.0 > 1000.0, "강을 사이에 두고 마주 본다");
+        assert!(GONDOLA_MIRAE.0 < 1000.0 && GONDOLA_ROCKET.0 > 1000.0, "미래시 ↔ 로켓 마을을 잇는다");
         let mut xs = (f32::MAX, f32::MIN);
         for s in 0..120 {
             let (x, y, z, yaw) = gondola_pose(s as f32 * 0.6, 0);
@@ -585,7 +494,33 @@ mod tests {
         }
         assert!(xs.0 < GONDOLA_MIRAE.0 + 3.0 && xs.1 > GONDOLA_ROCKET.0 - 3.0, "미래시 ↔ 로켓 마을 왕복");
         let j = transit_summary_json(1234.0);
-        for key in ["\"train\"", "\"ferry\"", "\"gondola\"", "\"busStop\""] { assert!(j.contains(key), "{key}"); }
+        for key in ["\"train\"", "\"gondola\"", "\"busStop\""] { assert!(j.contains(key), "{key}"); }
+        assert!(!j.contains("ferry") && !j.contains("선착장"), "유람선 항목이 남지 않는다");
+    }
+
+    #[test]
+    fn night_hours_keep_24h_schedule_but_summary_has_no_night_banner() {
+        // v5.8.1 — "로봇 마을은 밤을 없애 줘라": 시계·일과는 24시간 그대로(밤 시각 판정 유지),
+        //  화면은 늘 낮이고 상단 배너에 "밤 · 새 일과 경기는 아침에 시작해요" 문구가 없어야 한다.
+        let mut w = World::new();
+        w.time_override = None;   // 테스트 기본 13시 고정을 풀고 clock 이 시계를 정하게 한다
+        for (clock, hour) in [(6000.0f32, 2.0f32), (5250.0, 23.5), (300.0, 7.0), (2400.0, 14.0)] {
+            w.clock = clock;
+            assert!((w.hour() - hour).abs() < 0.01, "clock {clock} → 시각 {}", w.hour());
+            let s = w.summary();
+            assert!(!s.contains("밤"), "밤 시각 {hour} 배너에 밤 문구: {s}");
+            assert!(!s.contains("새 일과"), "밤 시각 {hour} 배너에 일과 문구: {s}");
+            assert!(s.contains("250마리 생활 중"), "요약 유지: {s}");
+        }
+        // 밤 판정 자체는 그대로 — 일과(경기·새 일거리)는 예전처럼 밤에 쉰다.
+        w.clock = 6000.0; // 02:00
+        assert!(w.night());
+        w.clock = 2400.0; // 14:00
+        assert!(!w.night());
+        // 10:00 로켓 발사 시각은 그대로다.
+        w.clock = 1200.0;
+        assert!((w.hour() - 10.0).abs() < 0.01);
+        assert_eq!(launch_state(w.clock).phase, Phase::Ignition);
     }
 
     #[test]

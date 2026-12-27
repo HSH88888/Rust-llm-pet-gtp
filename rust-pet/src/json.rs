@@ -918,7 +918,7 @@ fn rocket_json(w: &World) -> String {
     let each = rocket::REVENUE / n;
     let last_total = if w.rocket_last_day >= 0 { w.rocket_last_each * n } else { 0 };
     format!(
-        "{{\"phase\":\"{}\",\"label\":\"{}\",\"progress\":{},\"t\":{},\"day\":{},\"launchDay\":{},\"untilIgnition\":{},\"x\":{},\"y\":{},\"z\":{},\"tilt\":{},\"launches\":{},\"dailyRevenue\":{},\"revenueTotal\":{},\"each\":{},\"lastEach\":{},\"lastTotal\":{},\"dividendTotal\":{},\"dividendLast\":{},\"lastDay\":{},\"lastClock\":{},\"count\":{},\"residentCount\":{},\"padX\":{},\"padZ\":{},\"landX\":{},\"landZ\":{},\"viewX\":{},\"viewZ\":{},\"villageX\":{},\"villageZ\":{},\"trainX\":{},\"trainZ\":{},\"gondolaFromX\":{},\"gondolaFromZ\":{},\"gondolaToX\":{},\"gondolaToZ\":{},\"ferryFromX\":{},\"ferryFromZ\":{},\"ferryToX\":{},\"ferryToZ\":{},\"busStopX\":{},\"busStopZ\":{},\"impacts\":[\"train\",\"ferry\",\"bus\",\"gondola\"],\"miraeRole\":\"로켓 부스터 재정비 · 배터리 충전 · 부품 연구\"}}",
+        "{{\"phase\":\"{}\",\"label\":\"{}\",\"progress\":{},\"t\":{},\"day\":{},\"launchDay\":{},\"untilIgnition\":{},\"x\":{},\"y\":{},\"z\":{},\"tilt\":{},\"launches\":{},\"dailyRevenue\":{},\"revenueTotal\":{},\"each\":{},\"lastEach\":{},\"lastTotal\":{},\"dividendTotal\":{},\"dividendLast\":{},\"lastDay\":{},\"lastClock\":{},\"count\":{},\"residentCount\":{},\"padX\":{},\"padZ\":{},\"landX\":{},\"landZ\":{},\"viewX\":{},\"viewZ\":{},\"villageX\":{},\"villageZ\":{},\"trainX\":{},\"trainZ\":{},\"gondolaFromX\":{},\"gondolaFromZ\":{},\"gondolaToX\":{},\"gondolaToZ\":{},\"busStopX\":{},\"busStopZ\":{},\"impacts\":[\"train\",\"bus\",\"gondola\"],\"miraeRole\":\"로켓 부스터 재정비 · 배터리 충전 · 부품 연구\"}}",
         l.phase.key(), l.phase.label(), num(l.progress), num(l.t), l.day, l.launch_day,
         num(l.until_ignition), num(x), num(y), num(z), num(rocket::rocket_tilt(w.clock)),
         w.rocket_launches, rocket::REVENUE, w.rocket_revenue_total, each, w.rocket_last_each,
@@ -928,7 +928,6 @@ fn rocket_json(w: &World) -> String {
         num(rocket::VIEW_DECK.0), num(rocket::VIEW_DECK.1), num(rocket::VILLAGE_CX), num(rocket::VILLAGE_CZ),
         num(rocket::TRAIN_STATION.0), num(rocket::TRAIN_STATION.1),
         num(rocket::GONDOLA_MIRAE.0), num(rocket::GONDOLA_MIRAE.1), num(rocket::GONDOLA_ROCKET.0), num(rocket::GONDOLA_ROCKET.1),
-        num(rocket::FERRY_MIRAE_STAND.0), num(rocket::FERRY_MIRAE_STAND.1), num(rocket::FERRY_ROCKET_STAND.0), num(rocket::FERRY_ROCKET_STAND.1),
         num(rocket::BUS_STOP.0), num(rocket::BUS_STOP.1)
     )
 }

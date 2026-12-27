@@ -2,7 +2,7 @@
 (function(M,T){
   'use strict';
   const V=T.Vector3, box=M.box, group=M.group, ink=0x163452, ivory=0xfff4db;
-  // v5.8.0 — 외곽 순환열차를 동쪽 강 건너 로켓 마을까지 연장한다(로켓마을역 정차).
+  // v5.8.0 — 외곽 순환열차를 동쪽 로켓 마을까지 연장한다(로켓마을역 정차). v5.8.1 — 옛 직선 운하는 없앴다.
   const nodes=[[0,-352],[340,-325],[670,-277],[905,-236],[930,-228],[958,-222],[990,-218],[1026,-217],[1066,-215],
     [1110,-220],[1150,-234],[1190,-252],[1238,-256],[1290,-236],[1332,-180],[1342,-110],[1332,-30],[1300,50],[1250,120],
     [1180,170],[1090,200],[1000,194],[958,188],[920,184],[886,190],[854,208],[824,234],[792,258],[752,280],[712,290],
@@ -16,7 +16,7 @@
   const stops=stopNodes.map(nodeAt);
   const names=['윤슬호역','미래시역','로켓마을역','솔빛산역'], colors=[0x087e91,0xd44b29,0x1f8a70,0x6252a2];
   const trains=[], wrap=d=>(d%L+L)%L;
-  let ride=-1, busRide=-1, rocketRide=-1, gondolaRide=-1, ferryRide=-1, yaw=0, pitch=0, time=0;
+  let ride=-1, busRide=-1, rocketRide=-1, gondolaRide=-1, yaw=0, pitch=0, time=0;
   const drivers=[], express=[], platforms=[], labels=['순환선 상행','순환선 하행','해솔·미래 직행 1','해솔·미래 직행 2','윤슬호 · 3항 순환'];
   let panel,previous;
   function controls(label,options,note){
@@ -34,11 +34,11 @@
       b.onclick=click;panel.appendChild(b);
     }
   }
-  function anyRide(){ return ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||ferryRide>=0; }
+  function anyRide(){ return ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0; }
   function remember(cam){ if(!anyRide())previous=Object.assign({},cam); }
   function board(i,cam){
     remember(cam);
-    busRide=-1;rocketRide=-1;gondolaRide=-1;ferryRide=-1;ride=i;yaw=0;pitch=-.11;
+    busRide=-1;rocketRide=-1;gondolaRide=-1;ride=i;yaw=0;pitch=-.11;
     controls(labels[i],[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
       [i===4?'하선':'하차',()=>{ride=-1;Object.assign(cam,previous);panel.style.display='none';}]
@@ -69,7 +69,7 @@
   }
   function boardBus(k,cam){
     remember(cam);
-    ride=-1;rocketRide=-1;gondolaRide=-1;ferryRide=-1;busRide=k;yaw=0;pitch=-.16;
+    ride=-1;rocketRide=-1;gondolaRide=-1;busRide=k;yaw=0;pitch=-.16;
     controls(busTitle(k),[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
       ['하차',()=>{busRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
@@ -89,7 +89,7 @@
   }
   function boardRocket(mode,cam){
     if(rocketRide<0){ remember(cam); yaw=0; pitch=0; }
-    ride=-1;busRide=-1;gondolaRide=-1;ferryRide=-1;rocketRide=(mode===1?1:0);
+    ride=-1;busRide=-1;gondolaRide=-1;rocketRide=(mode===1?1:0);
     controls('🚀 재사용 로켓 · '+(rocketRide===0?'발사대':'상공')+' 시점',[
       ['발사대',()=>boardRocket(0)],['상공',()=>boardRocket(1)],
       ['하차',()=>{rocketRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
@@ -97,21 +97,13 @@
   }
   function boardGondola(k,cam){
     remember(cam);
-    ride=-1;busRide=-1;rocketRide=-1;ferryRide=-1;gondolaRide=k;yaw=0;pitch=-.12;
+    ride=-1;busRide=-1;rocketRide=-1;gondolaRide=k;yaw=0;pitch=-.12;
     const gy=M.rocketGondola&&M.rocketGondola[k];
-    let note='미래시 동쪽 승강장 ↔ 로켓 마을 승강장 · 평행 와이어 위를 오가요 · 강과 마을을 내려다봐요';
+    let note='미래시 동쪽 승강장 ↔ 로켓 마을 승강장 · 평행 와이어 위를 오가요 · 마을과 들판을 내려다봐요';
     controls('🚡 로켓 곤돌라 '+(k+1)+'호',[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
       ['하차',()=>{gondolaRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
     ],note);
-  }
-  function boardFerry(k,cam){
-    remember(cam);
-    ride=-1;busRide=-1;rocketRide=-1;gondolaRide=-1;ferryRide=k;yaw=0;pitch=-.08;
-    controls('⛴ 로켓 페리 '+(k+1)+'호',[
-      ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
-      ['하차',()=>{ferryRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
-    ],'강변 선착장 ↔ 로켓 마을 선착장 · 동쪽 강을 오가는 유람선 · 무상 0원');
   }
   function pick(ray,cam){
     const inverse=new T.Matrix4(), local=new T.Ray(), hit=new V(), bounds=new T.Box3();
@@ -126,10 +118,9 @@
     }
     trains.concat(express).forEach((cars,i)=>cars.forEach(g=>test(g,2,4.2,4.8,i)));
     if(M.buses)M.buses.forEach((b,k)=>test(b.g,4.2,3.0,1.55,100+k));
-    // v5.8.0 — 🚀 재사용 로켓 · 🚡 곤돌라 캐빈 · ⛴ 유람선(페리)
+    // v5.8.0 — 🚀 재사용 로켓 · 🚡 곤돌라 캐빈 (v5.8.1 — 유람선 페리 제거)
     if(M.rocketBooster)test(M.rocketBooster,4.8,44,4.8,200);
     if(M.rocketGondola)M.rocketGondola.forEach((g,k)=>test(g,1.7,-1.3,2.1,300+k,-4.1));
-    if(M.rocketFerries)M.rocketFerries.forEach((g,k)=>test(g,2.3,4.6,5.8,400+k,.2));
     if(M.tour){
       test(M.tour.ship,3.6,6.7,10,4);
       for(const p of M.tour.ports)test(p.g,10,5,7,4);
@@ -144,12 +135,6 @@
       const k=choice-300;
       controls('🚡 로켓 곤돌라 '+(k+1)+'호',[['탑승',()=>boardGondola(k,cam)],['닫기',()=>panel.style.display='none']],
         '미래시 동쪽 승강장 ↔ 로켓 마을 승강장 · 평행 와이어 왕복');
-      return true;
-    }
-    if(typeof choice==='number'&&choice>=400){
-      const k=choice-400;
-      controls('⛴ 로켓 페리 '+(k+1)+'호',[['탑승',()=>boardFerry(k,cam)],['닫기',()=>panel.style.display='none']],
-        '강변 선착장 ↔ 로켓 마을 선착장 · 유람선 · 무상 0원');
       return true;
     }
     if(typeof choice==='number'&&choice>=100){
@@ -303,6 +288,8 @@
   }
   M.loop={
     pick,commuter,
+    // v5.8.1 — 바깥 언덕 배치가 선로와의 거리를 재도록 선로 중심선을 고르게 표본 낸다.
+    pathSamples(n){const o=[],m=n||600;for(let i=0;i<m;i++){const p=line.getPointAt(i/m);o.push([p.x,p.z]);}return o;},
     terminal(g,name){platforms.push({g,name,w:16,h:10,l:8,ids:[2,3]});},
     build(){
       if(M.tour)M.tour.build();
@@ -340,7 +327,7 @@
     },
     select(name,cam){
       if(panel)panel.style.display='none';
-      ride=-1;busRide=-1;rocketRide=-1;gondolaRide=-1;ferryRide=-1;yaw=0;pitch=-.11;
+      ride=-1;busRide=-1;rocketRide=-1;gondolaRide=-1;yaw=0;pitch=-.11;
       if(name==='cruise'){board(4,cam);return true;}
       if(/^port[0-2]$/.test(name)){
         const p=M.tour.ports[+name.slice(-1)].g.position;
@@ -356,14 +343,15 @@
       if(name==='rocketVillage'){Object.assign(cam,{tx:1108,tz:40,ty:2,dist:135,az:-0.45,el:.55});return true;}
       if(name==='rocketPad'){Object.assign(cam,{tx:1235,tz:-165,ty:18,dist:120,az:-0.6,el:.32});return true;}
       if(name==='rocketGondola'){Object.assign(cam,{tx:996,tz:-150,ty:10,dist:120,az:-0.4,el:.32});return true;}
-      if(name==='rocketDock'){Object.assign(cam,{tx:1000,tz:86,ty:2,dist:80,az:-0.5,el:.45});return true;}
+      // v5.8.1 — 옛 직선 운하 자리(평지 4차선 도로와 곤돌라). 예전 이름 rocketDock 의 자리를 그대로 쓴다.
+      if(name==='rocketCanal'||name==='rocketDock'){Object.assign(cam,{tx:1000,tz:-104,ty:2,dist:150,az:-0.5,el:.5});return true;}
       return false;
     },
-    active:()=>ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||ferryRide>=0,
+    active:()=>ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0,
     vehicleGroups:()=>[].concat.apply([], trains.concat(typeof express!=='undefined'?express:[])),
     // v5.7.2 — 버스 실내 탑승은 좌우로 더 넓게(세로 78°) — 대시보드·핸들·양쪽 기둥이 한 화면에 들어온다.
     fov:()=>busRide>=0?78:(rocketRide===1?70:68),
-    // v5.8.0 — 1인칭 탑승(버스·열차·곤돌라·유람선·로켓)은 좌우(dx)·상하(dy) 드래그가 모두 반전이다.
+    // v5.8.0 — 1인칭 탑승(버스·열차·곤돌라·로켓)은 좌우(dx)·상하(dy) 드래그가 모두 반전이다.
     //  (손가락으로 화면을 직접 잡고 미는 방향대로 둘러본다 — 3인칭 오빗은 pet3d.js 에서 그대로 유지)
     drag(dx,dy){yaw+=dx*.007;pitch=Math.max(-.54,Math.min(.38,pitch-dy*.004));},
     view(camera){
@@ -398,19 +386,11 @@
         }
         return;
       }
-      // 🚡 곤돌라 캐빈 안에서 — 강과 마을을 내려다본다
+      // 🚡 곤돌라 캐빈 안에서 — 마을과 들판을 내려다본다
       if(gondolaRide>=0 && M.rocketGondola && M.rocketGondola[gondolaRide]){
         const g=M.rocketGondola[gondolaRide]; g.updateWorldMatrix(true,false);
         camera.position.copy(g.localToWorld(new V(0,-2.3,.55)));
         const a=g.rotation.y+yaw, p=-.08+pitch;
-        camera.lookAt(camera.position.clone().add(new V(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p))));
-        return;
-      }
-      // ⛴ 유람선(페리) 뱃머리에서
-      if(ferryRide>=0 && M.rocketFerries && M.rocketFerries[ferryRide]){
-        const g=M.rocketFerries[ferryRide]; g.updateWorldMatrix(true,false);
-        camera.position.copy(g.localToWorld(new V(0,3.1,1.9)));
-        const a=g.rotation.y+yaw, p=-.06+pitch;
         camera.lookAt(camera.position.clone().add(new V(Math.sin(a)*Math.cos(p),Math.sin(p),Math.cos(a)*Math.cos(p))));
         return;
       }

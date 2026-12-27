@@ -521,7 +521,7 @@ impl World {
 // ---------------------------------------------------------------- v5.8.0 🚀 로켓 마을 — 자율 주민 · 발사 · 균등 배당
 
 impl World {
-    /// 로켓 마을 주민(200~249)의 생활 — 집에서 쉬다가 광장·발사대 전망대·곤돌라 승강장·유람선 선착장·기차역을 오간다.
+    /// 로켓 마을 주민(200~249)의 생활 — 집에서 쉬다가 광장·발사대 전망대·곤돌라 승강장·버스 정류장·기차역을 오간다.
     fn rocket_life(&mut self, i: usize, dt: f32) {
         use crate::rocket;
         if self.talking(i) { return; }
@@ -564,8 +564,8 @@ impl World {
                 // 곤돌라 승강장 앞
                 (Outing::Social, (rocket::GONDOLA_ROCKET.0 + self.rocket_rng.range(3.0, 9.0), rocket::GONDOLA_ROCKET.1 + self.rocket_rng.range(-5.0, 5.0)))
             } else if r < 0.90 {
-                // 유람선 선착장 앞
-                (Outing::Shop, (rocket::FERRY_ROCKET_STAND.0 + self.rocket_rng.range(4.0, 10.0), rocket::FERRY_ROCKET_STAND.1 - self.rocket_rng.range(4.0, 9.0)))
+                // 로켓 마을 버스 정류장 앞 (v5.8.1 — 유람선 선착장이 없어져 정류장으로)
+                (Outing::Shop, (rocket::BUS_STOP.0 + self.rocket_rng.range(-6.0, 6.0), rocket::BUS_STOP.1 - self.rocket_rng.range(1.0, 7.0)))
             } else {
                 // 로켓마을역
                 (Outing::Charge, (rocket::TRAIN_STATION.0 + self.rocket_rng.range(-6.0, 6.0), rocket::TRAIN_STATION.1 + self.rocket_rng.range(8.0, 13.0)))
@@ -598,7 +598,7 @@ impl World {
                 Outing::Park if launching => "🚀 재사용 로켓 발사를 구경하는 중",
                 Outing::Park => "발사대 전망 광장으로 가는 중",
                 Outing::Social => "곤돌라 승강장 쪽으로 가는 중",
-                Outing::Shop => "유람선 선착장으로 가는 중",
+                Outing::Shop => "로켓 마을 정류장으로 가는 중",
                 Outing::Charge => "로켓마을역으로 가는 중",
                 _ => "로켓 마을을 거니는 중",
             }.into();
@@ -728,7 +728,7 @@ impl World {
             if i>=100 { self.local_life(i,dt); }
             else if !self.talking(i) { self.walk(i,dt); }
         }
-        // v5.8.0 — 로켓 마을 자율 주민 50명(200~249)은 자기 마을(광장·발사대 전망·승강장·선착장)을 산책한다.
+        // v5.8.0 — 로켓 마을 자율 주민 50명(200~249)은 자기 마을(광장·발사대 전망·승강장·정류장·기차역)을 산책한다.
         for i in crate::rocket::FIRST..ACTOR_COUNT {
             if !self.talking(i) { self.rocket_life(i, dt); }
         }

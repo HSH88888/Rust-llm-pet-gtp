@@ -201,6 +201,9 @@
   camera.fov = 42;
   camera.near = 0.1;
   camera.far = 5000;
+  // v5.8.1 — 더 축소 가능하게: 최대 카메라 거리 1,450m → 4,200m.
+  //  Fold8 세로 화면(가로/세로 0.75)에서도 해솔·미래시·로켓 마을 + 외곽 철도를 한 화면에 담는다.
+  var MAX_DIST = 4200;
   function resize() {
     var w = window.innerWidth, h = window.innerHeight;
     renderer.setSize(w, h, false);
@@ -385,8 +388,10 @@
   MV.buildNorth();
   MV.buildRidge();
   MV.buildMirae(BUILDINGS);
-  if (MV.buildRocket) MV.buildRocket();   // v5.8.0 🚀 로켓 마을 — 미래시 동쪽 강 건너
+  if (MV.buildRocket) MV.buildRocket();   // v5.8.0 🚀 로켓 마을 — 미래시 동쪽
   MV.loop.build();
+  // v5.8.1 — 세 도시·외곽 철도·강·호수가 다 지어진 뒤, 그 바깥에만 부드러운 언덕을 세운다(겹침 0).
+  if (MV.buildHills) MV.buildHills();
   var HOUSES = BUILDINGS.filter(function (b) { return b.kind === 'house'; });
 
   // 문 앞을 건물 id 로 고르는 픽 박스 — 보이지 않지만 레이캐스트는 된다.
@@ -473,16 +478,22 @@
     if(MV.loop.active()){
       MV.loop.view(camera);
       var rideFov=MV.loop.fov?MV.loop.fov():68;
-      if(camera.fov!==rideFov||camera.near!==.08){camera.fov=rideFov;camera.near=.08;camera.updateProjectionMatrix();}
+      if(camera.fov!==rideFov||camera.near!==.08||camera.far!==5000){camera.fov=rideFov;camera.near=.08;camera.far=5000;camera.updateProjectionMatrix();}
     }else{
       if(camera.fov!==42){camera.fov=42;camera.updateProjectionMatrix();}
       positionCamera(dt);
       updateDepthRange();
+      // v5.8.1 — 축소 거리에 맞춰 far 평면을 키운다(지면·먼 언덕이 잘리지 않게). 기본 근접 시점은 5,000 그대로.
+      var wantFar=(app.eye>=0||app.interior>=0)?5000:5000+Math.max(0,(app.cam.dist||70)-200)*1.4;
+      if(camera.far!==wantFar){camera.far=wantFar;camera.updateProjectionMatrix();}
     }
+    // v5.8.1 — 멀리 줄일수록 안개도 함께 뒤로 물러난다(기본 시점 70m 의 느낌은 그대로).
+    //  안 하면 4,200m 에서 도시 뒤쪽 절반과 바깥 언덕이 회색 안개(bg 색)에 통째로 묻혔다.
     if (scene.fog) {
       var span = app.eye<0 && app.interior<0 ? app.cam.dist : 0;
-      scene.fog.near=Math.max(460,span*1.05);
-      scene.fog.far=Math.max(1400,span+950);
+      var fk = Math.max(0, Math.min(1.3, (span - 220) / 2000));
+      scene.fog.near=Math.max(460,span*1.05,span+1300*fk);
+      scene.fog.far=Math.max(1400,span+950+4200*fk);
     }
     if(MV.dome) MV.dome.position.copy(camera.position);
   }
@@ -548,7 +559,7 @@
         app.camGoal = null;
       }
     }
-    c2.dist   = clamp(c2.dist, 2.0, 1450);
+    c2.dist   = clamp(c2.dist, 2.0, MAX_DIST);
     c2.el = orbitElevation(c2.el);
     var target = new T.Vector3(c2.tx, c2.ty === undefined ? 0.6 : c2.ty, c2.tz);
     camera.position.set(
@@ -595,8 +606,9 @@
     } else if (app.interior >= 0 && app.interiorBuilding) {
       cx = app.interiorBuilding.x; cz = app.interiorBuilding.z;
     }
-    cx = clamp(cx, -520, 520);
-    cz = clamp(cz, -520, 520);
+    // v5.8.1 — 로켓 마을(x 1018..1350)까지 그림자 상자가 따라가게 넓혔다.
+    cx = clamp(cx, -360, 1400);
+    cz = clamp(cz, -400, 780);
     S.position.set(cx + SUN_DIR.x, SUN_DIR.y, cz + SUN_DIR.z);
     S.target.position.set(cx, 0, cz);
     S.target.updateMatrixWorld();
@@ -632,8 +644,9 @@
     c.tz -= rightZ * dx * k + inZ * dy * kd;
     if (c.ty > .6) c.ty = .6 + (c.ty - .6) * Math.exp(-Math.hypot(dx*k,dy*kd)/100);
     // Leave room at the outer edge of the terrain for the whole viewport.
-    c.tx = clamp(c.tx, -1450, 1450);
-    c.tz = clamp(c.tz, -1450, 1450);
+    // v5.8.1 — 멀리 축소(4,200m)한 채 세 도시 사이를 옮겨 다닐 수 있게 시선 중심 범위를 넓혔다.
+    c.tx = clamp(c.tx, -2200, 3200);
+    c.tz = clamp(c.tz, -2200, 3200);
   }
 
   // ------------------------------------------------------------ 로봇
@@ -1643,7 +1656,11 @@
   }
 
   function applyTime(hour, night, daylight) {
-    app.night = !!night;
+    // v5.8.1 — "로봇 마을은 밤을 없애 줘라": 24시간 시계·일과(로켓 발사·기사 교대·배당)는 그대로 돌지만
+    //  화면은 언제나 맑은 낮이다. 스냅숏의 night/daylight 는 무시하고 항상 낮 조명·하늘·그림자를 쓴다.
+    night = false;
+    daylight = 1;
+    app.night = false;
     var day = clamp(daylight === undefined ? 1 : daylight, 0, 1);
     // v5.7.1 — 밤에는 그림자 끄기, 낮에는 그림자 지도 갱신을 띄엄띄엄(updateSunShadow).
     setShadowDay(night, day);
@@ -2112,7 +2129,8 @@
         }
       }
       // 이름표·이모지는 로봇이 설 때만, 화면을 향하게(먼 대체 메시에는 붙이지 않는다).
-      var showLabel = visible && app.interior < 0 && !p.ride;
+      // v5.8.1 — 멀리 축소한 조감(1,800m 밖)에서는 250개 이름표·감정 아이콘을 숨긴다(그리기 호출·겹침 감소).
+      var showLabel = visible && app.interior < 0 && !p.ride && !(app.eye < 0 && app.cam.dist > 1800);
       r.label.visible = showLabel;
       r.iconHolder.visible = showLabel;
       if (showLabel) {
@@ -2170,7 +2188,7 @@
         }
       } else {
         if (touch.dist > 4 && d > 4) {
-          app.cam.dist = clamp(app.cam.dist / (d / touch.dist), 2.0, 1450);
+          app.cam.dist = clamp(app.cam.dist / (d / touch.dist), 2.0, MAX_DIST);
         }
         // 두 손가락을 비틀면 마을이 그 방향으로 돌아간다.
         var da = wrapPi(a - touch.ang);
@@ -2227,7 +2245,7 @@
   });
   canvas.addEventListener('wheel', function (e) {
     e.preventDefault();
-    if (app.eye < 0) app.cam.dist = clamp(app.cam.dist * (1 + Math.sign(e.deltaY) * 0.1), 2.0, 1450);
+    if (app.eye < 0) app.cam.dist = clamp(app.cam.dist * (1 + Math.sign(e.deltaY) * 0.1), 2.0, MAX_DIST);
   }, { passive: false });
 
   var raycaster = new T.Raycaster();
@@ -2399,7 +2417,7 @@
     // 호수 물결 — 텍스처를 아주 천천히 흘려 수면이 반짝이게 한다(그리기 호출은 그대로).
     MV.fishing.tick(app.clock);
     MV.cityFrame(app.world,dt,app.robots);
-    if (MV.rocketFrame) MV.rocketFrame(app.world, dt);   // v5.8.0 🚀 로켓 발사·곤돌라·유람선
+    if (MV.rocketFrame) MV.rocketFrame(app.world, dt);   // v5.8.0 🚀 로켓 발사·곤돌라
     MV.loop.tick(dt);
     if (MV.lakeTex) {
       MV.lakeTex.offset.x = (app.clock * 0.006) % 1;
@@ -2871,7 +2889,7 @@
     },
     pan: function (dx, dy) { panCamera(dx, dy); updateCamera(0.016); },
     twist: function (da) { app.cam.az += da; updateCamera(0.016); },
-    pinch: function (scale) { app.cam.dist = clamp(app.cam.dist / scale, 2.0, 1450); updateCamera(0.016); },
+    pinch: function (scale) { app.cam.dist = clamp(app.cam.dist / scale, 2.0, MAX_DIST); updateCamera(0.016); },
     /** v5.8.0 — 지금 카메라 시선(검사용). 1인칭 드래그 반전·3인칭 오빗 확인에 쓴다. */
     view: function () {
       var d = new T.Vector3(); camera.getWorldDirection(d);
@@ -2889,7 +2907,7 @@
     }
   };
 
-  // v5.8.0 — 그림자 감사(검사용): 로봇 250마리·차량·열차·로켓·곤돌라·유람선에 castShadow 가 남아 있지 않고
+  // v5.8.0 — 그림자 감사(검사용): 로봇 250마리·차량·열차·로켓·곤돌라에 castShadow 가 남아 있지 않고
   //  공유 blobShadow(한 벌의 지오메트리·재질)가 붙어 있는지 센다.
   window.__shadowAudit = function () {
     function audit(root) {
@@ -2926,7 +2944,6 @@
     }
     veh('buses', (window.MV && MV.buses) ? MV.buses.map(function (b) { return b.g; }) : []);
     veh('gondola', window.MV && MV.rocketGondola);
-    veh('ferry', window.MV && MV.rocketFerries);
     veh('rocket', window.MV && MV.rocketParts ? [MV.rocketParts.booster()] : []);
     veh('karts', app.robots.map(function (r) { return r && r.kart && r.kart.visible ? r.kart : null; }).filter(Boolean));
     veh('trains', (window.MV && MV.loop && MV.loop.vehicleGroups) ? MV.loop.vehicleGroups() : []);

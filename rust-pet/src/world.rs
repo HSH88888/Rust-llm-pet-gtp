@@ -1760,7 +1760,7 @@ impl World {
                 format!(" · 방금 {} 승", self.pets[r.racer(r.winner.unwrap_or(0) as usize)].name)
             }
             Some(r) => format!(" · {} 중", r.kind.label()),
-            None if self.night() => " · 밤 · 새 일과 경기는 아침에 시작해요".to_string(),
+            // v5.8.1 — 로봇 마을은 밤을 없앴다(시계·일과는 24시간 그대로, 화면은 늘 맑은 낮) → 밤 안내 문구 없음.
             None => String::new(),
         };
         let solar = if self.solar_enabled {

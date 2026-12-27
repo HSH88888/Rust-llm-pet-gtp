@@ -609,6 +609,7 @@
     var pos = [], idx = [], uv = [];
     var n = points.length;
     var closed = !!o.closed;
+    var yFn = (typeof y === 'function') ? y : null;
     for (var i = 0; i < n; i++) {
       var p = points[i];
       var prev = points[closed ? (i - 1 + n) % n : Math.max(0, i - 1)];
@@ -616,9 +617,11 @@
       var dx = next[0] - prev[0], dz = next[1] - prev[1];
       var d = Math.hypot(dx, dz) || 1;
       var nx = -dz / d, nz = dx / d;
-      var hw = (typeof halfW === 'function') ? halfW(i / (n - 1)) : halfW;
-      pos.push(p[0] + nx * hw, y, p[1] + nz * hw);
-      pos.push(p[0] - nx * hw, y, p[1] - nz * hw);
+      var tt = n > 1 ? i / (n - 1) : 0;
+      var hw = (typeof halfW === 'function') ? halfW(tt) : halfW;
+      var yy = yFn ? yFn(tt) : y;
+      pos.push(p[0] + nx * hw, yy, p[1] + nz * hw);
+      pos.push(p[0] - nx * hw, yy, p[1] - nz * hw);
       uv.push(0, i / 2); uv.push(1, i / 2);
     }
     var rows = closed ? n : n - 1;
@@ -875,14 +878,16 @@
   function buildTerrain() {
     var G = GROUND;
     // 바깥 들판 — 마을 밖 어디까지 걸어가도 바닥이 밋밋한 단색으로 보이지 않게 잔디 결을 크게 깔아 둔다.
-    var outer = new T.Mesh(new T.PlaneGeometry(5200, 5200),
+    // v5.8.1 — 카메라가 훨씬 멀리(4,200m)까지 물러나므로 들판을 16km 사각형으로 넓혀 끝이 보이지 않게 한다.
+    //  세 도시+외곽 철도의 중심 (500, 180) 에 맞춰 깐다.
+    var outer = new T.Mesh(new T.PlaneGeometry(16000, 16000),
       MV.mat(0x7fb857, { rough: 1 }));
     outer.rotation.x = -Math.PI / 2;
-    outer.position.y = -0.06;
+    outer.position.set(500, -0.06, 180);
     outer.receiveShadow = true;
     try {
       var otex = grassTexture();
-      otex.repeat.set(420, 420);
+      otex.repeat.set(1292, 1292);
       outer.material = new T.MeshStandardMaterial({ color: 0xd8f0b8, map: otex, roughness: 1, metalness: 0 });
     } catch (e) {}
     MV.root.add(outer);
@@ -919,80 +924,69 @@
   }
 
   // ---------------------------------------------------------------- 강·산·호수·구름
-  function waterLine(control,width) {
+  function waterLine(control, width, o) {
+    o = o || {};
     var parent = MV.root;
     var curve = new T.CatmullRomCurve3(control.map(function(p){return new T.Vector3(p[0],0,p[1]);}));
     var pts = curve.getPoints(control.length*16).map(function(p){return [p.x,p.z];});
-    for(var i=1;i<pts.length;i++) MV.WATER.lines.push({a:pts[i-1],b:pts[i],half:width/2});
-    var water = MV.ribbon(parent, pts, width / 2, 0.09, 0x5fb2d4, { rough: 0.22, metal: 0.28 });
+    var half = width / 2;
+    // v5.8.1 — 강 어귀가 호수로 자연스럽게 합류한다.
+    //  예전에는 서쪽 강 리본(높이 0.09)이 호수 수면(0.05) **위로** 50m 넘게 겹쳐 들어와
+    //  네모난 절단면이 호수 위에 그대로 보였다. 이제 호수 물가(타원 0.985) 안으로 들어가면
+    //  강 수면을 호수 수면 아래(0.022)로 매끄럽게 가라앉히며 폭도 줄여, 호수의 물결 수면이
+    //  강 어귀를 덮어 경계가 자연스럽게 이어진다.
+    var lake = o.intoLake || null;
+    if (lake) {
+      var lrx = lake.rx, lrz = lake.rz, lsc = o.lakeScale || 0.985;
+      // 호수 물가 고리는 buildLake 의 흔들림(wob)과 안쪽 0.987 축소만큼 울퉁불퉁하므로 같은 식으로 잰다.
+      function lakeD(x, z) {
+        var dx = x - lake.x, dz = z - lake.z;
+        var a0 = Math.atan2(dz / lrz, dx / lrx);
+        var wob = 1 + Math.sin(a0 * 3 + 0.7) * 0.05 + Math.sin(a0 * 5 + 2.1) * 0.03;
+        var k = wob * lsc;
+        var nx = dx / (lrx * k), nz = dz / (lrz * k);
+        return Math.sqrt(nx * nx + nz * nz);
+      }
+      var enter = -1;
+      for (var i = 0; i < pts.length; i++) { if (lakeD(pts[i][0], pts[i][1]) < 1) { enter = i; break; } }
+      if (enter > 1) {
+        // 어귀에서 호수 안쪽으로 약 10m — 그 구간에서 수면을 호수 밑으로 가라앉히고 폭을 조금 줄인다.
+        //  (길게 끌면 강 수면이 호수 위에 밝은 혀처럼 보인다 → 호수 물결 수면(0.05) 아래로 빨리 잠근다.)
+        var acc = 0, end = pts.length - 1, blend = 10;
+        for (var j = enter; j < pts.length - 1; j++) {
+          acc += Math.hypot(pts[j + 1][0] - pts[j][0], pts[j + 1][1] - pts[j][1]);
+          if (acc >= blend) { end = j + 1; break; }
+        }
+        pts = pts.slice(0, end + 1);
+        var u0 = enter / (pts.length - 1);
+        var wfn = function (t) {
+          if (t <= u0) return half;
+          var k = Math.min(1, (t - u0) / Math.max(1e-6, 1 - u0));
+          var s = k * k * (3 - 2 * k);
+          return half * (1 - 0.22 * s);
+        };
+        var yfn = function (t) {
+          if (t <= u0) return 0.09;
+          var k = Math.min(1, (t - u0) / Math.max(1e-6, 1 - u0));
+          var s = k * k * (3 - 2 * k);
+          return 0.09 - 0.068 * s;      // 0.09 → 0.022: 호수 수면(0.05) 아래로 잠긴다
+        };
+        for (var i2 = 1; i2 < enter; i2++) MV.WATER.lines.push({a:pts[i2-1],b:pts[i2],half:half});
+        var w2 = MV.ribbon(parent, pts, wfn, yfn, 0x5fb2d4, { rough: 0.55, metal: 0.06 });
+        w2.material.transparent = true;
+        w2.material.opacity = 0.96;
+        // 둑은 물가까지 — 호수 안은 호수 물가 모래가 대신한다.
+        MV.ribbon(parent, pts.slice(0, enter + 1), half + 1.4, 0.012, 0xdccd96, { rough: 1 });
+        return pts;
+      }
+    }
+    for(var i=1;i<pts.length;i++) MV.WATER.lines.push({a:pts[i-1],b:pts[i],half:half});
+    var water = MV.ribbon(parent, pts, half, 0.09, 0x5fb2d4, { rough: 0.55, metal: 0.06 });
     water.material.transparent = true;
     water.material.opacity = 0.96;
     // 둑
-    MV.ribbon(parent, pts, width / 2 + 1.4, 0.012, 0xdccd96, { rough: 1 });
+    MV.ribbon(parent, pts, half + 1.4, 0.012, 0xdccd96, { rough: 1 });
     return pts;
-  }
-
-  /**
-   * 먼 산맥 한 겹 — 마을을 한 바퀴 감싸는 **능선 띠**.
-   *
-   * v4.1.0 까지 이 자리에는 산을 세우는 함수가 정의만 되어 있고 부르는 곳이 없었다
-   * (`mountainRange`). 그래서 3D 화면에 산이 하나도 없었고, 지평선은 민둥 들판이
-   * 하늘과 맞닿은 자리만 남았다(사용자 제보 "산이 없네").
-   *
-   * 봉우리를 하나씩 세우면 멀리서 '콘' 여러 개가 흩어진 것처럼 보인다. 그래서 여기서는
-   * **이어진 능선 하나**를 만든다 — 원 둘레를 봉우리 수만큼 접어 올린 띠(아래는 들판,
-   * 위는 뾰족한 능선)에 정점 색으로 '아래는 옅고 위는 진한' 공기 원근을 넣는다.
-   * 봉우리가 높은 곳은 눈(흰색)으로 칠한다. 거리별로 세 겹(가까운 산 → 중간 산 → 먼 산)을
-   * 겹쳐 깔면 능선에 깊이가 생긴다. 한 겹이 그리기 호출 1번이다.
-   */
-  function mountainBand(o) {
-    var N = o.count * o.seg;
-    var seed = o.seed || 7;
-    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-    var tops = [], jit = [];
-    for (var p = 0; p < o.count; p++) tops.push(o.minH + rnd() * (o.maxH - o.minH));
-    for (var j = 0; j <= N; j++) jit.push((rnd() - 0.5) * (o.rough || 0));
-    var low = new T.Color(o.lowCol), high = new T.Color(o.highCol), snow = new T.Color(o.snowCol || 0xeaf4fb);
-    var pos = [], col = [], idx = [];
-    var c = new T.Color();
-    for (var i = 0; i <= N; i++) {
-      var a = (i / N) * Math.PI * 2;
-      var pk = Math.floor(i / o.seg) % o.count;
-      var u = (i % o.seg) / o.seg;
-      var tri = 1 - Math.abs(2 * u - 1);                 // 골(0) → 봉우리(1)
-      var y = tops[pk] * Math.pow(tri, o.sharp || 1.5) + jit[i];
-      if (y < 0) y = 0;
-      var x = Math.cos(a) * o.radius, z = Math.sin(a) * o.radius;
-      pos.push(x, -2, z, x, y, z);
-      // 아래(들판과 이어지는 옅은 색) → 위(진한 산 색)
-      var t = Math.min(1, y / (o.maxH || 1));
-      c.copy(low).lerp(high, 0.25 + 0.75 * Math.pow(t, 0.8));
-      col.push(low.r, low.g, low.b);
-      if (o.snowAt && y > o.snowAt) {
-        c.lerp(snow, Math.min(0.92, (y - o.snowAt) / (o.snowFade || 26)));
-      }
-      col.push(c.r, c.g, c.b);
-    }
-    for (var k = 0; k < N; k++) {
-      var b0 = k * 2, t0 = k * 2 + 1, b1 = (k + 1) * 2, t1 = (k + 1) * 2 + 1;
-      idx.push(b0, b1, t0, b1, t1, t0);
-    }
-    var geo = new T.BufferGeometry();
-    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-    geo.setIndex(idx);
-    geo.computeVertexNormals();
-    var m = new T.Mesh(geo, new T.MeshBasicMaterial({
-      vertexColors: true, side: T.DoubleSide, fog: false
-    }));
-    m.castShadow = false;
-    m.receiveShadow = false;
-    // 밤에는 능선도 어두워져야 한다 — MeshBasicMaterial 은 빛을 받지 않으므로
-    // applyTime(pet3d.js)이 이 재질의 color 를 곱해 밤빛으로 낮춘다.
-    MV.ridgeMats = MV.ridgeMats || [];
-    MV.ridgeMats.push(m.material);
-    MV.far.add(m);
-    return m;
   }
 
   /**
@@ -1206,21 +1200,21 @@
   function buildNature() {
     // 강 — 서쪽 대각선(호수로 흘러든다) · 동쪽 대각선 (v4.1.1: 더 넓고 진한 물빛으로 —
     //  안개에 묻혀 실오라기처럼 보이던 것을 화면에서 강으로 읽히게)
-    waterLine([[-850,580],[-552,361],[-414,230],[-319,141],[-271,-12],[-226,-133],[-169,-239],[-89,-268]], 46);
+    // v5.8.1 — 서쪽 강은 윤슬호 어귀에서 수면 아래로 가라앉으며 자연스럽게 합류한다(네모난 절단면 제거).
+    waterLine([[-850,580],[-552,361],[-414,230],[-319,141],[-271,-12],[-226,-133],[-169,-239],[-89,-268]], 46, { intoLake: MV.WATER.lake });
     waterLine([[-230,208],[-278,277],[-383,305],[-540,352]],34);
     waterLine([[101,-294],[172,-285],[233,-239],[344,-123],[381,-45],[461,22],[560,88],[610,237],[594,416],[671,622]], 62);
 
-    // 먼 산맥 — 마을을 한 바퀴 감싸는 능선 세 겹(가까운 산 → 중간 산 → 먼 산)
-    mountainBand({ radius: 1100, count: 26, seg: 14, minH: 30, maxH: 74, sharp: 1.7, rough: 3, lowCol: 0x9ecd7c, highCol: 0x6b9a63, seed: 5 });
-    mountainBand({ radius: 1310, count: 22, seg: 14, minH: 58, maxH: 128, sharp: 1.75, rough: 4, lowCol: 0xa6c9bd, highCol: 0x567c8b, seed: 19 });
-    mountainBand({ radius: 1560, count: 20, seg: 16, minH: 92, maxH: 186, sharp: 1.8, rough: 5, lowCol: 0xb9d5de, highCol: 0x7493a8, seed: 37 });
+    // v5.8.1 — 예전 mountainBand() 원뿔 능선 세 겹은 없앴다(로켓 마을·철도를 뚫고 솟던 뾰족 산).
+    //  부드러운 바깥 언덕은 모든 도시·철도가 다 지어진 뒤 pet3d.js 가 MV.buildHills() 로 세운다.
 
     distantForest();
 
     // 호수 — 마을 북쪽 들판. 기본 시점에서 마을 바로 위로 보이고, 서쪽 강이 이 호수로 흘러든다.
     var L=MV.WATER.lake;
     buildLake(L.x,L.z,L.rx,L.rz);
-    waterLine([[-30,-211],[-21,-170],[-26,-145],[-6,-118]],16);
+    // v5.8.1 — 놀이공원(롤러코스터) 옆에서 4차선 도로를 비스듬히 가로질러 호수로 흘러들던
+    //  작은 파란 물줄기(waterLine [-30,-211]..[-6,-118])는 없앴다. 그 자리는 이제 잔디다.
 
     // 구름
     cloudPuff(-330, 150, -320, 30);
@@ -1230,6 +1224,172 @@
     cloudPuff(710, 320, 630, 32);
     cloudPuff(-70, 138, 470, 26);
   }
+
+
+  // ---------------------------------------------------------------- 바깥 언덕 (v5.8.1)
+  // v5.8.0 까지는 mountainBand() 가 원점 둘레 반지름 1100·1310·1560m 에 뾰족한 능선 띠 세 겹을
+  // 세웠다. 반지름 1100m 원은 로켓 마을(x 1018..1350)과 외곽 철도(x 1342) 한가운데를 지나서
+  // 어두운 뾰족 산이 마을·선로·강을 뚫고 솟았다. v5.8.1 은 그 원뿔 능선을 **전부 없애고**,
+  // 세 도시(해솔·미래시·로켓 마을) + 외곽 순환철도 + 4차선 도로 + 강·호수 + 솔빛산 **바깥**에만
+  // 부드럽고 낮은 둥근 언덕을 겹겹이 둘러 놓는다.
+  //  · 언덕마다 실제 선로·도로·강·호수·대지와의 거리를 재어, 보호 대상과 겹침이 0 임을 보장한다
+  //    (보수적으로 언덕의 가장 긴 반지름 R1 + 36m 여유).
+  //  · 지면 잔디와 어울리는 초록(밑) → 연한 연둣빛(위) 정점 색 그라디언트 + 약한 얼룩, 한 메시(그리기 1번).
+  var HILLS = null;
+  MV.HILL_CENTER = { x: 500, z: 180 };
+  MV.buildHills = function () {
+    if (HILLS) return HILLS;
+    var CENTER = MV.HILL_CENTER;
+    var guard = [];
+    function add(x, z, half) { guard.push([x, z, half || 0]); }
+    function seg(a, b, half, step) {
+      var L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      var n = Math.max(1, Math.ceil(L / (step || 24)));
+      for (var i = 0; i <= n; i++) add(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, half);
+    }
+    // 1) 외곽 순환철도 4,616.9m
+    if (MV.loop && MV.loop.pathSamples) MV.loop.pathSamples(720).forEach(function (p) { add(p[0], p[1], 14); });
+    // 2) 4차선 대순환 버스길
+    if (MV.busRouteInfo) {
+      var BL = MV.busRouteInfo.len;
+      for (var i = 0; i < 520; i++) { var bp = MV.busRouteInfo.at(i / 520 * BL); add(bp[0], bp[2], 12); }
+    }
+    // 3) 강(굽은 본강·서쪽 강·지류)과 윤슬호
+    (MV.WATER.lines || []).forEach(function (r) { seg(r.a, r.b, r.half + 8, 24); });
+    var LK = MV.WATER.lake;
+    if (LK) for (var k = 0; k < 96; k++) { var a2 = k / 96 * Math.PI * 2; add(LK.x + Math.cos(a2) * (LK.rx + 16), LK.z + Math.sin(a2) * (LK.rz + 14), 0); }
+    // 4) 해솔 대지 · 로켓 마을 대지 · 솔빛산
+    var G = MV.GROUND;
+    MV.roundedRectPoints(G.X0 - 4, G.X1 + 4, -G.Z - 4, G.Z + 4, G.R + 4, 14).forEach(function (p) { add(p[0], p[1], 8); });
+    var R = MV.rocket;
+    if (R) MV.roundedRectPoints(R.X0 - 4, R.X1 + 4, R.Z0 - 4, R.Z1 + 4, R.CORNER + 4, 14).forEach(function (p) { add(p[0], p[1], 8); });
+    for (var k2 = 0; k2 < 64; k2++) { var a3 = k2 / 64 * Math.PI * 2; add(80 + Math.cos(a3) * 146, 380 + Math.sin(a3) * 146, 0); }
+
+    function minGuard(x, z) {
+      var m = 1e9;
+      for (var i = 0; i < guard.length; i++) {
+        var g = guard[i];
+        var d = Math.hypot(x - g[0], z - g[1]) - g[2];
+        if (d < m) m = d;
+      }
+      return m;
+    }
+
+    var seed = 20261227;
+    function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    var MARGIN = 36;
+    // 세 겹 — 안쪽 낮은 구릉 → 가운데 → 바깥 먼 언덕(살짝 옅은 색)
+    //  색은 바깥 들판 잔디(albedo ≈ 0x69a83a)에 맞춰 진한 초록으로 — v5.8.1 초안의 옅은 크림빛은
+    //  직사광을 정면으로 받아 거의 흰색으로 떴다.
+    var rings = [
+      { n: 26, gap: 0,   rMin: 140, rMax: 270, hMin: 0.16, hMax: 0.27, elLo: 1.12, elHi: 1.42, low: 0x3a7521, high: 0x4f8f33 },
+      { n: 24, gap: 320, rMin: 200, rMax: 360, hMin: 0.17, hMax: 0.28, elLo: 1.20, elHi: 1.52, low: 0x397322, high: 0x4d8c33 },
+      { n: 20, gap: 680, rMin: 280, rMax: 460, hMin: 0.16, hMax: 0.26, elLo: 1.25, elHi: 1.55, low: 0x3f7a2a, high: 0x55963c }
+    ];
+    var hills = [];
+    rings.forEach(function (ring) {
+      for (var k = 0; k < ring.n; k++) {
+        var ang = (k + (rnd() - 0.5) * 1.1 + 0.5) / ring.n * Math.PI * 2;
+        var R1 = ring.rMin + rnd() * (ring.rMax - ring.rMin);   // 장축(접선 방향 — 능선처럼 길쭉하다)
+        var r2 = R1 / (ring.elLo + rnd() * (ring.elHi - ring.elLo));   // 단축(반지름 방향)
+        var need = R1 + MARGIN;                                 // 보수적 검사: 가장 긴 반지름 + 여유
+        var r = 900 + ring.gap + R1;
+        var cx, cz, d;
+        for (var tries = 0; tries < 48; tries++) {
+          cx = CENTER.x + Math.cos(ang) * r; cz = CENTER.z + Math.sin(ang) * r;
+          d = minGuard(cx, cz);
+          if (d >= need) break;
+          r += (need - d) + 3;
+        }
+        var H = R1 * (ring.hMin + rnd() * (ring.hMax - ring.hMin));
+        hills.push({ x: cx, z: cz, R: R1, r2: r2, H: H, ang: ang, low: ring.low, high: ring.high });
+      }
+    });
+
+    // 한 메시로 굽는다 — 정점 색 그라디언트(밑: 들판 잔디 → 위: 연한 연둣빛) + 약한 얼룩.
+    var pos = [], col = [], idx = [];
+    var cLow = new T.Color(), cHigh = new T.Color(), cTmp = new T.Color();
+    // 매끈한 코사인 돔(y = H·(1+cos πu)/2, u = r/R) — 밑동 기울기가 0 이라 지면과 같은 빛을 받으며
+    //  자연스럽게 잔디에 이어진다(구형 캡의 어두운 밑동 테두리 없음). 둘레를 ±10% 물결지어 가지런한
+    //  달걀 대신 굴곡 있는 구릉이 되게 하고, 능선도 완만하게 흔든다.
+    var SEG = 26, RING = 10;
+    for (var hi = 0; hi < hills.length; hi++) {
+      var h = hills[hi];
+      cLow.setHex(h.low); cHigh.setHex(h.high);
+      var ca = Math.cos(-h.ang), sa = Math.sin(-h.ang);
+      var vbase = pos.length / 3;
+      var ph1 = hi * 0.9, ph2 = hi * 1.7;
+      function hColor(wy, wn) {
+        var tt = Math.max(0, Math.min(1, wy / Math.max(1, h.H)));
+        var sm = tt * tt * (3 - 2 * tt);
+        cTmp.copy(cLow).lerp(cHigh, 0.15 + 0.85 * sm);
+        var nse = 0.94 + 0.12 * ((((wn * 73856093) ^ (hi * 19349663)) >>> 0) % 1000) / 1000;
+        return [Math.min(1, cTmp.r * nse), Math.min(1, cTmp.g * nse), Math.min(1, cTmp.b * nse)];
+      }
+      // 꼭짓점(정수리)
+      var cly = h.H + (Math.sin(h.x * 0.012 + ph1) + Math.cos(h.z * 0.015 + ph2)) * 0.02 * h.H;
+      pos.push(h.x, cly, h.z);
+      var cc = hColor(cly, 0); col.push(cc[0], cc[1], cc[2]);
+      for (var ri = 1; ri <= RING; ri++) {
+        var u = Math.sin((ri / RING) * Math.PI / 2);     // 0..1 — 가장자리에 촘촘히
+        var baseY = h.H * (0.5 + 0.5 * Math.cos(Math.PI * u));
+        for (var j = 0; j < SEG; j++) {
+          var th = j / SEG * Math.PI * 2;
+          var wv = 0.88 * (1 + 0.08 * Math.sin(2 * th + ph1) + 0.05 * Math.sin(3 * th + ph2));
+          var lx = Math.cos(th) * u * h.r2 * wv, lz = Math.sin(th) * u * h.R * wv;
+          var wx = lx * ca + lz * sa, wz = -lx * sa + lz * ca;
+          var ly = baseY + (Math.sin((h.x + wx) * 0.012 + ph1) + Math.cos((h.z + wz) * 0.015 + ph2)) * 0.07 * h.H * u * (1 - u) * 4;
+          if (ri === RING) ly = 0.02;                    // 밑동은 지면 잔디(y 0.01)에 살짝 얹는다
+          pos.push(h.x + wx, ly, h.z + wz);
+          var c2 = hColor(ly, ri * SEG + j); col.push(c2[0], c2[1], c2[2]);
+        }
+      }
+      // 정수리 삼각형
+      for (var j2 = 0; j2 < SEG; j2++) {
+        var p1 = vbase + 1 + j2, p2 = vbase + 1 + (j2 + 1) % SEG;
+        idx.push(vbase, p2, p1);
+      }
+      // 고리 사이 사각형
+      for (var r2i = 1; r2i < RING; r2i++) {
+        for (var j3 = 0; j3 < SEG; j3++) {
+          var a0 = vbase + 1 + (r2i - 1) * SEG + j3, a1 = vbase + 1 + (r2i - 1) * SEG + (j3 + 1) % SEG;
+          var b0 = a0 + SEG, b1 = a1 + SEG;
+          idx.push(a0, a1, b0, a1, b1, b0);
+        }
+      }
+    }
+    var geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    // 법선이 위(+y)를 향하도록 감기 순서를 확인한다.
+    var nrm = geo.attributes.normal, ny = 0;
+    for (var ni = 0; ni < nrm.count; ni += 7) ny += nrm.getY(ni);
+    if (ny < 0) {
+      for (var ti = 0; ti < idx.length; ti += 3) { var tmp = idx[ti + 1]; idx[ti + 1] = idx[ti + 2]; idx[ti + 2] = tmp; }
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+    }
+    var mesh = new T.Mesh(geo, new T.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }));
+    mesh.receiveShadow = false; mesh.castShadow = false;
+    mesh.name = 'outerHills';
+    MV.far.add(mesh);
+    HILLS = hills;
+    MV.hills = hills;
+    MV.hillsStats = { hills: hills.length, verts: pos.length / 3, tris: idx.length / 3, minH: Math.min.apply(null, hills.map(function (q) { return q.H; })), maxH: Math.max.apply(null, hills.map(function (q) { return q.H; })) };
+    MV.hillGuard = guard;
+    MV.hillClearance = function () {
+      var m = 1e9, who = -1, maxR = 0;
+      for (var i = 0; i < hills.length; i++) {
+        var h = hills[i], d = minGuard(h.x, h.z) - Math.max(h.R, h.r2);
+        if (d < m) { m = d; who = i; }
+        maxR = Math.max(maxR, Math.hypot(h.x - CENTER.x, h.z - CENTER.z) + h.R);
+      }
+      return { min: m, hill: who, count: hills.length, guard: guard.length, maxRadius: Math.round(maxR) };
+    };
+    return HILLS;
+  };
 
   // ---------------------------------------------------------------- 나무
   // 종류: round(둥근) · pine(뾰족) · blossom(꽃나무) · autumn(가을색)

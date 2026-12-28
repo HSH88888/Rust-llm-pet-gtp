@@ -371,8 +371,8 @@ public class PetHud {
             if (glue != null) glue.destination("fish");
         });
         addIconAuto("🧭", "지도와 목적지", iconSize, iconGap, v -> {
-            String[] places = {"전체 지도", "두 도시 전경", "🚆 순환선 상행 탑승 · 밀어서 창밖 보기", "🚆 순환선 하행 탑승 · 밀어서 창밖 보기", "순환선 윤슬호역", "순환선 미래시역", "순환선 솔빛산역", "🛳 유람선 탑승", "해솔항", "미래항", "솔빛사항", "미래시", "미래시 중앙공원", "새봄마을 건설 현장", "대통령 찾기", "미래시 생활시설", "미래시 테마 건물 10곳", "철도와 도로", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "수덕사", "솔빛산 전경", "정상 정자", "🚡 정상 곤돌라 (에코 헥사 콜로니 ↔ 솔빛산 정상)", "🚡 케이블카 탑승", "🚌 해솔 버스 차고지", "🚌 미래 버스 차고지"};
-            String[] keys = {"map", "twin", "loopUp", "loopDown", "loop0", "loop1", "loop2", "cruise", "port0", "port1", "port2", "mirae", "central", "spring", "president", "amenities", "landmarks", "rail", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "summitGondola", "cable", "busdepot0", "busdepot1"};
+            String[] places = {"전체 지도", "두 도시 전경", "🚆 순환선 상행 탑승 · 밀어서 창밖 보기", "🚆 순환선 하행 탑승 · 밀어서 창밖 보기", "순환선 윤슬호역", "순환선 미래시역", "순환선 로켓마을역", "순환선 하늘공항역", "순환선 솔빛산역", "🛳 유람선 탑승", "해솔항", "미래항", "솔빛사항", "미래시", "미래시 중앙공원", "새봄마을 건설 현장", "대통령 찾기", "미래시 생활시설", "미래시 테마 건물 10곳", "철도와 도로", "미래 연구단지", "교류 장부와 로봇 가족", "윤슬호", "낚시터", "해솔학교", "첨단개발 산업단지", "핵융합연구소", "해솔마을", "은빛성당", "새봄교회", "수덕사", "솔빛산 전경", "정상 정자", "🚡 정상 곤돌라 (에코 헥사 콜로니 ↔ 솔빛산 정상)", "🚡 케이블카 탑승", "🚌 해솔 버스 차고지", "🚌 미래 버스 차고지", "🏦 금융허브", "🏡 달빛 정원 마을", "✈ 하늘공항", "✈ 하늘공항 여객기 1호 탑승 (1인칭)", "✈ 하늘공항 여객기 2호 탑승 (1인칭)"};
+            String[] keys = {"map", "twin", "loopUp", "loopDown", "loop0", "loop1", "loop2", "loop3", "loop4", "cruise", "port0", "port1", "port2", "mirae", "central", "spring", "president", "amenities", "landmarks", "rail", "campus", "families", "lake", "fish", "school", "tech", "fusion", "east", "cathedral", "church", "temple", "mountain", "summit", "summitGondola", "cable", "busdepot0", "busdepot1", "hub", "district", "airport", "plane0", "plane1"};
             new android.app.AlertDialog.Builder(ctx).setTitle("어디로 갈까요?").setItems(places, (dialog, i) -> {
                 if ("president".equals(keys[i]) || "spring".equals(keys[i])) {
                     if (world == null || world.city == null) return;
@@ -1250,7 +1250,7 @@ public class PetHud {
             sub.setText(subLine);
             input.setHint(sel.name + "에게 말해 보세요...");
         }
-        // 이름표는 3D 머리 위 스프라이트가 그리므로 HUD 에서는 250개를 매번 measure 하지 않는다.
+        // 이름표는 3D 머리 위 스프라이트가 그리므로 HUD 에서는 300개를 매번 measure 하지 않는다.
         ensureLabels(snapshot.pets.size());
         refreshBubbleText();
         startFrameSync();

@@ -28,7 +28,7 @@
     DOME_R: 15.6, PLAZA_R: 28, RING_R: 92, GREENHOUSE_R: 101, GREENHOUSE_BODY: 2.4, GREENHOUSE_COUNT: 6,
     FOUNTAIN_OFFSET: 21.8, FOUNTAIN_R: 4.4, HUB_CAPSULE_R: 17.2, HUB_CAPSULE_S: 10.0, FLANK_ROCKET_A: 138 * Math.PI / 180, FLANK_ROCKET_R: 20.5, FLANK_ROCKET_BODY: 1.5,
     DOOR_OFFSET: 3.4, COUNT: 50,
-    TRAIN: [1066, -212],
+    TRAIN: [1190, -356],   // v5.9.8 — 새 외곽 철도 위 로켓마을역(로켓 마을 북쪽)
     // v5.9.3 — 🚡 장거리 정상 곤돌라: 에코 헥사 콜로니 서쪽 가장자리 승강장 ↔ 솔빛산 정상 승강장.
     //  (v5.8.0 의 짧은 평행식 곤돌라 (934,-150)↔(1056,-150) 은 없앴다.)
     GONDOLA_FROM: [1045, 114], GONDOLA_TO: [102, 377],
@@ -848,6 +848,181 @@
     }
     for (const s of [-1, 1]) cyl(parent, .16, .2, 4.2, WOOD, 964 + s * 2.6, 2.1, 462, { seg: 6 });
     M.textPlane(parent, ['🏦 금융허브', 'Financial Hub'], 7.4, 964, 4.1, 462, { color: '#fff', bg: '#123248', px: 84 });
+  }
+
+  // ── v5.9.8 🏡 금융허브 동쪽 신규 주거지 「달빛 정원 마을」 — rust-pet/src/district.rs 와 1:1 ─────────
+  //  · 중심 (1200,600) · 분수 공원(r 20) · 마당 5개(중심에서 72m · 72° 간격, 15° 시작) · 마당마다 집 10채 = 50채
+  //  · 입구 거리(허브 순환도로 동쪽 1025,590 → 마을 1112,590): 남쪽 상가 6칸 · 북쪽 차고·은행·수리소·충전 기둥
+  const D = {
+    CX: 1200, CZ: 600, CLUSTERS: 5, CLUSTER_R: 72, A0: 15 * Math.PI / 180, HPC: 10,
+    HOUSE_RING: 21, DOOR_OFFSET: 4, COURTYARD_R: 6.2, PARK_R: 20, FOUNTAIN_R: 3.6,
+    SHOP_X: [1042, 1055, 1068, 1081, 1094, 1107], SHOP_Z: 604,
+    GARAGE: [1052, 574], BANK: [1070, 574], TUNE: [1088, 574], CHARGE: [1108, 574],
+    AIRPORT_STATION: [1565, -21],
+    SHOP_NAMES: ['씽씽 장비', '뚝딱 건축', '포근 가구', '냠냠 마트', '달콤 카페', '번쩍 충전소']
+  };
+  function moonClusterAngle(c) { return D.A0 + (c % D.CLUSTERS) * tau / D.CLUSTERS; }
+  function moonClusterCenter(c) { const a = moonClusterAngle(c); return [D.CX + D.CLUSTER_R * Math.sin(a), D.CZ + D.CLUSTER_R * Math.cos(a)]; }
+  function moonAngle(k) { const c = Math.floor(k / D.HPC) % D.CLUSTERS, j = k % D.HPC; return moonClusterAngle(c) + Math.PI + (j + .5) * tau / D.HPC; }
+  function moonHome(k) { const p = moonClusterCenter(Math.floor(k / D.HPC)); const a = moonAngle(k); return [p[0] + D.HOUSE_RING * Math.sin(a), p[1] + D.HOUSE_RING * Math.cos(a)]; }
+  function moonDoor(k) { const p = moonClusterCenter(Math.floor(k / D.HPC)); const a = moonAngle(k); return [p[0] + (D.HOUSE_RING - D.DOOR_OFFSET) * Math.sin(a), p[1] + (D.HOUSE_RING - D.DOOR_OFFSET) * Math.cos(a)]; }
+
+  // ── v5.9.8 🛣️ 허브 연결 도로 3개 — 미래시 남쪽 순환도로 → 금융허브 순환도로(서 · 북동), 순환도로 동쪽 → 달빛 정원 마을 ──
+  const ROAD_W = { half: 4.0, edge: 3.45, center: .17 };
+  const HUB_ROADS = [
+    // 서쪽 연결로 — 미래시 남쪽 순환도로(671,124) → 강 동쪽을 따라 남하 → 금융허브 순환도로 서쪽(755,590)
+    [[671, 124], [680, 165], [690, 250], [701, 340], [712, 430], [726, 495], [742, 548], [755, 590]],
+    // 동쪽 연결로 — 미래시 동쪽 순환도로(833,62) → 남하 → 금융허브 순환도로 북동쪽(985,495)
+    [[833, 62], [852, 112], [874, 180], [900, 252], [932, 335], [960, 396], [980, 445], [988, 480], [985, 495]],
+    // 달빛 정원 마을 연결로 — 금융허브 순환도로 동쪽(1025,590) → 마을 입구(1112,590)
+    [[1022, 590], [1050, 589], [1082, 589], [1112, 590]]
+  ];
+  function buildHubRoads(zone) {
+    function paved(pts) {
+      const curve = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(p[0], 0, p[1])));
+      const sp = curve.getPoints(72).map(v => [v.x, v.z]);
+      const off = function (arr, o) {
+        return arr.map(function (p, i) {
+          const q = arr[Math.max(0, i - 1)], r = arr[Math.min(arr.length - 1, i + 1)];
+          const tx = r[0] - q[0], tz = r[1] - q[1], l = Math.hypot(tx, tz) || 1;
+          return [p[0] - tz / l * o, p[1] + tx / l * o];
+        });
+      };
+      M.ribbon(zone, sp, ROAD_W.half, .056, 0x566170, { rough: .92 });
+      M.ribbon(zone, sp, ROAD_W.half - .35, .062, 0x5d6b78, { rough: .9 });
+      for (const s of [-1, 1]) {
+        M.ribbon(zone, off(sp, s * ROAD_W.edge), .13, .069, 0xf4f2e8, { rough: .85 });
+        M.ribbon(zone, off(sp, s * ROAD_W.center), .075, .069, 0xf5c93f, { rough: .85 });
+      }
+    }
+    HUB_ROADS.forEach(paved);
+    // 연결로 안내판 2개(남쪽으로 가는 길목 — 북쪽을 본다)
+    for (const s of [-1, 1]) cyl(zone, .13, .17, 3.4, WOOD, 707 + s * 2.3, 1.7, 300, { seg: 6 });
+    M.textPlane(zone, ['🏦 금융허브'], 5.4, 707, 3.3, 300, { color: '#fff', bg: '#123248', px: 84, ry: Math.PI });
+    for (const s of [-1, 1]) cyl(zone, .13, .17, 3.4, WOOD, 962 + s * 2.3, 1.7, 372, { seg: 6 });
+    M.textPlane(zone, ['🏦 금융허브'], 5.4, 962, 3.3, 372, { color: '#fff', bg: '#123248', px: 84, ry: Math.PI });
+  }
+  // 철도 교각 자리 — 연결 도로·허브 순환도로·마을 입구 거리 위에는 기둥을 세우지 않는다(loop.js build 가 부른다).
+  M.pierClear = function (x, z, margin) {
+    const m = margin || 0;
+    for (const road of HUB_ROADS) {
+      for (let i = 0; i + 1 < road.length; i++) {
+        if (M.distToSeg(x, z, road[i][0], road[i][1], road[i + 1][0], road[i + 1][1]) < ROAD_W.half + m) return false;
+      }
+    }
+    if (Math.abs(Math.hypot(x - 890, z - 590) - 135) < 3.2 + m) return false;
+    if (x > 1028 && x < 1132 && z > 556 && z < 614) return false;
+    return true;
+  };
+  function buildMoonlightDistrict(zone) {
+    const CX = D.CX, CZ = D.CZ;
+    // (1) 중심 분수 공원 — 잔디 + 원형 석재 광장(r 20) + 금빛 테 + 분수 + 벤치·가로등·나무
+    const park = new T.Mesh(new T.CircleGeometry(1, 44), M.mat(GRASS2, { rough: .98 }));
+    park.rotation.x = -Math.PI / 2; park.position.set(CX, .02, CZ); park.scale.set(D.PARK_R + 6, D.PARK_R + 6, 1);
+    park.castShadow = false; park.receiveShadow = true; zone.add(park);
+    cyl(zone, D.PARK_R, D.PARK_R + .5, .22, 0xe9e4d6, CX, .11, CZ, { seg: 48 });
+    const pr = new T.Mesh(new T.TorusGeometry(D.PARK_R - 1.4, .24, 6, 48), M.mat(GOLD));
+    pr.rotation.x = Math.PI / 2; pr.position.set(CX, .24, CZ); pr.castShadow = false; zone.add(pr);
+    cyl(zone, D.FOUNTAIN_R + .5, D.FOUNTAIN_R + .8, .42, 0xdcd6c6, CX, .3, CZ, { seg: 28 });
+    cyl(zone, D.FOUNTAIN_R, D.FOUNTAIN_R, .28, null, CX, .48, CZ, { seg: 28, material: M.mat(0x6fc9e8, { rough: .15, metal: .1 }) });
+    const fr = new T.Mesh(new T.TorusGeometry(D.FOUNTAIN_R + .1, .16, 6, 28), M.mat(GOLD));
+    fr.rotation.x = Math.PI / 2; fr.position.set(CX, .62, CZ); fr.castShadow = false; zone.add(fr);
+    cyl(zone, .6, 1.0, 1.2, 0xe6e0d0, CX, .95, CZ, { seg: 12 });
+    cyl(zone, .22, .5, 2.6, null, CX, 2.6, CZ, { seg: 8, material: M.mat(0x8fd3e4, { rough: .2 }) });
+    M.sph(zone, .42, GOLD, CX, 4.1, CZ, { wseg: 8, hseg: 6 });
+    for (let i = 0; i < 6; i++) {
+      const a = i * tau / 6 + .26;
+      box(zone, .32, .03, D.PARK_R - 8.2, 0xf3eadc, CX + Math.sin(a) * (D.PARK_R + 7.6) / 2, .235, CZ + Math.cos(a) * (D.PARK_R + 7.6) / 2, { ry: a, shadow: false });
+    }
+    for (let i = 0; i < 5; i++) { const a = i * tau / 5 + .52; gardenBench(zone, CX + Math.sin(a) * (D.PARK_R - 4.2), CZ + Math.cos(a) * (D.PARK_R - 4.2), a + Math.PI); }
+    for (let i = 0; i < 6; i++) { const a = i * tau / 6 + .1; streetLamp(zone, CX + Math.sin(a) * (D.PARK_R - 1.2), CZ + Math.cos(a) * (D.PARK_R - 1.2)); }
+    M.ribbon(zone, circlePoints(CX, CZ, D.PARK_R + 3.4, 64), 1.8, .09, 0xf3ead6, { closed: true, rough: .95 });
+    // (2) 마당 5개 — 정원(r 6.2) + 집 10채
+    for (let c = 0; c < D.CLUSTERS; c++) {
+      const pc = moonClusterCenter(c), px = pc[0], pz = pc[1], ca = moonClusterAngle(c);
+      const lawn = new T.Mesh(new T.CircleGeometry(1, 36), M.mat(GRASS2, { rough: .98 }));
+      lawn.rotation.x = -Math.PI / 2; lawn.position.set(px, .024, pz); lawn.scale.set(30.5, 30.5, 1);
+      lawn.castShadow = false; lawn.receiveShadow = true; zone.add(lawn);
+      // 공원 ↔ 마당 길 (마당 입구 = 마을 중심 쪽)
+      const gx = CX + (D.PARK_R + 3.4) * Math.sin(ca), gz = CZ + (D.PARK_R + 3.4) * Math.cos(ca);
+      const hx = px - 10.4 * Math.sin(ca), hz = pz - 10.4 * Math.cos(ca);
+      M.ribbon(zone, [[gx, gz], [(gx + hx) / 2, (gz + hz) / 2], [hx, hz]], 1.9, .085, 0xf3ead6, { rough: .95 });
+      // 마당 정원 — 돌 테 + 하늘빛 연못 + 금빛 테 + 꽃
+      cyl(zone, D.COURTYARD_R + .5, D.COURTYARD_R + .7, .24, 0xe3dccb, px, .12, pz, { seg: 28 });
+      cyl(zone, D.COURTYARD_R - 1.2, D.COURTYARD_R - 1.2, .24, null, px, .22, pz, { seg: 24, material: M.mat(0x6fc9e8, { rough: .15, metal: .1 }) });
+      const cr = new T.Mesh(new T.TorusGeometry(D.COURTYARD_R - .4, .16, 6, 28), M.mat(GOLD));
+      cr.rotation.x = Math.PI / 2; cr.position.set(px, .3, pz); cr.castShadow = false; zone.add(cr);
+      cyl(zone, 1.4, 1.7, .5, 0xdcd6c6, px, .42, pz, { seg: 14 });
+      M.flowers(zone, px, pz, 1.25, 14, [0xffb3d1, 0xfff2a3, 0xffffff, 0xd7b3ff], 41 + c);
+      M.ribbon(zone, circlePoints(px, pz, 10.6, 36), 1.35, .095, 0xf3ead6, { closed: true, rough: .95 });
+      // 입구 양쪽 가로등 2 + 정원 안내판 + 벤치 2 + 나무 3
+      const cin = ca + Math.PI;
+      M.textPlane(zone, ['달빛 ' + (c + 1) + '정원'], 2.8, px + Math.sin(cin) * 12.2, 2.3, pz + Math.cos(cin) * 12.2, { color: '#fff', bg: '#123248', px: 76, ry: cin });
+      for (const s of [-1, 1]) streetLamp(zone, px + Math.sin(cin + s * .34) * 12.8, pz + Math.cos(cin + s * .34) * 12.8);
+      gardenBench(zone, px + Math.sin(ca + 1.0) * 12.9, pz + Math.cos(ca + 1.0) * 12.9, ca + 1.0 + Math.PI);
+      gardenBench(zone, px + Math.sin(ca - 1.0) * 12.9, pz + Math.cos(ca - 1.0) * 12.9, ca - 1.0 + Math.PI);
+      for (const da of [-.5, 2.1, 4.2]) {
+        const ta = ca + da;
+        treeLow(zone, px + Math.sin(ta) * 13.8, pz + Math.cos(ta) * 13.8, .85, (c + Math.round(Math.abs(da) * 10)) % 2 === 0, 0x5fae5a);
+      }
+      // 집 10채 — 입구에서 ±18° 비켜 36° 간격, 문이 마당 정원을 본다
+      for (let j = 0; j < D.HPC; j++) {
+        const k = c * D.HPC + j, h = moonHome(k), a = moonAngle(k);
+        const g = group(zone, h[0], 0, h[1], a + Math.PI);
+        buildHouse(g, k, (k * 3 + c) % 5);
+      }
+    }
+    // (3) 입구 거리 — 허브 순환도로 동쪽(1025,590) → 입구 광장(1112,590) → 공원 서쪽(1183,600)
+    M.ribbon(zone, [[1112, 590], [1136, 591], [1156, 594], [1174, 597], [1183, 600]], 3.2, .095, 0xe9e2d2, { rough: .95 });
+    cyl(zone, 7.0, 7.4, .16, STONE, 1112, .08, 590, { seg: 28 });
+    // 상가 6칸 — 입구 거리 남쪽(진열창이 북쪽 거리를 본다)
+    const stallCols = [0xf4d27a, 0xf2a58c, 0x9bb8ea, 0x98d8d6, 0xefb0c8, 0xc9a8e6];
+    for (let s = 0; s < 6; s++) {
+      const sx = D.SHOP_X[s], sz = D.SHOP_Z + .3;
+      const col = stallCols[s];
+      box(zone, 8.8, .18, 5.0, 0xe9e1cf, sx, .09, sz + .6);
+      box(zone, 8.2, 3.1, 4.2, 0xfbf6ea, sx, 1.73, sz + .3);
+      box(zone, 8.7, .24, 4.6, col, sx, 3.36, sz + .3);
+      box(zone, 5.6, 1.9, .12, 0x86c5d8, sx - .9, 1.9, sz - 1.83, { shadow: false });
+      for (const ox of [-3.75, 1.95, -.9]) box(zone, .13, 1.9, .16, 0xfaf4e6, sx + ox, 1.9, sz - 1.86, { shadow: false });
+      box(zone, 1.5, 2.3, .16, 0x2f5878, sx + 3.0, 1.5, sz - 1.86);
+      box(zone, 2.6, .9, .7, null, sx - 1.2, .55, sz - 2.35, { material: M.mat(col, { rough: .85 }) });
+      for (let st = 0; st < 5; st++) box(zone, 8.6 / 5 * .96, .07, 1.5, st % 2 ? col : 0xfaf4e6, sx - 4.3 + (st + .5) * 8.6 / 5, 3.18, sz - 2.65, { rx: .22, shadow: false });
+      M.textPlane(zone, [D.SHOP_NAMES[s]], 4.4, sx, 3.92, sz - 1.92, { color: '#fffaf0', bg: 'rgba(30,52,66,0.82)', px: 88, ry: Math.PI });
+      for (const ox of [-3.4, 3.4]) cyl(zone, .05, .05, .3, 0x8a9199, sx + ox, 2.9, sz - 2.35, { seg: 5 });
+      cyl(zone, .32, .27, .42, 0xd8c8a8, sx + 3.0, .3, sz - 2.5, { seg: 8 });
+      M.sph(zone, .36, 0x63b262, sx + 3.0, .78, sz - 2.5, { wseg: 7, hseg: 5 });
+    }
+    // 입구 거리 북쪽 시설 — 차고 · 은행 · 수리소 · 충전 기둥(문이 남쪽 거리를 본다)
+    function kiosk(cx, cz, w, d, h, wall, roof, label) {
+      box(zone, w + .8, .16, d + .8, 0xe9e1cf, cx, .08, cz);
+      box(zone, w, h, d, wall, cx, h / 2 + .15, cz);
+      box(zone, w + .5, .22, d + .5, roof, cx, h + .3, cz);
+      box(zone, w * .5, .9, .1, 0x86c5d8, cx - w * .16, 1.55, cz + d / 2 + .02, { shadow: false });
+      box(zone, w * .18, 1.9, .12, 0x2f5878, cx + w * .3, 1.1, cz + d / 2 + .04);
+      M.textPlane(zone, [label], Math.min(w * .92, 6.4), cx, h + .78, cz + d / 2 * .5, { color: '#fff', bg: '#123248', px: 84 });
+      for (const ox of [-w * .42, w * .42]) cyl(zone, .05, .05, .3, 0x8a9199, cx + ox, 2.85, cz + d / 2 + .5, { seg: 5 });
+    }
+    kiosk(D.GARAGE[0], D.GARAGE[1], 8.0, 4.4, 3.4, 0xdbe3ea, 0x5c7a9e, '🚗 차고');
+    kiosk(D.BANK[0], D.BANK[1], 6.4, 4.4, 3.2, 0xf3eee2, 0xc9a86a, '🏦 은행');
+    kiosk(D.TUNE[0], D.TUNE[1], 8.0, 4.4, 3.4, 0xe6dfd0, 0x8b6f52, '🛠 수리소');
+    cyl(zone, 1.6, 1.8, .22, 0xe3dccb, D.CHARGE[0], .11, D.CHARGE[1], { seg: 18 });
+    cyl(zone, .45, .55, 2.6, 0xf3eee2, D.CHARGE[0], 1.4, D.CHARGE[1], { seg: 12 });
+    M.sph(zone, .42, 0x5fd6ff, D.CHARGE[0], 2.9, D.CHARGE[1], { wseg: 10, hseg: 7, material: M.mat(0x6fd8ff, { emissive: 0x2aa9e0, emissiveIntensity: 1.1, rough: .35 }) });
+    box(zone, 1.8, .18, 3.0, 0x3d8fd6, D.CHARGE[0], 3.05, D.CHARGE[1], { shadow: false });
+    M.textPlane(zone, ['⚡ 충전'], 2.4, D.CHARGE[0], 3.72, D.CHARGE[1] + 1.1, { color: '#fff', bg: '#123248', px: 80 });
+    // 가로등(입구 거리 양쪽) · 마을 둘레 나무 10그루
+    for (const lx of [1040, 1064, 1088]) streetLamp(zone, lx, 583.6);
+    for (const lx of [1048, 1076, 1104]) streetLamp(zone, lx, 596.4);
+    for (let i = 0; i < 12; i++) {
+      const a = i * tau / 12 + .29;
+      const tx = CX + Math.sin(a) * 108, tz = CZ + Math.cos(a) * 108;
+      if (tx < 1126 && tz > 566 && tz < 616) continue;   // 서쪽 입구 길은 비운다
+      treeLow(zone, tx, tz, .8 + (i % 3) * .1, i % 2 === 0, i % 3 ? 0x4f9c52 : 0x5fae5a);
+    }
+    // 마을 안내판 — 입구 길 남쪽
+    for (const s of [-1, 1]) cyl(zone, .14, .18, 3.8, WOOD, 1033 + s * 2.3, 1.9, 599.4, { seg: 6 });
+    M.textPlane(zone, ['🏡 달빛 정원 마을'], 6.6, 1033, 3.7, 599.4, { color: '#fff', bg: '#123248', px: 84, ry: -Math.PI / 2 });
   }
 
   // ── v5.9.7 ✈️ 하늘공항 — 동쪽 평지(외곽 철도 동쪽 · 바깥 둥근 언덕 서쪽) ──────────────────────
@@ -1737,6 +1912,12 @@
     buildAirport(zoneF);
     M.bakeStatic(zoneF, []);
 
+    // 9) v5.9.8 — 🏡 금융허브 동쪽 달빛 정원 마을 + 연결 도로 3개 → 정적 1덩어리
+    const zoneG = group(far, 0, 0, 0, 0);
+    buildHubRoads(zoneG);
+    buildMoonlightDistrict(zoneG);
+    M.bakeStatic(zoneG, []);
+
     // 6) 움직이는 것들 — 재사용 부스터 · 불꽃 · 연기 · 빔 · 곤돌라 캐빈
     booster = makeBooster();
     const f = buildFlame(); flame = f.fg; flameCore = f.core;
@@ -1899,6 +2080,11 @@
   M.airportSetTime = function (t) { airportOverride = (t === null || t === undefined) ? null : t; if (airportPlanes.length) updateAirplanes(curAir, 0); return airportOverride; };
   M.airportPathSamples = function (n) { const nn = n || 360, o = []; for (let i = 0; i < nn; i++) { const s = AIR_PATH.L * i / nn, p = AIR_PATH.posAt(s); o.push([p[0], AIR_PATH.altAt(s), p[1], AIR_PATH.name[p[2]]]); } return o; };
   M.airportLiveries = ['하늘파랑', '산호빛'];
+  // v5.9.8 — 🏡 달빛 정원 마을 · 연결 도로 검사용 접근점
+  M.district = D;
+  M.districtHomes = function (k) { return moonHome(k); };
+  M.districtDoors = function (k) { return moonDoor(k); };
+  M.hubRoads = HUB_ROADS;
   M.rocketBoosterAt = function () { return booster ? { x: booster.position.x, y: booster.position.y, z: booster.position.z } : null; };
   M.gondolaCabinAt = function (k) { const g = cabins[k]; return g ? { x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y } : null; };
 })(window.MV, window.THREE);

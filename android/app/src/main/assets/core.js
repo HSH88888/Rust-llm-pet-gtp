@@ -1606,7 +1606,7 @@
       var n = Math.max(1, Math.ceil(L / (step || 24)));
       for (var i = 0; i <= n; i++) add(a[0] + (b[0] - a[0]) * i / n, a[1] + (b[1] - a[1]) * i / n, half);
     }
-    // 1) 외곽 순환철도 4,616.9m
+    // 1) 외곽 순환철도 (v5.9.8 큰 대순환 — 지도 pathSamples 가 실제 길이를 따라간다)
     if (MV.loop && MV.loop.pathSamples) MV.loop.pathSamples(720).forEach(function (p) { add(p[0], p[1], 14); });
     // 2) 4차선 대순환 버스길
     if (MV.busRouteInfo) {
@@ -1637,6 +1637,11 @@
     var R = MV.rocket;
     if (R) MV.roundedRectPoints(R.X0 - 4, R.X1 + 4, R.Z0 - 4, R.Z1 + 4, R.CORNER + 4, 14).forEach(function (p) { add(p[0], p[1], 8); });
     for (var k2 = 0; k2 < 64; k2++) { var a3 = k2 / 64 * Math.PI * 2; add(80 + Math.cos(a3) * 146, 380 + Math.sin(a3) * 146, 0); }
+    // v5.9.8 — 금융허브 순환도로(r 150) · 달빛 정원 마을(중심 1200,600 · 반지름 102m) · 하늘공항 부지 · 허브 연결 도로 3개
+    for (var k3 = 0; k3 < 48; k3++) { var a4 = k3 / 48 * Math.PI * 2; add(890 + Math.cos(a4) * 150, 590 + Math.sin(a4) * 150, 0); }
+    for (var k4 = 0; k4 < 48; k4++) { var a5 = k4 / 48 * Math.PI * 2; add(1200 + Math.cos(a5) * 102, 600 + Math.sin(a5) * 102, 0); }
+    for (var ax = 1352; ax <= 1612; ax += 26) { for (var az = -282; az <= 100; az += 24) { add(ax, az, 6); } }
+    if (MV.hubRoads) MV.hubRoads.forEach(function (rd) { for (var i = 0; i + 1 < rd.length; i++) seg(rd[i], rd[i + 1], 8, 24); });
 
     function minGuard(x, z) {
       var m = 1e9;

@@ -2425,7 +2425,7 @@ pub enum DealKind {
     King,
     /// v5.5.0 — 일일 스탬프 릴레이 보너스 (공장 금고 → 달성자)
     Stamp,
-    /// v5.8.0 — 로켓 발사 수익 균등 배당 (하루 1억 원 → 250명 × 40만 원)
+    /// v5.8.0 — 로켓 발사 수익 균등 배당 (하루 1억 원 → 300명 × 333,333원)
     Rocket,
 }
 
@@ -2525,7 +2525,7 @@ pub struct Deal {
 }
 
 /// 장부를 몇 줄까지 들고 있을지(저장도 이만큼).
-pub const LEDGER_KEEP: usize = 420; // v5.8.0 — 로켓 균등 배당 250줄이 하루치 장부를 밀어내지 않게
+pub const LEDGER_KEEP: usize = 480; // v5.8.0 — 로켓 균등 배당 300줄(v5.9.8)이 하루치 장부를 밀어내지 않게
 
 /// 가게별 장사 기록.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

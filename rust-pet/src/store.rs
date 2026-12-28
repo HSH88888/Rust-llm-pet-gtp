@@ -222,11 +222,13 @@ fn migrate_12(k: usize) -> usize {
     }
 }
 
-/// 저장 버전이 담는 로봇 수 — v17 부터 250마리(로켓 마을 +50), v12~v16 은 200, v11 은 100,
-/// v10 은 33, v6~v9 는 15, v3~v5 는 12, v1~v2 는 10.
+/// 저장 버전이 담는 로봇 수 — v19 부터 300마리(금융허브 동쪽 +50), v17~v18 은 250(로켓 마을 +50),
+/// v12~v16 은 200, v11 은 100, v10 은 33, v6~v9 는 15, v3~v5 는 12, v1~v2 는 10.
 pub fn stored_pet_count(version: u32) -> usize {
-    if version >= 17 {
+    if version >= 19 {
         ACTOR_COUNT
+    } else if version >= 17 {
+        250
     } else if version >= 12 {
         crate::east::FIRST + crate::east::PEOPLE.len()
     } else if version == 11 {
@@ -630,10 +632,45 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
             p.home_z = home_z;
             p.at_home = at_home;
         }
+        // v5.9.8 — 금융허브 동쪽 달빛 정원 마을 주민(250~299)의 보금자리는 새 50채 현관 좌표로 둔다.
+        // (v18 이하 저장에는 이 50마리가 없어 새로 World::new() 기본값으로 합류한다.)
+        if tgt >= crate::district::FIRST {
+            let k = tgt - crate::district::FIRST;
+            let (dx, dz) = crate::district::door(k);
+            let yaw = crate::district::angle(k) + std::f32::consts::PI;
+            p.home_x = dx;
+            p.home_z = dz;
+            p.home_yaw = yaw;
+            let pos_ok = crate::district::on_district(p.pos[0], p.pos[2])
+                && !crate::district::blocked(p.pos[0], p.pos[2]);
+            if p.at_home || !pos_ok {
+                let (tx, tz) = if p.at_home {
+                    (dx, dz)
+                } else {
+                    let mut best = (dx, dz);
+                    let mut bd = f32::MAX;
+                    for j in 0..crate::district::COUNT {
+                        let (ax, az) = crate::district::door(j);
+                        let d = (ax - pos[0]).powi(2) + (az - pos[2]).powi(2);
+                        if d < bd {
+                            bd = d;
+                            best = (ax, az);
+                        }
+                    }
+                    best
+                };
+                p.pos = [tx, 0.0, tz];
+                p.target = p.pos;
+                p.vel = [0.0; 3];
+                p.yaw = p.home_yaw;
+                p.path.clear();
+                p.path_goal = (tx, tz);
+            }
+        }
         // v5.8.2 — 로켓 마을 주거 단지가 에코 헥사 콜로니로 바꿘다. 로켓 주민(200~249)의 보금자리는
         // 새 50채 현관 좌표로 옮기고, 예전 고리 배치(v5.8.0~5.8.1)에서 저장된 자리가 새 연못·돔·집 안이면
         // 가장 가까운 새 현관으로 부드럽게 옮긴다(잔고·상태·가구 그대로, v17 형식은 그대로).
-        if tgt >= crate::rocket::FIRST {
+        if tgt >= crate::rocket::FIRST && tgt < crate::district::FIRST {
             let k = tgt - crate::rocket::FIRST;
             let (dx, dz) = crate::rocket::door(k);
             let yaw = crate::rocket::angle(k) + std::f32::consts::PI;

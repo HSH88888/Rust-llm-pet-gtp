@@ -449,7 +449,7 @@ impl Brain {
             }
         }
         let needle = normalize(text);
-        let rb = robot.map(|r| r as u8);
+        let rb = robot.map(|r| r as u16);   // v5.9.8 — 300마리: 로봇 번호 u16
         if let Some(slot) = self.taught.iter_mut().find(|t| t.text == needle && t.robot == rb) {
             slot.state = state as u16;
         } else {

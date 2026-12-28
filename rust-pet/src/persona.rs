@@ -211,6 +211,16 @@ pub fn roster() -> Vec<Persona> {
         m[(n * 3 + n / 5) % 6] += 0.16;
         people.push(p(name, kind, m));
     }
+    // v5.9.8 — 금융허브 동쪽 달빛 정원 마을 자율 주민 50명.
+    for (k, &(name, kind, _)) in crate::district::PEOPLE.iter().enumerate() {
+        let mut m = [0.0; EXPERTS];
+        let n = k;
+        let job = [3, 0, 4, 2, 5, 1, 3, 4, 0, 2][n % 10];
+        m[job] += 0.50;
+        m[[1, 3, 5, 0, 4, 2, 3, 5, 1, 0][n / 10]] += 0.34;
+        m[(n * 5 + n / 5) % 6] += 0.16;
+        people.push(p(name, kind, m));
+    }
     people
 }
 

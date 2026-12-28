@@ -6,13 +6,14 @@
 //! ```
 //!
 //! 판 1 파일(친밀도 행렬이 없던 것)도 그대로 연다 — 없는 행렬은 0(서로 모르는 사이)으로 읽는다.
+//! 판 3 (v5.9.8) — 가르친 문장의 로봇 번호를 u16 으로 넓혔다(달빛 정원 마을 250~299 포함 300마리).
 
 use crate::engram::Engram;
 use crate::model::{Config, Model, EXPERTS};
 
 pub const MAGIC: &[u8; 8] = b"RLLMBRN1";
-/// 지금 쓰는 판. 2 = 친밀도 행렬(`Classroom.affinity`)을 함께 저장.
-pub const VERSION: u32 = 2;
+/// 지금 쓰는 판. 2 = 친밀도 행렬(`Classroom.affinity`)을 함께 저장, 3 = 로봇 번호 u16(v5.9.8 300마리).
+pub const VERSION: u32 = 3;
 /// 읽을 수 있는 가장 오래된 판.
 pub const VERSION_MIN: u32 = 1;
 
@@ -21,7 +22,8 @@ pub const VERSION_MIN: u32 = 1;
 pub struct Taught {
     pub text: String,
     pub state: u16,
-    pub robot: Option<u8>,
+    /// v5.9.8 — 300마리(0..299)를 담도록 u16 (판 2 이하 파일은 u8 로 읽는다).
+    pub robot: Option<u16>,
 }
 
 pub struct Saved {
@@ -121,7 +123,11 @@ pub fn encode(s: &Saved) -> Vec<u8> {
     }
     put_u32(&mut out, s.taught.len() as u32);
     for t in &s.taught {
-        out.push(t.robot.unwrap_or(255));
+        if VERSION >= 3 {
+            out.extend_from_slice(&t.robot.unwrap_or(u16::MAX).to_le_bytes());
+        } else {
+            out.push(t.robot.map(|r| r as u8).unwrap_or(255));
+        }
         out.extend_from_slice(&t.state.to_le_bytes());
         put_u32(&mut out, t.text.len() as u32);
         out.extend_from_slice(t.text.as_bytes());
@@ -167,7 +173,8 @@ pub fn decode(bytes: &[u8]) -> Option<Saved> {
         m.engram = Engram::dequantize(r.take(n)?)?;
     }
     let np = r.u32()? as usize;
-    if np > 256 {
+    // v5.9.8 — 로봇 300마리(성격 기울기 300줄) + 여유. 예전 256 상한은 300마리 뇌 저장을 거부했다.
+    if np > 1024 {
         return None;
     }
     let mut learned = Vec::with_capacity(np);
@@ -184,15 +191,21 @@ pub fn decode(bytes: &[u8]) -> Option<Saved> {
     }
     let mut taught = Vec::with_capacity(nt);
     for _ in 0..nt {
-        let robot = r.u8()?;
+        let robot = if version >= 3 {
+            let v = r.u16()?;
+            if v == u16::MAX { None } else { Some(v) }
+        } else {
+            let v = r.u8()?;
+            if v == 255 { None } else { Some(v as u16) }
+        };
         let state = r.u16()?;
         let len = r.u32()? as usize;
         let text = String::from_utf8(r.take(len)?.to_vec()).ok()?;
-        taught.push(Taught { text, state, robot: if robot == 255 { None } else { Some(robot) } });
+        taught.push(Taught { text, state, robot });
     }
     let affinity = if version >= 2 {
         let n = r.u32()? as usize;
-        if n > 256 {
+        if n > 1024 {
             return None;
         }
         r.square(n)?
@@ -264,6 +277,16 @@ mod tests {
         // 판 2 의 친밀도 부분 = 행 수 u32 + 16행 × (길이 u32 + 16값 × 4바이트)
         let aff_len = 4 + 16 * (4 + 16 * 4);
         bytes.truncate(bytes.len() - aff_len);
+        // v5.9.8 — 판 3 은 로봇 번호 u16, 판 1·2 는 u8: 가르친 문장 하나의 로봇 번호(FF FF)를 FF 한 바이트로 줄인다.
+        let needle = "잘 자".as_bytes();
+        let text_at = bytes.windows(needle.len()).position(|w| w == needle).expect("가르친 문장");
+        let cut = text_at - 8;   // 로봇 u16(2) + 상태 u16(2) + 길이 u32(4)
+        assert_eq!(&bytes[cut..cut + 2], &[0xFF, 0xFF]);
+        let mut v1 = Vec::new();
+        v1.extend_from_slice(&bytes[..cut]);
+        v1.push(0xFF);
+        v1.extend_from_slice(&bytes[cut + 2..]);
+        let mut bytes = v1;
         bytes[8..12].copy_from_slice(&1u32.to_le_bytes()); // 판 번호를 1 로
         let back = decode(&bytes).expect("판 1 파일을 읽어야 한다");
         assert_eq!(back.model.cfg, Config::FULL);

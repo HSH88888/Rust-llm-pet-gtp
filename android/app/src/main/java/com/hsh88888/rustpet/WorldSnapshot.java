@@ -48,7 +48,7 @@ public final class WorldSnapshot {
 
     // ---- v5.5.0 무상교통 · 버스 기사 · 이동왕 · 자산 격차
     public Transit transit = new Transit();
-    // ---- v5.8.0 🚀 재사용 로켓 · 로켓 마을(250마리 · 하루 1억 원 균등 배당 1인당 40만 원)
+    // ---- v5.8.0 🚀 재사용 로켓 · 로켓 마을(v5.9.8 300마리 · 하루 1억 원 균등 배당 1인당 333,333원 + 나머지 100원)
     public Rocket rocket = new Rocket();
 
     /** 로켓 발사 상태·수익·균등 배당. */
@@ -56,7 +56,7 @@ public final class WorldSnapshot {
         public String phase = "idle", label = "";
         public float progress, untilIgnition;
         public long launches, dailyRevenue, revenueTotal, each, lastEach, dividendTotal, lastTotal, lastDay = -1;
-        public int count = 250, residents = 50;
+        public int count = 300, residents = 100;
         public String miraeRole = "재사용 로켓 부스터 재정비 · 배터리 충전 · 부품 연구";
     }
     public float wealthRatioTop10Bot10 = 1f;
@@ -272,13 +272,13 @@ public final class WorldSnapshot {
         r.launches = MiniJson.l(rk.get("launches"), 0L);
         r.dailyRevenue = MiniJson.l(rk.get("dailyRevenue"), 100000000L);
         r.revenueTotal = MiniJson.l(rk.get("revenueTotal"), 0L);
-        r.each = MiniJson.l(rk.get("each"), 400000L);
+        r.each = MiniJson.l(rk.get("each"), 333333L);
         r.lastEach = MiniJson.l(rk.get("lastEach"), 0L);
         r.dividendTotal = MiniJson.l(rk.get("dividendTotal"), 0L);
         r.lastTotal = MiniJson.l(rk.get("lastTotal"), 0L);
         r.lastDay = MiniJson.l(rk.get("lastDay"), -1L);
-        r.count = MiniJson.i(rk.get("count"), 250);
-        r.residents = MiniJson.i(rk.get("residentCount"), 50);
+        r.count = MiniJson.i(rk.get("count"), 300);
+        r.residents = MiniJson.i(rk.get("residentCount"), 100);
         r.miraeRole = MiniJson.str(rk.get("miraeRole"), r.miraeRole);
         for (Object o : MiniJson.asArray(tr.get("top"))) t.top.add(king(o));
         for (Object o : MiniJson.asArray(tr.get("last"))) t.last.add(king(o));
@@ -457,7 +457,7 @@ public final class WorldSnapshot {
         return out;
     }
 
-    /** v5.8.0 — 🚀 재사용 로켓 발사 상태 · 하루 1억 원 수익 · 250명 완전 균등 배당(1인당 40만 원) · 미래시 역할 · 교통 3종(v5.8.1). */
+    /** v5.8.0 — 🚀 재사용 로켓 발사 상태 · 하루 1억 원 수익 · 300명 완전 균등 배당(v5.9.8) · 미래시 역할 · 교통 · 달빛 정원 마을. */
     public List<String> rocketRows() {
         List<String> out = new ArrayList<>();
         Rocket r = rocket;
@@ -476,9 +476,9 @@ public final class WorldSnapshot {
         out.add("🚀 로켓 발사 수익 — 오늘 " + WorldPet.won(r.dailyRevenue) + " 원 · 누계 " + WorldPet.won(r.revenueTotal) + " 원");
         out.add("🚀 균등 배당 — " + r.count + "명 전원 완전 동등 · 1인당 오늘 " + WorldPet.won(r.each)
                 + " 원 · 지난 배당 " + WorldPet.won(r.lastEach) + " 원 · 누계 " + WorldPet.won(r.dividendTotal) + " 원");
-        out.add("👥 로켓 마을 자율 주민 " + r.residents + "명 합류 — 총 " + pets.size() + "마리 생활");
+        out.add("👥 자율 주민 " + r.residents + "명 합류(로켓 마을 50 + 금융허브 동쪽 달빛 정원 마을 50) — 총 " + pets.size() + "마리 생활");
         out.add("🛠️ 미래시 연구단지 — " + r.miraeRole);
-        out.add("🚉 교통 3종 — 로켓마을역(외곽 순환열차) · 해솔 정상 곤돌라 6대(에코 헥사 콜로니 ↔ 솔빛산 정상) · 자율주행 4차선 버스 정류장");
+        out.add("🚉 교통 — 외곽 순환열차 5역(윤슬호역·미래시역·로켓마을역·하늘공항역·솔빛산역) · 해솔 정상 곤돌라 6대(에코 헥사 콜로니 ↔ 솔빛산 정상) · 자율주행 4차선 버스 · ✈ 하늘공항 여객기 2대(탑승 1인칭)");
         return out;
     }
 

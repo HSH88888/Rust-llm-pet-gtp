@@ -7,7 +7,7 @@ use crate::net::top_emotions;
 use crate::brain::PARAM_COUNT;
 use crate::signals::{Signal, Tone};
 use crate::states::{state, states, State, EMOTIONS, STATE_COUNT};
-use crate::world::{World, ACTOR_COUNT, PET_COUNT};
+use crate::world::{World, PET_COUNT};
 use crate::voice;
 
 pub fn esc(s: &str) -> String {
@@ -938,7 +938,7 @@ fn rocket_json(w: &World) -> String {
         num(l.until_ignition), num(x), num(y), num(z), num(rocket::rocket_tilt(w.clock)),
         w.rocket_launches, rocket::REVENUE, w.rocket_revenue_total, each, w.rocket_last_each,
         last_total, w.rocket_dividend_total, last_total, w.rocket_last_day, num(w.rocket_last_clock),
-        w.pets.len(), rocket::COUNT,
+        w.pets.len(), rocket::COUNT + crate::district::COUNT,
         num(rocket::LAUNCH_PAD.0), num(rocket::LAUNCH_PAD.1), num(rocket::LANDING_PAD.0), num(rocket::LANDING_PAD.1),
         num(rocket::VIEW_DECK.0), num(rocket::VIEW_DECK.1), num(rocket::VILLAGE_CX), num(rocket::VILLAGE_CZ),
         num(rocket::TRAIN_STATION.0), num(rocket::TRAIN_STATION.1),
@@ -989,6 +989,7 @@ pub fn version_json() -> String {
 
 #[cfg(test)]
 mod tests {
+    use crate::world::ACTOR_COUNT;
     use super::*;
 
     #[test]

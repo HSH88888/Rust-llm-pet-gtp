@@ -522,13 +522,262 @@ impl World {
 
 
 // ---------------------------------------------------------------- v5.8.0 🚀 로켓 마을 — 자율 주민 · 발사 · 균등 배당
+// ---------------------------------------------------------------- v5.9.8 🏡 달빛 정원 마을(금융허브 동쪽) + 소비·업그레이드 연결
+
+/// 상가 거리 위치 — 로켓 마을은 에코 헥사 콜로니 서쪽 상가 거리(v5.9.6), 달빛 정원 마을은 입구 상가 6칸.
+/// (shop: 0 장비 · 1 건축 · 2 가구 · 3 마트 · 4 카페 · 5 충전소 — rocket.js SHOP_ROW 와 같은 순서)
+fn community_shop_counter(i: usize, shop: usize) -> Point {
+    let shop = shop.min(5);
+    if i >= crate::district::FIRST {
+        crate::district::shop_counter(shop)
+    } else {
+        // v5.9.6 상가 거리 6채: z = 98(에코 카페)·66(우주 베이커리)·34(헥사 마트)·2(별빛 서점)·−30(초록 약국)·−62(로켓 문구)
+        let z = [-62.0, 2.0, -30.0, 34.0, 98.0, 66.0][shop];
+        (984.2, z)
+    }
+}
+/// 상가 거리 몸체 쪽(바라보는 자리).
+fn community_shop_center(i: usize, shop: usize) -> Point {
+    let (x, z) = community_shop_counter(i, shop);
+    if i >= crate::district::FIRST { crate::district::shop_center(shop) } else { (x + 6.0, z) }
+}
+/// 차고 대기 자리(차 사러).
+fn community_garage_stand(i: usize, k: usize) -> Point {
+    if i >= crate::district::FIRST {
+        crate::district::garage_stand(k)
+    } else {
+        (981.5 + (k % 3) as f32 * 2.4, 112.0)
+    }
+}
+/// 수리소 대기 자리(부품·모터·타이어).
+fn community_tune_stand(i: usize, k: usize) -> Point {
+    if i >= crate::district::FIRST {
+        crate::district::tune_stand(k)
+    } else {
+        (981.5 + (k % 3) as f32 * 2.4, -71.0)
+    }
+}
+/// 은행 대기 자리.
+fn community_bank_stand(i: usize, k: usize) -> Point {
+    if i >= crate::district::FIRST {
+        crate::district::bank_stand(k)
+    } else {
+        (996.5 + (k % 3) as f32 * 2.2, 111.0)
+    }
+}
+/// 충전 기둥 대기 자리.
+fn community_charge_stand(i: usize, k: usize) -> Point {
+    if i >= crate::district::FIRST {
+        crate::district::charge_stand(k)
+    } else {
+        (996.5 + (k % 3) as f32 * 2.2, -70.0)
+    }
+}
 
 impl World {
-    /// 로켓 마을 주민(200~249)의 생활 — 집에서 쉬다가 광장·발사대 전망대·곤돌라 승강장·버스 정류장·기차역을 오간다.
+    /// v5.9.8 — 공동 주거지 주민(로켓 마을 200~249 · 달빛 정원 마을 250~299)이
+    /// 상가·차고·수리소·은행에 다녀오는 심부름. Mode 가 Idle 이 아니면 그곳으로 걸어가 도착 모드로 바꾼다.
+    /// (true = 이번 틱을 심부름에 썼다 — 세부 계산은 하지 않는다.)
+    fn community_mode_walk(&mut self, i: usize, dt: f32) -> bool {
+        let mode = self.pets[i].mode;
+        if mode == Mode::Idle {
+            return false;
+        }
+        let speed = (DESIGNS[i].speed + 0.55).min(1.35);
+        let (tx, tz, wait, next) = match mode {
+            Mode::ToShop => {
+                let shop = self.pets[i].errand.map(|e| e.shop()).unwrap_or(0);
+                let (x, z) = community_shop_counter(i, shop);
+                (x, z, 1.6f32, Mode::Shop)
+            }
+            Mode::Shop => {
+                let p = &mut self.pets[i];
+                p.vel = [0.0; 3];
+                p.driving = false;
+                if p.errand == Some(Purchase::Charge) {
+                    p.energy = (p.energy + dt * 0.065).min(1.0);
+                    p.mode_until = if p.energy >= 0.96 { self.clock } else { self.clock + 1.0 };
+                }
+                return true;
+            }
+            Mode::ToGarage => {
+                let (x, z) = community_garage_stand(i, i);
+                (x, z, 2.0f32, Mode::Garage)
+            }
+            Mode::Garage => {
+                let p = &mut self.pets[i];
+                p.vel = [0.0; 3];
+                p.driving = false;
+                return true;
+            }
+            Mode::ToTune => {
+                let (x, z) = community_tune_stand(i, i);
+                (x, z, 2.4f32, Mode::Tune)
+            }
+            Mode::Tune => {
+                let p = &mut self.pets[i];
+                p.vel = [0.0; 3];
+                p.driving = false;
+                return true;
+            }
+            Mode::ToBank => {
+                let (x, z) = community_bank_stand(i, i);
+                (x, z, 1.6f32, Mode::Bank)
+            }
+            Mode::Bank => {
+                let p = &mut self.pets[i];
+                p.vel = [0.0; 3];
+                return true;
+            }
+            // 주민은 알바·놀이공원에 가지 않는다 — mode 가 잘못 남았으면 되돌린다.
+            _ => {
+                self.pets[i].mode = Mode::Idle;
+                return false;
+            }
+        };
+        let hint = match next {
+            Mode::Shop => "가게에 가는 중이에요",
+            Mode::Garage => "차고에 차를 보러 가는 중이에요",
+            Mode::Tune => "수리소에 부품을 맡기러 가는 중이에요",
+            _ => "은행에 들르는 중이에요",
+        }.to_string();
+        let (ox, oz, dx, dz, d, step, moved) = {
+            let p = &mut self.pets[i];
+            let dx = tx - p.pos[0];
+            let dz = tz - p.pos[2];
+            let d = dx.hypot(dz);
+            let step = (speed * dt).min(d.max(0.0001));
+            let (ox, oz) = (p.pos[0], p.pos[2]);
+            if d > 0.001 {
+                p.pos[0] = ox + dx / d * step;
+                p.pos[2] = oz + dz / d * step;
+                if i >= crate::district::FIRST { crate::district::push_out(&mut p.pos); } else { crate::rocket::push_out(&mut p.pos); }
+                p.yaw = dx.atan2(dz);
+            }
+            let moved = (p.pos[0] - ox).hypot(p.pos[2] - oz);
+            p.target = [tx, 0.0, tz];
+            p.vel = [(p.pos[0] - ox) / dt.max(0.001), 0.0, (p.pos[2] - oz) / dt.max(0.001)];
+            p.energy = (p.energy - dt * 0.00085).max(0.0);
+            p.hint = hint.clone();
+            (ox, oz, dx, dz, d, step, moved)
+        };
+        let _ = (ox, oz, dx, dz);
+        // 장애물에 밀려 못 나아가면 — 옆으로 비켜 돌아간다(짝·홀 로봇이 반대쪽).
+        if d > 1.0 && moved < step * 0.4 {
+            let p = &mut self.pets[i];
+            p.blocked += dt;
+            let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+            let (ux, uz) = (dx / d, dz / d);
+            p.pos[0] += -uz * side * step;
+            p.pos[2] += ux * side * step;
+            if i >= crate::district::FIRST { crate::district::push_out(&mut p.pos); } else { crate::rocket::push_out(&mut p.pos); }
+            if p.blocked > 4.0 {
+                p.blocked = 0.0;
+                p.mode = Mode::Idle;
+                p.shop_ready = self.clock + 30.0;
+                p.plan = None;
+                p.errand = None;
+                p.hint = "심부름 길이 막혀서 돌아왔어요".into();
+            }
+            return true;
+        }
+        self.pets[i].blocked = (self.pets[i].blocked - dt * 1.5).max(0.0);
+        if d - step <= 0.6 || d < 0.8 {
+            let arrive_hint = match next {
+                Mode::Shop => format!("{} 앞에 섰어요", SHOPS[self.pets[i].errand.map(|e| e.shop()).unwrap_or(0)].name),
+                Mode::Garage => "차고에 도착했어요".into(),
+                Mode::Tune => "수리소에 도착했어요".into(),
+                _ => "은행 창구에 섰어요".into(),
+            };
+            let p = &mut self.pets[i];
+            p.vel = [0.0; 3];
+            p.pos[0] = tx;
+            p.pos[2] = tz;
+            p.mode = next;
+            p.mode_until = self.clock + wait;
+            p.hint = arrive_hint;
+        }
+        true
+    }
+
+    /// v5.9.8 — Decide 순간에 소비·업그레이드를 먼저 고민한다.
+    /// ① 차·모터·타이어·부품 업그레이드(plan_upgrade) ② 집·장비·가구 큰 살림(plan_purchase) ③ 은행.
+    /// 잡히면 mode 를 세우고 true — 다음 틱부터 community_mode_walk 가 데려간다.
+    fn community_try_errand(&mut self, i: usize) -> bool {
+        let now = self.clock;
+        if self.night() || now < self.pets[i].shop_ready {
+            return false;
+        }
+        let r = self.rocket_rng.f32();
+        let w = self.pets[i].wallet;
+        let skill = self.pets[i].mind.effect(mind::PLAN);
+        // ① 차고·수리소 — 차·모터·타이어·부품
+        if let Some(plan) = econ::plan_upgrade(&w, skill, econ::RESERVE).filter(|_| r < 0.34) {
+            self.start_plan(i, plan);
+            return true;
+        }
+        // ② 상가 큰 살림 — 집·장비·가구
+        if let Some(item) = econ::plan_purchase(&w, econ::RESERVE).filter(|_| r < 0.52) {
+            let name = self.pets[i].name;
+            let p = &mut self.pets[i];
+            p.mode = Mode::ToShop;
+            p.errand = Some(item);
+            p.plan = None;
+            p.at_home = false;
+            p.hint = format!("{}는 '{}'을 사러 가요", name, item.name());
+            return true;
+        }
+        // ③ 은행 — 빚 갚기 · 모자란 살림 대출 · 남는 돈 예금
+        if r < 0.56 {
+            let op = if let Some(amount) = econ::plan_repay(&w) {
+                Some(BankOp::Repay(amount))
+            } else if let Some(amount) = econ::plan_loan(&w, econ::RESERVE) {
+                Some(BankOp::Borrow(amount))
+            } else {
+                econ::plan_deposit(&w).map(BankOp::Deposit)
+            };
+            if let Some(op) = op {
+                let name = self.pets[i].name;
+                let label = match op { BankOp::Deposit(_) => "예금", BankOp::Borrow(_) => "대출", BankOp::Repay(_) => "상환" };
+                let p = &mut self.pets[i];
+                p.mode = Mode::ToBank;
+                p.bank_op = Some(op);
+                p.errand = None;
+                p.at_home = false;
+                p.hint = format!("{}는 은행에 {}하러 가요", name, label);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// 도착한 가게에서 간식·음료(또는 큰 살림 하나)를 사고 finish_shopping 으로 정산한다.
+    fn community_shop_buy(&mut self, i: usize) {
+        let reserve = econ::RESERVE;
+        let item = econ::plan_snack(&self.pets[i].wallet, self.pets[i].energy)
+            .or_else(|| {
+                if self.rocket_rng.f32() < 0.045 {
+                    econ::plan_purchase(&self.pets[i].wallet, reserve)
+                } else {
+                    econ::plan_drink(&self.pets[i].wallet, i)
+                }
+            });
+        if let Some(item) = item.filter(|v| self.pets[i].wallet.money - v.price() >= reserve) {
+            self.pets[i].errand = Some(item);
+            self.finish_shopping(i);
+        } else {
+            self.pets[i].hint = "생활 상점을 구경했어요".into();
+        }
+    }
+
+    /// 로켓 마을 주민(200~249)의 생활 — 집에서 쉬다가 광장·발사대 전망대·곤돌라 승강장·상가 거리·기차역을 오가고,
+    /// v5.9.8 부터는 상가·차고·수리소·은행에서 실제로 집·차·부품·가구를 산다.
     fn rocket_life(&mut self, i: usize, dt: f32) {
         use crate::rocket;
         if self.talking(i) { return; }
         let now = self.clock;
+        // v5.9.8 — 소비·업그레이드 심부름 중이면 그곳으로 먼저 다녀온다.
+        if self.community_mode_walk(i, dt) { return; }
         if self.pets[i].at_home {
             let p = &mut self.pets[i];
             p.energy = (p.energy + dt * 0.012).min(1.0);
@@ -543,6 +792,8 @@ impl World {
             return;
         }
         if c.goal == Outing::Decide {
+            // v5.9.8 — 먼저 소비·업그레이드·은행을 고민한다.
+            if self.community_try_errand(i) { return; }
             // 전용 난수(rocket_rng) — 기존 200마리의 난수 흐름을 바꾸지 않는다.
             let r = self.rocket_rng.f32();
             let t = now.rem_euclid(rocket::DAY);
@@ -565,21 +816,23 @@ impl World {
                 let a = self.rocket_rng.range(0.0, std::f32::consts::TAU);
                 let rad = self.rocket_rng.range(2.0, 11.0);
                 (Outing::Park, (rocket::VIEW_DECK.0 + rad * a.sin(), rocket::VIEW_DECK.1 + rad * a.cos()))
-            } else if r < 0.78 {
+            } else if r < 0.76 {
                 // 곤돌라 승강장 앞
                 (Outing::Social, (rocket::GONDOLA_ROCKET.0 + self.rocket_rng.range(3.0, 9.0), rocket::GONDOLA_ROCKET.1 + self.rocket_rng.range(-5.0, 5.0)))
             } else if r < 0.90 {
-                // 로켓 마을 버스 정류장 앞 (v5.8.1 — 유람선 선착장이 없어져 정류장으로)
-                (Outing::Shop, (rocket::BUS_STOP.0 + self.rocket_rng.range(-6.0, 6.0), rocket::BUS_STOP.1 - self.rocket_rng.range(1.0, 7.0)))
+                // v5.9.8 — 에코 헥사 콜로니 서쪽 상가 거리 6채 앞 (생활 상점)
+                let shop = self.rocket_rng.below(6);
+                let (sx, sz) = community_shop_counter(i, shop);
+                (Outing::Shop, (sx + self.rocket_rng.range(-1.6, 1.6), sz + self.rocket_rng.range(1.0, 2.6)))
             } else {
-                // 로켓마을역
+                // 로켓마을역 (v5.9.8 — 새 외곽 철도 위로 옮긴 역)
                 (Outing::Charge, (rocket::TRAIN_STATION.0 + self.rocket_rng.range(-6.0, 6.0), rocket::TRAIN_STATION.1 + self.rocket_rng.range(8.0, 13.0)))
             };
             self.choices[i] = Choice { goal, point, until: 0.0, arrived: false, park_leg: 0 };
         }
         let c = self.choices[i];
         let speed = DESIGNS[i].speed.clamp(0.8, 1.8);
-        let (mut arrived, mut hint) = (false, String::new());
+        let (arrived, hint);
         let mut stuck = false;
         {
             let p = &mut self.pets[i];
@@ -622,11 +875,11 @@ impl World {
                 Outing::Park if launching => "🚀 재사용 로켓 발사를 구경하는 중",
                 Outing::Park => "발사대 전망 광장으로 가는 중",
                 Outing::Social => "곤돌라 승강장 쪽으로 가는 중",
-                Outing::Shop => "로켓 마을 정류장으로 가는 중",
+                Outing::Shop => "에코 상가 거리로 가는 중",
                 Outing::Charge => "로켓마을역으로 가는 중",
                 _ => "로켓 마을을 거니는 중",
             }.into();
-            if d - step > 0.6 { 
+            if d - step > 0.6 {
                 if stuck { let v = &mut self.choices[i]; *v = Choice::default(); }
                 return;
             }
@@ -654,12 +907,155 @@ impl World {
                     self.pets[i].hint = "🚀 발사대를 바라보는 중".into();
                     stop.until = now + self.rocket_rng.range(6.0, 14.0);
                 }
+                Outing::Shop => self.community_shop_buy(i),
                 _ => { self.pets[i].hint = hint.clone(); }
             }
         }
     }
 
-    /// v5.8.0 — 하루 1회 로켓 발사 연출(로그)과 착륙 완료 시 **1억 원 균등 배당**(250명 × 40만 원).
+    /// v5.9.8 — 달빛 정원 마을 주민(250~299)의 생활.
+    /// 집에서 쉬다가 중앙 분수 공원·마당 정원·입구 상가 거리·금융허브 광장·발사대 전망 광장을 오가고,
+    /// 로켓 주민과 똑같이 상가·차고·수리소·은행에서 실제로 집·차·부품·가구를 산다.
+    fn district_life(&mut self, i: usize, dt: f32) {
+        use crate::district;
+        if self.talking(i) { return; }
+        let now = self.clock;
+        if self.community_mode_walk(i, dt) { return; }
+        if self.pets[i].at_home {
+            let p = &mut self.pets[i];
+            p.energy = (p.energy + dt * 0.012).min(1.0);
+            if now < p.stay_until || p.energy < 0.83 { return; }
+            p.at_home = false;
+            self.choices[i] = Choice::default();
+        }
+        let c = self.choices[i];
+        if c.arrived {
+            if now < c.until { return; }
+            self.choices[i] = Choice::default();
+            return;
+        }
+        if c.goal == Outing::Decide {
+            if self.community_try_errand(i) { return; }
+            let r = self.rocket_rng.f32();
+            let t = now.rem_euclid(crate::rocket::DAY);
+            let (goal, point) = if self.night() || self.pets[i].energy < 0.25 || r < 0.12 {
+                (Outing::Home, (self.pets[i].home_x, self.pets[i].home_z))
+            } else if r < 0.44 {
+                // 중앙 분수 공원 산책 — 분수 둘레
+                let a = self.rocket_rng.range(0.0, std::f32::consts::TAU);
+                let rad = self.rocket_rng.range(district::FOUNTAIN_R + 2.6, district::PARK_R - 2.0);
+                (Outing::Walk, (district::CX + rad * a.sin(), district::CZ + rad * a.cos()))
+            } else if r < 0.68 {
+                // 마당 정원 산책 — 5개 마당의 정원 둘레
+                let cidx = self.rocket_rng.below(district::CLUSTERS);
+                let a = self.rocket_rng.range(0.0, std::f32::consts::TAU);
+                let rad = district::COURTYARD_R + self.rocket_rng.range(2.8, 9.0);
+                let (px, pz) = district::cluster_center(cidx);
+                (Outing::Walk, (px + rad * a.sin(), pz + rad * a.cos()))
+            } else if r < 0.82 {
+                // 입구 상가 거리 앞
+                let shop = self.rocket_rng.below(6);
+                let (sx, sz) = district::shop_counter(shop);
+                (Outing::Shop, (sx + self.rocket_rng.range(-2.0, 2.0), sz + self.rocket_rng.range(0.6, 2.2)))
+            } else if r < 0.90 && t >= crate::rocket::COUNTDOWN_START - 120.0 && t <= crate::rocket::DONE_SHOW {
+                // 로켓 발사 구경 — 특별한 날에만 전망 광장으로
+                let a = self.rocket_rng.range(0.0, std::f32::consts::TAU);
+                let rad = self.rocket_rng.range(2.0, 11.0);
+                (Outing::Park, (crate::rocket::VIEW_DECK.0 + rad * a.sin(), crate::rocket::VIEW_DECK.1 + rad * a.cos()))
+            } else if r < 0.94 {
+                // 금융허브 광장 구경 — 가끔 분수 광장
+                let a = self.rocket_rng.range(0.0, std::f32::consts::TAU);
+                let rad = self.rocket_rng.range(4.5, 13.0);
+                (Outing::Social, (890.0 + rad * a.sin(), 590.0 + rad * a.cos()))
+            } else {
+                // 충전 기둥 앞
+                (Outing::Charge, (district::CHARGE.0 + self.rocket_rng.range(-2.0, 2.0), district::CHARGE.1 + 8.4 + self.rocket_rng.range(-0.8, 0.8)))
+            };
+            self.choices[i] = Choice { goal, point, until: 0.0, arrived: false, park_leg: 0 };
+        }
+        let c = self.choices[i];
+        let speed = DESIGNS[i].speed.clamp(0.8, 1.8);
+        let (arrived, hint);
+        let mut stuck = false;
+        {
+            let p = &mut self.pets[i];
+            let dx = c.point.0 - p.pos[0];
+            let dz = c.point.1 - p.pos[2];
+            let d = dx.hypot(dz);
+            let step = (speed * dt).min(d);
+            if d > 0.001 {
+                let (ox, oz) = (p.pos[0], p.pos[2]);
+                let nx = ox + dx / d * step;
+                let nz = oz + dz / d * step;
+                p.pos = [nx, 0.0, nz];
+                // 달빛 정원 마을의 분수·마당 정원·집·상가 시설은 원통 사이를 미끄러져 지나간다.
+                district::push_out(&mut p.pos);
+                let moved = (p.pos[0] - ox).hypot(p.pos[2] - oz);
+                if moved < step * 0.4 && d > 1.0 {
+                    p.blocked += dt;
+                    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+                    p.pos[0] += -dz / d * side * step;
+                    p.pos[2] += dx / d * side * step;
+                    district::push_out(&mut p.pos);
+                } else {
+                    p.blocked = (p.blocked - dt * 1.5).max(0.0);
+                }
+                if p.blocked > 3.0 {
+                    p.blocked = 0.0;
+                    stuck = true;
+                }
+                p.yaw = dx.atan2(dz);
+                p.vel = [dx / d * speed, 0.0, dz / d * speed];
+            }
+            p.target = [c.point.0, 0.0, c.point.1];
+            p.energy = (p.energy - dt * 0.00085).max(0.0);
+            let t = now.rem_euclid(crate::rocket::DAY);
+            let launching = t >= crate::rocket::COUNTDOWN_START && t <= crate::rocket::DONE_SHOW;
+            p.hint = match c.goal {
+                Outing::Home => "달빛 정원 마을 집으로 돌아가는 중",
+                Outing::Walk => "달빛 정원 산책 중",
+                Outing::Park if launching => "🚀 재사용 로켓 발사를 구경하는 중",
+                Outing::Park => "발사대 전망 광장으로 가는 중",
+                Outing::Social => "금융허브 광장 쪽으로 가는 중",
+                Outing::Shop => "입구 상가 거리로 가는 중",
+                Outing::Charge => "충전 기둥으로 가는 중",
+                _ => "달빛 정원 마을을 거니는 중",
+            }.into();
+            if d - step > 0.6 {
+                if stuck { let v = &mut self.choices[i]; *v = Choice::default(); }
+                return;
+            }
+            p.vel = [0.0; 3];
+            p.blocked = 0.0;
+            arrived = true;
+            hint = p.hint.clone();
+        }
+        if arrived {
+            let stop = &mut self.choices[i];
+            stop.arrived = true;
+            stop.until = now + self.rocket_rng.range(3.0, 7.0);
+            match c.goal {
+                Outing::Home => {
+                    let p = &mut self.pets[i];
+                    p.at_home = true; p.home_since = now; p.stay_until = p.stay_until.max(now + 30.0);
+                    p.hint = "달빛 정원 마을 집에서 쉬고 있어요".into();
+                }
+                Outing::Charge => {
+                    let p = &mut self.pets[i];
+                    p.energy = (p.energy + 0.4).min(1.0);
+                    p.hint = "충전 기둥에서 배터리를 채우는 중".into();
+                }
+                Outing::Park => {
+                    self.pets[i].hint = "🚀 발사대를 바라보는 중".into();
+                    stop.until = now + self.rocket_rng.range(6.0, 14.0);
+                }
+                Outing::Shop => self.community_shop_buy(i),
+                _ => { self.pets[i].hint = hint.clone(); }
+            }
+        }
+    }
+
+    /// v5.8.0 — 하루 1회 로켓 발사 연출(로그)과 착륙 완료 시 **1억 원 균등 배당**(v5.9.8 300명 × 333,333원 + 나머지 100원).
     pub(crate) fn rocket_tick(&mut self, dt: f32) {
         use crate::rocket;
         let clock = self.clock;
@@ -678,11 +1074,14 @@ impl World {
             if self.rocket_last_day < d {
                 let n = self.pets.len();
                 let each = rocket::REVENUE / n.max(1) as i64;
+                // v5.9.8 — 300마리: 나눠떨어지지 않는 나머지(100원)는 앞 번호부터 1원씩 더해 **합계는 정확히 1억 원**.
+                let rem = rocket::REVENUE - each * n as i64;
                 let mut paid = 0i64;
                 for i in 0..n {
-                    self.pets[i].wallet.money += each;
-                    self.record(DealKind::Rocket, i, i, None, "🚀 로켓 발사 수익 균등 배당 (1인당)".to_string(), each);
-                    paid += each;
+                    let give = each + if (i as i64) < rem { 1 } else { 0 };
+                    self.pets[i].wallet.money += give;
+                    self.record(DealKind::Rocket, i, i, None, "🚀 로켓 발사 수익 균등 배당 (1인당)".to_string(), give);
+                    paid += give;
                 }
                 self.rocket_launches += 1;
                 self.rocket_revenue_total += rocket::REVENUE;
@@ -756,9 +1155,13 @@ impl World {
             if i>=100 { self.local_life(i,dt); }
             else if !self.talking(i) { self.walk(i,dt); }
         }
-        // v5.8.0 — 로켓 마을 자율 주민 50명(200~249)은 자기 마을(광장·발사대 전망·승강장·정류장·기차역)을 산책한다.
-        for i in crate::rocket::FIRST..ACTOR_COUNT {
+        // v5.8.0 — 로켓 마을 자율 주민 50명(200~249)은 자기 마을(광장·발사대 전망·승강장·상가 거리·기차역)을 산책한다.
+        for i in crate::rocket::FIRST..crate::district::FIRST {
             if !self.talking(i) { self.rocket_life(i, dt); }
+        }
+        // v5.9.8 — 금융허브 동쪽 달빛 정원 마을 주민 50명(250~299)은 새 주거지와 금융허브 광장을 오간다.
+        for i in crate::district::FIRST..ACTOR_COUNT {
+            if !self.talking(i) { self.district_life(i, dt); }
         }
         // 짝꿍(해솔 44+k ↔ 미래 100+k)이 실제로 가까이 마주치면 그때 친밀도·교류.
         for k in 0..12 { self.pair_meet(k); }
@@ -1971,5 +2374,79 @@ mod twin_tests{
         // 두 다리 위에서도 중심선은 z=-110 · -50 을 지킨다(다리 폭 13.8m).
         assert!(r.pts.iter().any(|p| (p.2 + 110.0).abs() < 0.05 && p.0 > 300.0 && p.0 < 400.0));
         assert!(r.pts.iter().any(|p| (p.2 + 50.0).abs() < 0.05 && p.0 > 300.0 && p.0 < 400.0));
+    }
+}
+
+#[cfg(test)]
+mod district_life_tests {
+    use super::*;
+
+    /// v5.9.8 — 5,000만 원을 가진 로켓 마을(215) · 달빛 정원 마을(265) 주민이
+    /// 실제로 상가·차고·수리소에 다녀와 차·부품·집(오두막 2단계 → 3단계)·가구를 사고 잔고가 줄어든다.
+    #[test]
+    fn rocket_and_district_residents_with_fifty_million_actually_spend_and_upgrade() {
+        let mut w = World::new();
+        assert_eq!(w.hour(), 13.0, "기본은 낮 13시 고정");
+        let ids = [215usize, 265usize];
+        for &i in &ids {
+            let p = &mut w.pets[i];
+            p.wallet.money = 50_000_000;
+            p.wallet.house = 2;
+            p.wallet.car = 0; p.wallet.motor = 0; p.wallet.tires = 0; p.wallet.parts = 0;
+            p.wallet.gear = 0; p.wallet.furniture = 0; p.wallet.loan = 0; p.wallet.deposit = 0;
+            p.energy = 1.0;
+            p.at_home = false;
+            p.mode = Mode::Idle;
+            p.errand = None;
+            p.plan = None;
+            p.shop_ready = 0.0;
+            p.stay_until = 0.0;
+            p.blocked = 0.0;
+            w.choices[i] = Choice::default();
+        }
+        let start = [w.pets[215].wallet.money, w.pets[265].wallet.money];
+        let mut seen: [std::collections::HashSet<&'static str>; 2] =
+            [std::collections::HashSet::new(), std::collections::HashSet::new()];
+        let mut ticks = 0usize;
+        let done = |w: &World, i: usize| {
+            let wl = &w.pets[i].wallet;
+            wl.money < 50_000_000 && wl.car > 0 && wl.house > 2 && wl.parts > 0
+        };
+        while ticks < 4500 && !(done(&w, 215) && done(&w, 265)) {
+            w.tick(3.0);
+            ticks += 1;
+            for (k, &i) in ids.iter().enumerate() {
+                let m = w.pets[i].mode;
+                let tag = match m {
+                    Mode::ToShop | Mode::Shop => Some("shop"),
+                    Mode::ToGarage | Mode::Garage => Some("garage"),
+                    Mode::ToTune | Mode::Tune => Some("tune"),
+                    Mode::ToBank | Mode::Bank => Some("bank"),
+                    _ => None,
+                };
+                if let Some(t) = tag { seen[k].insert(t); }
+                // 심부름 중에는 실제로 그 목표 자리 근처에 서 있어야 한다.
+                if m == Mode::Shop {
+                    let (sx, sz) = community_shop_counter(i, w.pets[i].errand.map(|e| e.shop()).unwrap_or(0));
+                    assert!((w.pets[i].pos[0] - sx).abs() < 1.0 && (w.pets[i].pos[2] - sz).abs() < 1.0,
+                        "{}번 상가 도착 자리 {:?} vs ({sx},{sz})", i, w.pets[i].pos);
+                }
+                if m == Mode::Garage {
+                    assert!(w.pets[i].plan.map(|p| p.at_garage()).unwrap_or(false), "{}번 차고 계획", i);
+                }
+            }
+        }
+        for (k, &i) in ids.iter().enumerate() {
+            let wl = &w.pets[i].wallet;
+            assert!(seen[k].contains("shop"), "{i}번 상가 방문: {:?}", seen[k]);
+            assert!(seen[k].contains("garage"), "{i}번 차고 방문: {:?}", seen[k]);
+            assert!(seen[k].contains("tune"), "{i}번 수리소 방문: {:?}", seen[k]);
+            // 실제로 쓴 돈 = 시작 잔고 − (남은 현금 + 예금) — 예금은 저축이라 빼고 센다.
+            let spent = start[k] - (wl.money + wl.deposit) - wl.loan;
+            assert!(spent > 500_000, "{i}번은 실제로 돈을 썼다: {spent}원 (차 {} 집 {} 부품 {})", wl.car, wl.house, wl.parts);
+            assert!(wl.car >= 1, "{i}번 차 구입");
+            assert!(wl.house > 2, "{i}번 집 업그레이드(오두막 → 3단계): {}", wl.house);
+            assert!(wl.parts > 0, "{i}번 로봇 부품 업그레이드: {}", wl.parts);
+        }
     }
 }

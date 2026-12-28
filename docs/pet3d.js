@@ -607,8 +607,8 @@
       cx = app.interiorBuilding.x; cz = app.interiorBuilding.z;
     }
     // v5.8.1 — 로켓 마을(x 1018..1350)까지 그림자 상자가 따라가게 넓혔다.
-    cx = clamp(cx, -360, 1400);
-    cz = clamp(cz, -400, 780);
+    cx = clamp(cx, -360, 1660);   // v5.9.8 — 달빛 정원 마을(1200,600) · 하늘공항 동쪽(1650)까지 그림자
+    cz = clamp(cz, -400, 820);
     S.position.set(cx + SUN_DIR.x, SUN_DIR.y, cz + SUN_DIR.z);
     S.target.position.set(cx, 0, cz);
     S.target.updateMatrixWorld();

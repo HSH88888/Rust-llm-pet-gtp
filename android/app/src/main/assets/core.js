@@ -730,7 +730,38 @@
       var tex = new T.CanvasTexture(c);
       if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
       else if (T.sRGBEncoding !== undefined) tex.encoding = T.sRGBEncoding;
-      var dome = new T.Mesh(new T.SphereGeometry(2600, 32, 24),
+      // v5.9.12 — 1,800m 궤도용 하늘: 고도 10° 위는 순수 검정 우주, 지평선 바로 위에 얇은 청록 성층권 곡선,
+      //  지평선 아래는 짙은 남색 지구 어둠 — 거주지가 검정 별밤 위에 떠 보이고 아래로 지구가 굽어 보인다.
+      var skyTexSpace = null;
+      try {
+        var c2 = document.createElement('canvas'); c2.width = 8; c2.height = 512;
+        var g2 = c2.getContext('2d');
+        var gr2 = g2.createLinearGradient(0, 0, 0, 512);
+        gr2.addColorStop(0.000, '#02040a');
+        gr2.addColorStop(0.445, '#02040a');   // 고도 10° — 순수 검정 우주
+        gr2.addColorStop(0.460, '#030b20');
+        gr2.addColorStop(0.472, '#0a2a6a');
+        gr2.addColorStop(0.481, '#1d66c4');
+        gr2.addColorStop(0.487, '#63c9fa');   // 얇은 청록 성층권 곡선 (고도 ~2.3°)
+        gr2.addColorStop(0.493, '#aad9fc');
+        gr2.addColorStop(0.500, '#c6e8ff');   // 지평선
+        gr2.addColorStop(0.508, '#3f79c2');
+        gr2.addColorStop(0.555, '#0d2450');
+        gr2.addColorStop(1.000, '#050a18');
+        g2.fillStyle = gr2; g2.fillRect(0, 0, 8, 512);
+        skyTexSpace = new T.CanvasTexture(c2);
+        if (T.SRGBColorSpace) skyTexSpace.colorSpace = T.SRGBColorSpace;
+        else if (T.sRGBEncoding !== undefined) skyTexSpace.encoding = T.sRGBEncoding;
+      } catch (e) { skyTexSpace = null; }
+      MV.skyTexSpace = skyTexSpace;
+      MV._skyHigh = false;
+      MV.setSkyMode = function (high) {
+        if (!MV.dome || !MV.skyTexSpace || MV._skyHigh === !!high) return;
+        MV._skyHigh = !!high;
+        MV.dome.material.map = high ? MV.skyTexSpace : MV.skyTex;
+        MV.dome.material.needsUpdate = true;
+      };
+      var dome = new T.Mesh(new T.SphereGeometry(3200, 32, 24),   // v5.9.12 — 2,600 → 3,200m (1,800m 궤도에서도 하늘 그라디언트 시원하게)
         new T.MeshBasicMaterial({ map: tex, side: T.BackSide, fog: false, depthWrite: false, depthTest: false }));
       dome.renderOrder = -10;   // v5.9.11 — 배경은 항상 가장 먼저(별·지형은 그 위에)
       scene.add(dome);
@@ -744,15 +775,15 @@
       var groups = [], seed = 20261229;
       function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
       var layers = [
-        { n: 820, size: 1.5, el0: 0.36, base: .88, ph: 0.0 },
-        { n: 380, size: 2.4, el0: 0.44, base: .98, ph: 2.1 }
+        { n: 820, size: 1.6, el0: 0.36, base: .90, ph: 0.0 },
+        { n: 380, size: 2.6, el0: 0.44, base: .99, ph: 2.1 }
       ];
       layers.forEach(function (L, li) {
         var pos = new Float32Array(L.n * 3), col = new Float32Array(L.n * 3);
         for (var i = 0; i < L.n; i++) {
           var az = rnd() * Math.PI * 2;
           var el = L.el0 + Math.pow(rnd(), 0.72) * (Math.PI / 2 - L.el0);
-          var r = 2460;
+          var r = 3060;   // v5.9.12 — 하늘 돔(3,200) 안쪽 — 1,800m 고도에서도 별이 또렷하게
           pos[i * 3] = Math.cos(el) * Math.sin(az) * r;
           pos[i * 3 + 1] = Math.sin(el) * r;
           pos[i * 3 + 2] = Math.cos(el) * Math.cos(az) * r;
@@ -819,7 +850,7 @@
       if (!s) return;
       for (var i = 0; i < s.groups.length; i++) {
         var g = s.groups[i];
-        g.mat.opacity = g.base * (0.70 + 0.30 * Math.sin(t * 2.1 + g.ph));
+        g.mat.opacity = g.base * (0.78 + 0.22 * Math.sin(t * 2.1 + g.ph));
       }
     };
 
@@ -962,14 +993,15 @@
     // v5.8.1 — 카메라가 훨씬 멀리(4,200m)까지 물러나므로 들판을 16km 사각형으로 넓혀 끝이 보이지 않게 한다.
     //  세 도시+외곽 철도의 중심 (500, 180) 에 맞춰 깐다.
     var outer = new T.Mesh(new T.PlaneGeometry(16000, 16000),
-      MV.mat(0x7fb857, { rough: 1 }));
+      MV.mat(0x7fb857, { rough: 1, polyOffset: [6, 6] }));    // v5.9.12 — 바닥층 중 가장 아래 — 양수 offset 으로 항상 뒤로(대지 판·도로가 위)
     outer.rotation.x = -Math.PI / 2;
     outer.position.set(500, -0.06, 180);
     outer.receiveShadow = true;
     try {
       var otex = grassTexture();
       otex.repeat.set(1292, 1292);
-      outer.material = new T.MeshStandardMaterial({ color: 0xd8f0b8, map: otex, roughness: 1, metalness: 0 });
+      outer.material = new T.MeshStandardMaterial({ color: 0xd8f0b8, map: otex, roughness: 1, metalness: 0,
+        polygonOffset: true, polygonOffsetFactor: 6, polygonOffsetUnits: 6 });
     } catch (e) {}
     MV.root.add(outer);
 

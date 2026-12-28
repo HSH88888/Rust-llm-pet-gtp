@@ -478,13 +478,18 @@
     if(MV.loop.active()){
       MV.loop.view(camera);
       var rideFov=MV.loop.fov?MV.loop.fov():68;
-      if(camera.fov!==rideFov||camera.near!==.08||camera.far!==5000){camera.fov=rideFov;camera.near=.08;camera.far=5000;camera.updateProjectionMatrix();}
+      // v5.9.12 — 1,800m 궤도 거주지·로켓 상승 시점에서도 지면·산이 잘리지 않게 far 를 고도에 맞춰 키운다.
+      var rideFar=Math.max(5000,3600+Math.max(0,camera.position.y)*2.6);
+      if(camera.fov!==rideFov||camera.near!==.08||camera.far!==rideFar){camera.fov=rideFov;camera.near=.08;camera.far=rideFar;camera.updateProjectionMatrix();}
     }else{
       if(camera.fov!==42){camera.fov=42;camera.updateProjectionMatrix();}
       positionCamera(dt);
       updateDepthRange();
       // v5.8.1 — 축소 거리에 맞춰 far 평면을 키운다(지면·먼 언덕이 잘리지 않게). 기본 근접 시점은 5,000 그대로.
+      // v5.9.12 — 1,800m 우주 마을 시점에서는 최소 7,000m 이상(고도 비례)으로 far 를 더 키운다.
       var wantFar=(app.eye>=0||app.interior>=0)?5000:5000+Math.max(0,(app.cam.dist||70)-200)*1.4;
+      var camAlt=camera.position.y-(MV.ridgeHeight?MV.ridgeHeight(camera.position.x,camera.position.z):0);
+      if(camAlt>130) wantFar=Math.max(wantFar,3600+camAlt*2.6);
       if(camera.far!==wantFar){camera.far=wantFar;camera.updateProjectionMatrix();}
     }
     // v5.8.1 — 멀리 줄일수록 안개도 함께 뒤로 물러난다(기본 시점 70m 의 느낌은 그대로).
@@ -495,10 +500,23 @@
       scene.fog.near=Math.max(460,span*1.05,span+1300*fk);
       scene.fog.far=Math.max(1400,span+950+4200*fk);
       // v5.9.11 — 🛸 궤도 거주지(1,000m)·로켓 탑승처럼 높이 올라가면 안개를 뒤로 물린다(아래 마을·지평선이 안개에 묻히지 않게)
+      // v5.9.12 — 1,800m 궤도 수준으로 올라가면(350~850m 전환): 하늘을 우주 그라디언트로 바꾸고, 안개를 짙은 남색으로
+      //  물들여 아래 마을이 푸른 대기 너머 지구처럼 보이게 한다.
       var camH = camera.position.y - (MV.ridgeHeight ? MV.ridgeHeight(camera.position.x, camera.position.z) : 0);
       if (camH > 130) {
-        scene.fog.near = Math.max(scene.fog.near, camH * 1.15);
-        scene.fog.far = Math.max(scene.fog.far, 1700 + camH * 3.6);
+        scene.fog.near = Math.max(scene.fog.near, camH * 1.3);
+        scene.fog.far = Math.max(scene.fog.far, 2200 + camH * 4.2);
+      }
+      var hiSky = Math.max(0, Math.min(1, (camH - 650) / 650));
+      if (MV.setSkyMode) MV.setSkyMode(hiSky > 0.5);
+      if (hiSky > 0) {
+        var dNear = Math.max(600, camH * 0.45);
+        var dFar = camH * 1.6 + 1500;
+        scene.fog.near = scene.fog.near + (dNear - scene.fog.near) * hiSky;
+        scene.fog.far = scene.fog.far + (dFar - scene.fog.far) * hiSky;
+        scene.fog.color.setRGB(0.749 + (0.075 - 0.749) * hiSky, 0.894 + (0.153 - 0.894) * hiSky, 1.0 + (0.306 - 1.0) * hiSky);
+      } else {
+        scene.fog.color.setRGB(0.749, 0.894, 1.0);
       }
     }
     if(MV.dome) MV.dome.position.copy(camera.position);
@@ -644,6 +662,13 @@
 
   function panCamera(dx, dy) {
     if(MV.loop.active()){MV.loop.drag(dx,dy);return;}
+    // v5.9.12 — 🛸 우주 마을(시선 중심이 1,800m 상공)에서는 한 손가락 드래그도 지도 이동 대신 **궤도 회전**.
+    //  (예전처럼 ty 가 0.6 으로 가라앉지 않고 거주지 둘레를 자유롭게 돌며 내려다본다)
+    if (app.cam.ty > 500) {
+      app.cam.az -= dx * 0.008;
+      app.cam.el = orbitElevation(app.cam.el + dy * 0.006);
+      return;
+    }
     // 지도 앱과 같은 1:1 감각 — 손가락이 흐른 방향·거리만큼 마을이 따라온다.
     //  화면 1px 이 마을 몇 단위인지: 2·tan(fov/2)·dist / 화면높이 (원근 그대로)
     //  땅을 비스듬히 내려다보므로 세로는 1/sin(고도) 만큼 더 늘인다.
@@ -2419,6 +2444,80 @@
         swing: clamp(Math.abs(RIDES.viking.omega || 0) / 0.84, 0, 1)
       });
     }
+    // ── v5.9.12 — 🔊 전 시설 효과음: 순환열차·버스·여객기·스타쉽·곤돌라·수덕사·우주 마을·윤슬호 ──
+    var rid = (MV.loop && MV.loop.rideInfo) ? MV.loop.rideInfo() : { train: -1, bus: -1, rocket: -1, gondola: -1, plane: -1 };
+    // 6) 순환열차 2편성 — 실제 속도(m/s)로 철커덕·전동 모터·차임/경적·공기제동
+    if (MV.loop && MV.loop.trainStates) {
+      var tss = MV.loop.trainStates();
+      for (i = 0; i < tss.length; i++) {
+        g = tss[i];
+        pv = audioPrev['t' + i] || (audioPrev['t' + i] = { x: g.x, z: g.z });
+        var tm = Math.hypot(g.x - pv.x, g.z - pv.z) / Math.max(dt, 0.001);
+        if (tm > 60) tm = 0;
+        pv.x = g.x; pv.z = g.z;
+        srcs.push({ id: 'loop' + i, kind: 'loop', x: g.x, y: g.y, z: g.z,
+          speed: clamp(tm / 19, 0, 1), mps: tm, ride: rid.train === i });
+      }
+    }
+    // 7) 버스 4대 — 저음 엔진 + 공압 브레이크
+    if (MV.buses) {
+      for (i = 0; i < MV.buses.length; i++) {
+        var bg = MV.buses[i] && MV.buses[i].g;
+        if (!bg) continue;
+        g = bg.position;
+        pv = audioPrev['b' + i] || (audioPrev['b' + i] = { x: g.x, z: g.z });
+        var bm = Math.hypot(g.x - pv.x, g.z - pv.z) / Math.max(dt, 0.001);
+        if (bm > 40) bm = 0;
+        pv.x = g.x; pv.z = g.z;
+        srcs.push({ id: 'bus' + i, kind: 'bus', x: g.x, y: g.y, z: g.z, speed: clamp(bm / 15, 0, 1), ride: rid.bus === i });
+      }
+    }
+    // 8) 하늘공항 여객기 2대 — 터빈 드론 + 활공 바람
+    if (MV.airportPlanes) {
+      for (i = 0; i < MV.airportPlanes.length; i++) {
+        var ap = MV.airportPlanes[i];
+        var aq = ap && ap.pose;
+        if (aq) srcs.push({ id: 'plane' + i, kind: 'plane', x: aq.x, y: aq.y, z: aq.z, speed: clamp((aq.speed || 0) / 36, 0, 1), ride: rid.plane === i });
+      }
+    }
+    // 9) 장거리 곤돌라 캐빈 6대 — 케이블 허밍 + 산바람
+    if (MV.rocketGondola) {
+      for (i = 0; i < MV.rocketGondola.length; i++) {
+        g = MV.rocketGondola[i].position;
+        pv = audioPrev['g' + i] || (audioPrev['g' + i] = { x: g.x, y: g.y, z: g.z });
+        var gm = Math.hypot(g.x - pv.x, g.y - pv.y, g.z - pv.z) / Math.max(dt, 0.001);
+        if (gm > 60) gm = 0;
+        pv.x = g.x; pv.y = g.y; pv.z = g.z;
+        srcs.push({ id: 'gondola' + i, kind: 'gondola', x: g.x, y: g.y, z: g.z, speed: clamp(gm / 10.8, 0, 1), ride: rid.gondola === i });
+      }
+    }
+    // 10) 스타쉽 — 카운트다운 비프·2단 분리 쿵·캐치 클랭크·역추진 굉음(tau 로 사건을 잡는다)
+    if (MV.rocket && MV.rocketState) {
+      var RS = MV.rocketState();
+      var th = 0;
+      for (i = 0; i < 2; i++) {
+        try {
+          var spn = MV.rocket.shipPose(RS.tau[i], i);
+          var bpn = MV.rocket.boosterPose(RS.tau[i]);
+          if (spn && spn.flame > th) th = spn.flame;
+          if (bpn && bpn.flame > th) th = bpn.flame;
+        } catch (e2) {}
+      }
+      var rr = rid.rocket === 1;
+      srcs.push({ id: 'rocket', kind: 'rocket',
+        x: rr && RS.ship ? RS.ship.x : MV.rocket.LAUNCH[0],
+        y: rr && RS.ship ? RS.ship.y + 12 : 4,
+        z: rr && RS.ship ? RS.ship.z : MV.rocket.LAUNCH[1],
+        speed: th, tau: RS.tau, ride: rr });
+    }
+    // 11) 수덕사(415, 380) — 범종·풍경 / 윤슬호(10, -270) — 잔물결 바람
+    srcs.push({ id: 'sudeoksa', kind: 'sudeoksa', x: 415, y: 8, z: 380, speed: 1 });
+    srcs.push({ id: 'lake', kind: 'lake', x: 10, y: 0.5, z: -270, speed: 1 });
+    // 12) 우주 마을 — 고도 600m 위(궤도 거주지 전망·우주 탑승)에서만 궤도 앰비언트
+    if (MV.habitat && camera.position.y > 600) {
+      var hc = MV.habitat.center;
+      srcs.push({ id: 'space', kind: 'space', x: hc[0], y: hc[1], z: hc[2], speed: 1, ride: rid.rocket === 2 });
+    }
     // 카메라 오른쪽 벡터 — 좌우(팬) 계산용
     audioRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
     app.audioPlan = AUDIO.tick(dt, camera.position, srcs, { x: audioRight.x, z: audioRight.z });
@@ -2616,6 +2715,16 @@
       app.camGoal = null;
       MV.fishing.close(); app.cam.ty=0.6; CER.camBack=null;
       MV.cancelCable();
+      // v5.9.12 — 🛸 우주 마을 바로가기: 1,800m 궤도 거주지로 **부드럽게 날아가** 자유 궤도 시점.
+      //  (camGoal 이 tx·tz·ty·dist·az·el 을 함께 보간 — 도착한 뒤에는 두 손가락/한 손가락 드래그로 거주지 둘레를 자유롭게 돈다)
+      if (name === 'spaceVillage' || name === 'space') {
+        var HABc = MV.rocket && MV.rocket.HAB;
+        if (HABc) {
+          MV.loop.select('', app.cam);
+          app.camGoal = { tx: HABc[0], tz: HABc[2], ty: HABc[1], dist: 340, az: 0.62, el: -0.12 };
+          return;
+        }
+      }
       if(MV.loop.select(name,app.cam)||MV.landmarkView(name,app.cam))return;
       if (name.indexOf('cable:')===0) { MV.boardCable(name.slice(6).split(',').map(Number)); return; }
       if (MV.ridgeView(name,app.cam,camera.aspect)) return;
@@ -2769,7 +2878,7 @@
           home: !!(r.data && r.data.atHome), ride: r.data && r.data.ride } : null;
       });
     },
-    cam: function () { return { tx: app.cam.tx, tz: app.cam.tz, az: app.cam.az, el: app.cam.el, dist: app.cam.dist }; },
+    cam: function () { return { tx: app.cam.tx, tz: app.cam.tz, ty: app.cam.ty, az: app.cam.az, el: app.cam.el, dist: app.cam.dist, goal: app.camGoal ? true : false }; },
     karts: function () {
       // 운전석에 올라탄 카트 — 차체 정면(+X)과 진행 방향이 맞는지 검사한다.
       return app.robots.map(function (r) {

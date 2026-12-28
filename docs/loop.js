@@ -731,6 +731,8 @@
       if(name==='rocketWatch'||name==='starship'){boardRocket(0,cam);return true;}
       if(name==='rocketRide'||name==='starshipRide'){boardRocket(1,cam);return true;}
       if(name==='spaceHab'||name==='orbitHab'){boardRocket(2,cam);return true;}
+      // v5.9.12 — 🛸 우주 마을 바로가기(부드러운 비행은 pet3d.js PetApp.look 의 camGoal — 여기는 즉시 이동 대비)
+      if(name==='spaceVillage'||name==='space'){const H=(M.rocket&&M.rocket.HAB)||[1205,1800,-60];Object.assign(cam,{tx:H[0],tz:H[2],ty:H[1],dist:340,az:.62,el:-.12});return true;}
       // v5.8.0 — 🚀 로켓 마을 시점들
       if(name==='rocket'){Object.assign(cam,{tx:1186,tz:-45,ty:6,dist:255,az:-0.55,el:.62});return true;}
       if(name==='rocketVillage'){Object.assign(cam,{tx:1128,tz:36,ty:4,dist:215,az:-0.42,el:.56});return true;}
@@ -742,6 +744,9 @@
     },
     active:()=>ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0,
     vehicleGroups:()=>[].concat.apply([], trains.concat(typeof express!=='undefined'?express:[])),
+    // v5.9.12 — 🔊 오디오용: 지금 탄 탈것(1인칭 탑승 부스트)과 순환열차 위치(철커덕·차임·제동음 발생원)
+    rideInfo:()=>({train:ride,bus:busRide,rocket:rocketRide,gondola:gondolaRide,plane:planeRide}),
+    trainStates:()=>trains.map(cars=>{const g=cars[0];return {x:g.position.x,y:g.position.y,z:g.position.z};}),
     // v5.7.2 — 버스 실내 탑승은 좌우로 더 넓게(세로 78°) — 대시보드·핸들·양쪽 기둥이 한 화면에 들어온다.
     fov:()=>busRide>=0?78:(rocketRide===1?70:(rocketRide===2?66:(planeRide>=0?72:68))),
     // v5.8.0 — 1인칭 탑승(버스·열차·곤돌라·로켓)은 좌우(dx)·상하(dy) 드래그가 모두 반전이다.

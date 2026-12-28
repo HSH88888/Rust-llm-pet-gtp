@@ -43,7 +43,7 @@
     GONDOLA_DWELL: 10, GONDOLA_RUN: 90,             // 정차 10초 · 편도 90초(약 10.8 m/s)
     BUS_STOP: [1122, -119], VIEW: [1210, -150],
     DAY: 7200, COUNTDOWN: 1150, IGNITION: 1200, ASCENT: 1206, SPACE: 1226, DESCENT: 1234,
-    TOUCH: 1252, DONE: 1256, DONE_SHOW: 1270, ASCENT_TOP: 560, SPACE_TOP: 1300
+    TOUCH: 1252, DONE: 1256, DONE_SHOW: 1270, ASCENT_TOP: 560, SPACE_TOP: 2100
   };
   const PHASES = ['idle', 'countdown', 'ignition', 'ascent', 'space', 'descent', 'landing', 'done'];
 
@@ -57,8 +57,8 @@
   const CYCLE = 120, STAGGER = 60;
   const STACK_BASE = 0.46, BOOSTER_H = 38, SHIP_H = 34;
   const SEP_Y = 300, CATCH_Y = 44, ARM_DY = 30;
-  const HAB = [1205, 1000, -60];           // v5.9.11 — 🛸 에코 헥사 궤도 거주지 중심(세계 좌표) 450m → 1,000m (검정 우주 속으로)
-  const HAB_DOCK_Y = HAB[1] - 18;          // 도킹 패드 윗면(세계 y) = 982
+  const HAB = [1205, 1800, -60];           // v5.9.12 — 🛸 에코 헥사 궤도 거주지 중심(세계 좌표) 1,000m → 1,800m (더 깊은 검정 우주 속으로)
+  const HAB_DOCK_Y = HAB[1] - 18;          // 도킹 패드 윗면(세계 y) = 1,782
   const HAB_DOCK_R = 54, HAB_APPROACH_R = 88;
   const HDX = R.LAUNCH[0] - HAB[0], HDZ = R.LAUNCH[1] - HAB[2], HDL = Math.hypot(HDX, HDZ);
   const HUX = HDX / HDL, HUZ = HDZ / HDL;             // 거주지 중심 → 발사대(로컬 +Z)
@@ -158,13 +158,13 @@
       phase = 'descent';
       const u = (tau - 104) / 4, f = 0.35 * ease(u);
       x = ap[0] + (land[0] - ap[0]) * f; z = ap[2] + (land[1] - ap[2]) * f;
-      // v5.9.11 — 1,000m 궤도에서 내려오는 거리에 맞춰 하강 고도를 나눠 더 부드럽게
-      y = ap[1] + (520 - ap[1]) * ease(u); tilt = 1.35 * ease(u); flame = 0.2;
+      // v5.9.12 — 1,800m 궤도에서 내려오는 거리에 맞춰 하강 고도를 나눠 부드럽게(1,796 → 900 → 70 → 0.42)
+      y = ap[1] + (900 - ap[1]) * ease(u); tilt = 1.35 * ease(u); flame = 0.2;
     } else if (tau < 113) {
       phase = 'descent';
       const u = (tau - 108) / 5, f = 0.35 + 0.57 * ease(u);
       x = ap[0] + (land[0] - ap[0]) * f; z = ap[2] + (land[1] - ap[2]) * f;
-      y = 520 + (70 - 520) * ease(u); tilt = 1.35 * (1 - ease(u)); flame = 0.45 + 0.55 * ease(u);
+      y = 900 + (70 - 900) * ease(u); tilt = 1.35 * (1 - ease(u)); flame = 0.45 + 0.55 * ease(u);
     } else if (tau < 117) {
       phase = 'landing';
       const u = (tau - 113) / 4, f = 0.92 + 0.08 * ease(u);
@@ -967,17 +967,17 @@
   }
   // ── v5.9.9 ✨ 궤도 별무리(별밤 배경) + 돔 둘레 은은한 대기 후광 — 거주지 근처 높이일 때만 보인다 ──
   function buildStars() {
-    const n = 540, pos = new Float32Array(n * 3), seed = [97];
+    const n = 640, pos = new Float32Array(n * 3), seed = [97];
     const rnd = () => { seed[0] = (seed[0] * 16807) % 2147483647; return seed[0] / 2147483647; };
     for (let i = 0; i < n; i++) {
-      const a = rnd() * tau, el = .08 + rnd() * 1.32, r = 520 + rnd() * 760;
+      const a = rnd() * tau, el = .08 + rnd() * 1.32, r = 560 + rnd() * 900;
       pos[i * 3] = HAB[0] + Math.cos(el) * Math.sin(a) * r;
       pos[i * 3 + 1] = HAB[1] + Math.sin(el) * r;
       pos[i * 3 + 2] = HAB[2] + Math.cos(el) * Math.cos(a) * r;
     }
     const geo = new T.BufferGeometry();
     geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-    const mat = new T.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: .9, depthWrite: false, fog: false });
+    const mat = new T.PointsMaterial({ color: 0xffffff, size: 2.6, sizeAttenuation: false, transparent: true, opacity: .95, depthWrite: false, fog: false });
     const pts = new T.Points(geo, mat);
     pts.visible = false; pts.castShadow = false; pts.renderOrder = 1;
     M.actors.add(pts);
@@ -2406,13 +2406,15 @@
       const pts = M.roundedRectPoints(R.X0, R.X1, -R.Z1, -R.Z0, R.CORNER, 2.6);
       const shape = new T.Shape();
       pts.forEach(function (p, i) { if (i) shape.lineTo(p[0], p[1]); else shape.moveTo(p[0], p[1]); });
-      const plate = new T.Mesh(new T.ShapeGeometry(shape, 8), M.mat(GRASS, { rough: .98, polyOffset: [-1, -1] }));   // v5.9.11 — 바깥 들판과의 먼 시점 Z-fighting 방지
+      // v5.9.12 — 양수 polygonOffset: 아래층을 뒤로 밀어 **아스팔트 도로·차선·발사대·착륙장이 항상 위**로 그려지게 한다.
+      //  (v5.9.11 의 음수 [-1,-1]/[-2,-2] 는 먼 시점에서 잔디 판을 도로 앞으로 끌어당겨 버스 회차로·패드를 덮었다)
+      const plate = new T.Mesh(new T.ShapeGeometry(shape, 8), M.mat(GRASS, { rough: .98, polyOffset: [2, 2] }));
       plate.rotation.x = -Math.PI / 2; plate.position.y = 0.01;
       plate.receiveShadow = true; plate.castShadow = false;
       far.add(plate);
-      // 밝은 잔디 둔덕 몇 개 — v5.8.2: 에코 헥사 콜로니 바탕 원 + 발사대·남동쪽 둔덕
+      // 밝은 잔디 둔덕 몇 개 — v5.8.2: 에코 헥사 콜로니 바탕 원 + 발사대·남동쪽 둔덕 (판보다 덜 뒤로 — 판 위에 보인다)
       for (const [ex, ez, rx, rz] of [[1128, 36, 104, 104], [1250, -180, 46, 44], [1220, 150, 40, 28]]) {
-        const m = new T.Mesh(new T.CircleGeometry(1, 40), M.mat(GRASS2, { rough: .98, polyOffset: [-2, -2] }));
+        const m = new T.Mesh(new T.CircleGeometry(1, 40), M.mat(GRASS2, { rough: .98, polyOffset: [1, 1] }));
         m.rotation.x = -Math.PI / 2; m.position.set(ex, 0.016, ez); m.scale.set(rx, rz, 1);
         m.receiveShadow = true; m.castShadow = false; far.add(m);
       }
@@ -2794,7 +2796,7 @@
       // v5.8.1 — 옛 운하 자리(미래시와 로켓 마을 사이 x 978..1016)의 잔디 둔덕·나무 — v5.9.3 부터는 새 정상 곤돌라 아래 공원이다.
       //  버스길(z -119..-84) · 순환열차 선(z -232..-204) · 산책길은 비운다.
       for (const [gx, gz, grx, grz] of [[995, -40, 13, 26], [990, 22, 12, 24], [996, 84, 11, 22], [992, 168, 13, 24], [994, -172, 13, 16]]) {
-        const m = new T.Mesh(new T.CircleGeometry(1, 28), M.mat(GRASS2, { rough: .98, polyOffset: [-2, -2] }));
+        const m = new T.Mesh(new T.CircleGeometry(1, 28), M.mat(GRASS2, { rough: .98, polyOffset: [1, 1] }));
         m.rotation.x = -Math.PI / 2; m.position.set(gx, .014, gz); m.scale.set(grx, grz, 1);
         m.receiveShadow = true; m.castShadow = false; zoneC.add(m);
       }
@@ -2974,7 +2976,7 @@
     // v5.9.9 — 궤도 별무리·후광: 카메라가 거주지 근처 높이(로켓 탑승 상승~우주 시점)일 때만 켠다
     const cam = M.camera;
     if (stars && cam) {
-      const near = Math.hypot(cam.position.x - HAB[0], cam.position.y - HAB[1], cam.position.z - HAB[2]) < 900;
+      const near = Math.hypot(cam.position.x - HAB[0], cam.position.y - HAB[1], cam.position.z - HAB[2]) < 1400;
       const on = cam.position.y > 260 && near;
       stars.visible = on;
       if (starsHalo) { starsHalo.visible = on; if (on) starsHalo.scale.setScalar(1 + .02 * Math.sin(clk * 1.6)); }
@@ -2988,7 +2990,13 @@
         M.hemi.groundColor.setRGB(0.427 + 0.153 * hi, 0.353 + 0.37 * hi, 0.298 + 0.58 * hi);
       }
       // 고도가 높으면 반구광을 살짝 밝혀 – 우주 거주지 아래쪽 선체·포드가 푸른 지구빛을 받게
-      if (hi > 0) M.hemi.intensity = Math.max(M.hemi.intensity, 0.5 + 0.5 * hi);
+      // v5.9.12 — 우주에서 내려오면 반구광 세기를 원래 0.5 로 되돌린다(내려온 뒤 마을이 하얗게 타던 버그 수정)
+      if (hi > 0) {
+        M.hemi.intensity = Math.max(M.hemi.intensity, 0.5 + 0.5 * hi);
+        M._hemiUp = 1;
+      } else if (M._hemiUp) {
+        M._hemiUp = 0; M.hemi.intensity = 0.5;
+      }
     }
   }
 

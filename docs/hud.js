@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.9.11 — 웹 HUD (hud.js)
+ * 러스트 펫 GTP v5.9.12 — 웹 HUD (hud.js)
  *
  * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
  *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼
@@ -295,7 +295,7 @@
     var btns = document.querySelectorAll('#icons .icon');
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i], act = b.getAttribute('data-act'), on = false;
-      if (act === 'asset' || act === 'ledger' || act === 'garage' || act === 'mind') on = panelMode === act;
+      if (act === 'asset' || act === 'ledger' || act === 'garage' || act === 'mind' || act === 'nav') on = panelMode === act;
       else if (act === 'eye') on = eyePet >= 0;
       else if (act === 'full') on = full;
       b.classList.toggle('on', on);
@@ -314,7 +314,7 @@
     refreshBubbleText();
     refreshEyeBar();
     syncIcons();
-    if (panelMode) {
+    if (panelMode && panelMode !== 'nav') {
       renderSkipped++;
       if (renderSkipped >= 4) { renderSkipped = 0; renderPanel(); }
     }
@@ -441,7 +441,22 @@
       + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ':' + pad2(d.getSeconds());
   }
 
-  // ------------------------------------------------------------ 패널 (💰 📒 🚗)
+  // ------------------------------------------------------------ 패널 (💰 📒 🚗 🧭)
+  // v5.9.12 — 🧭 지도와 목적지 — 기존 전망·탑승 목적지에 큼직한 「🛸 우주 마을」 바로가기 버튼을 맨 위에 둔다.
+  var NAV_SPACE = ['spaceVillage', '🛸 우주 마을', '에코 헥사 궤도 거주지 · 1,800m — 한 번에 우주로!'];
+  var NAV_PLACES = [
+    ['map', '🗺 전체 지도'], ['twin', '🌆 두 도시 전경'],
+    ['hubStation', '🚉 금융허브 중앙역'], ['hub', '🏦 금융허브'],
+    ['district', '🏡 달빛 정원 마을'], ['airport', '✈ 하늘공항'],
+    ['temple', '🛕 수덕사'], ['summit', '⛰ 솔빛산 정상 정자'],
+    ['rocket', '🚀 로켓 마을 · 에코 헥사'],
+    ['rocketWatch', '🚀 스타쉽 발사대 관람'],
+    ['rocketRide', '🚀 스타쉽 1인칭 탑승'],
+    ['spaceHab', '🛸 우주 거주지 1인칭 전망'],
+    ['loopUp', '🚆 순환선 상행 탑승'], ['loopDown', '🚆 순환선 하행 탑승'],
+    ['gondola', '🚡 정상 곤돌라'], ['cruise', '🛳 유람선 탑승'],
+    ['lake', '🌊 윤슬호'], ['fish', '🎣 윤슬호 낚시터']
+  ];
   function openPanel(mode) {
     if (panelMode === mode) { closePanel(); return; }
     panelMode = mode;
@@ -591,7 +606,7 @@
     if (!w || !panelMode) return;
     var body = $('panelBody');
     var tabs = $('panelTabs');
-    var title = { asset: '💰 마을 자산', ledger: '📒 마을 장부', garage: '🚗 차고 · 수리소 · 공장', mind: '🧠 지능 · 소문 · GTP' }[panelMode];
+    var title = { asset: '💰 마을 자산', ledger: '📒 마을 장부', garage: '🚗 차고 · 수리소 · 공장', mind: '🧠 지능 · 소문 · GTP', nav: '🧭 지도와 목적지' }[panelMode];
     $('panelTitle').textContent = title;
     var scroll = body.scrollTop;
     var html = '';
@@ -674,6 +689,16 @@
       html += '<div class="row">' + esc('배운 말 누계 ' + (st.learned || 0) + ' · 소문 ' + (st.rumors || 0) + ' · GTP 질의 대기 ' + (st.gtpQueue || 0)) + '</div>';
       html += '<div class="row">' + esc('교육 수준 Lv.' + (st.eduLevel || 0) + ' · 교육 투자 누계 ' + won(st.eduInvested || 0)) + '</div>';
       html += '<div class="row muted">' + esc('겹침도 ' + Number(st.overlap || 0).toFixed(2) + ' · 자산-지능 상관 ' + Number(st.wealthCorr || 0).toFixed(2)) + '</div>';
+    } else if (panelMode === 'nav') {
+      tabs.hidden = true;
+      html += '<button type="button" class="nav-space-btn" data-go="' + NAV_SPACE[0] + '"><b>' + esc(NAV_SPACE[1]) + '</b><span>' + esc(NAV_SPACE[2]) + '</span></button>';
+      html += '<div class="sec">🗺 지도와 목적지</div>';
+      html += '<div class="nav-grid">';
+      NAV_PLACES.forEach(function (p) {
+        html += '<button type="button" class="nav-btn" data-go="' + p[0] + '">' + esc(p[1]) + '</button>';
+      });
+      html += '</div>';
+      html += '<div class="row muted">' + esc('🧭 우주 마을은 1,800m 궤도 거주지로 부드럽게 날아가 자유롭게 둘러보는 시점 — 드래그(핀치)로 회전·확대.') + '</div>';
     }
 
     body.innerHTML = html;
@@ -699,6 +724,18 @@
             renderPanel();
           };
         })(parseInt(tbtns[k].getAttribute('data-tune'), 10));
+      }
+    }
+    if (panelMode === 'nav') {
+      var nbtns = body.querySelectorAll('button[data-go]');
+      for (var n = 0; n < nbtns.length; n++) {
+        nbtns[n].onclick = (function (key, label) {
+          return function () {
+            closePanel();
+            if (window.PetApp && typeof window.PetApp.look === 'function') window.PetApp.look(key);
+            toast(label + ' — 이동!');
+          };
+        })(nbtns[n].getAttribute('data-go'), nbtns[n].getAttribute('data-go') === NAV_SPACE[0] ? NAV_SPACE[1] : nbtns[n].textContent);
       }
     }
   }
@@ -774,7 +811,7 @@
     while (b && b !== icons && !b.getAttribute('data-act')) b = b.parentNode;
     if (!b || b === icons) return;
     var act = b.getAttribute('data-act');
-    if (act === 'asset' || act === 'ledger' || act === 'garage' || act === 'mind') openPanel(act);
+    if (act === 'asset' || act === 'ledger' || act === 'garage' || act === 'mind' || act === 'nav') openPanel(act);
     else if (act === 'eye') toggleEye();
     else if (act === 'home') villageHome();
     else if (act === 'full') setFull(!full);

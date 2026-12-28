@@ -2999,6 +2999,8 @@
     veh('rocket', window.MV && MV.rocketParts ? [MV.rocketParts.booster()] : []);
     veh('karts', app.robots.map(function (r) { return r && r.kart && r.kart.visible ? r.kart : null; }).filter(Boolean));
     veh('trains', (window.MV && MV.loop && MV.loop.vehicleGroups) ? MV.loop.vehicleGroups() : []);
+    // v5.9.7 — ✈️ 움직이는 여객기 2대(하늘공항 이착륙·선회) — 그림자 캐스트 0 + 공유 blob
+    veh('planes', (window.MV && MV.airportPlanes) ? MV.airportPlanes.map(function (p) { return p.g; }) : []);
     return out;
   };
 

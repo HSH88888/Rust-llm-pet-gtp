@@ -850,6 +850,439 @@
     M.textPlane(parent, ['🏦 금융허브', 'Financial Hub'], 7.4, 964, 4.1, 462, { color: '#fff', bg: '#123248', px: 84 });
   }
 
+  // ── v5.9.7 ✈️ 하늘공항 — 동쪽 평지(외곽 철도 동쪽 · 바깥 둥근 언덕 서쪽) ──────────────────────
+  //  · 활주로 x 1370..1392(중심 1381) · z −262..+82 (344m) — 남→북 이륙·착륙
+  //  · 유도로 x 1397.5..1406.5(중심 1402) · 남/북 U턴 패드 · 주기장 x 1455..1572 · z −182..−52
+  //  · 여객 터미널(1552..1572 × −128..−62 · 아치 지붕) · 동쪽 진입 광장(1572..1598) · 관제탑 (1445,−152)
+  //  · 격납고 3동 (x 1464..1560 · z −200..−182 · 가운데 동에 작은 비행기) · 주기 비행기 2대(1528,−112 / −80)
+  //  · 이격: 철도 중심선 28m+ · 로켓 마을 대지 20m+ · 바깥 언덕 타원 2.5m+ (1.08배 흔들림 밖) · 버스길 233m+
+  const A = {
+    RW_X: 1381, RW_HALF: 11, RW_N: -262, RW_S: 82,
+    TAXI_X: 1402, TAXI_HALF: 4.5, TAXI_N: -232, TAXI_S: 62,
+    APRON: [1455, 1572, -182, -52],
+    PAD_N: [1392, 1406.5, -136, -108], PAD_S: [1392, 1406.5, 46, 72],
+    LINK: [1406.5, 1455, -104, -96],
+    TERM: { x0: 1552, x1: 1572, z0: -128, z1: -62, cx: 1562, cz: -95 },
+    PLAZA: [1572, 1598, -126, -64],
+    TOWER: [1445, -152],
+    HANGAR_X: [1478, 1512, 1546], HANGAR_Z: -191,
+    STAND_A: [1528, -112], STAND_B: [1528, -80]
+  };
+  const AIR_ASPHALT = 0x4a5563, AIR_TAXI = 0x566171, AIR_APRON = 0x7d8a96, AIR_WHITE = 0xf8f8f2,
+    AIR_YELLOW = 0xf2c94c, AIR_STONE = 0x9b958a, AIR_PLAZA = 0x8f8879, AIR_GLASS = 0x86cfe8, AIR_JOINT = 0x66717c;
+
+  // ── v5.9.7 ✈️ 저폴리 여객기 — 흰 동체 + 파랑/산호빛 리버리 · 뒤로 쓸린 날개 · 프로펠러 2 · 접는 랜딩기어 ──
+  //  기수 +Z · 바닥 y=0. 동체·날개·꼬리는 정점 색으로 구워 1메시, 기어 1메시, 프로펠러 각 1메시.
+  function makeAirliner(livery) {
+    const L = livery || { body: 0xf7f9fb, stripe: 0x2f7fbf, accent: 0xa9d3ec, tail: 0x2f7fbf };
+    const g = new T.Group();
+    g.rotation.order = 'YXZ';
+    const FY = 2.35;
+    // 동체 — 원통 + 기수 원뿔대 + 꼬리 원뿔대
+    const fus = new T.CylinderGeometry(1.22, 1.22, 12.6, 12); fus.rotateX(Math.PI / 2);
+    const fm = new T.Mesh(fus, M.mat(L.body, { rough: .85 })); fm.position.set(0, FY, 0); g.add(fm);
+    const nose = new T.CylinderGeometry(0.5, 1.22, 3.4, 12); nose.rotateX(Math.PI / 2);
+    const nm = new T.Mesh(nose, M.mat(L.body, { rough: .85 })); nm.position.set(0, FY, 8.0); g.add(nm);
+    const tip = M.sph(g, 0.5, L.body, 0, FY, 9.7, { wseg: 9, hseg: 7, shadow: false }); tip.scale.z = 0.7;
+    const tail = new T.CylinderGeometry(1.22, 0.42, 4.6, 12); tail.rotateX(Math.PI / 2);
+    const tm = new T.Mesh(tail, M.mat(L.body, { rough: .85 })); tm.position.set(0, FY + 0.16, -8.6); g.add(tm);
+    const tt = M.sph(g, 0.42, L.body, 0, FY + 0.32, -10.9, { wseg: 8, hseg: 6, shadow: false }); tt.scale.z = 1.2;
+    // 코크핏 앞유리 · 옆 리버리 띠 · 창문 띠
+    box(g, 1.55, .62, .5, 0x27425f, 0, FY + .55, 7.55, { rx: -.42, shadow: false });
+    for (const s of [-1, 1]) {
+      box(g, .08, .52, 12.4, L.stripe, s * 1.2, FY - .32, .2, { shadow: false });
+      box(g, .07, .44, 8.8, 0x3c5874, s * 1.235, FY + .42, .9, { shadow: false });
+    }
+    // 날개(뒤로 쓸림) + 윙렛 · 수평 꼬리날개 · 수직 핀
+    for (const s of [-1, 1]) {
+      box(g, 8.4, .24, 2.9, L.accent, s * 5.5, FY - .08, -0.35, { ry: s * .30, shadow: false });
+      box(g, .5, .78, 1.9, L.stripe, s * 9.65, FY + .48, -1.55, { ry: s * .30, rz: s * -.22, shadow: false });
+      box(g, 3.1, .18, 1.35, L.accent, s * 1.85, FY + .34, -9.25, { ry: s * .22, shadow: false });
+    }
+    box(g, .26, 3.0, 2.0, L.tail, 0, FY + 2.25, -9.15, { rx: -.34, shadow: false });
+    box(g, .3, .7, 2.1, L.body, 0, FY + .9, -9.3, { rx: -.34, shadow: false });
+    // 엔진 나셀 2개(날개 아래) + 프로펠러 그룹(3잎 — 따로 회전)
+    const props = [];
+    for (const s of [-1, 1]) {
+      const ex = s * 3.55, ey = FY - .72, ez = .8;
+      const nc = new T.CylinderGeometry(.62, .56, 2.7, 10); nc.rotateX(Math.PI / 2);
+      const ncm = new T.Mesh(nc, M.mat(L.stripe, { rough: .85 })); ncm.position.set(ex, ey, ez); g.add(ncm);
+      const inl = M.sph(g, .58, 0x31465c, ex, ey, ez + 1.35, { wseg: 9, hseg: 7, shadow: false }); inl.scale.z = .5;
+      const pg = group(g, ex, ey, ez + 1.6, 0);
+      const sp = new T.CylinderGeometry(.06, .34, .82, 8); sp.rotateX(Math.PI / 2);
+      const spm = new T.Mesh(sp, M.mat(WHITE, { rough: .85 })); spm.position.z = .22; pg.add(spm);
+      for (let b = 0; b < 3; b++) box(pg, .22, 2.35, .07, 0x2e343c, 0, 0, 0, { rz: b * tau / 3, shadow: false });
+      props.push(pg);
+    }
+    // 랜딩기어 그룹 — 앞바퀴 1 + 주바퀴 2 (비행 중에는 visible=false)
+    const gear = group(g, 0, 0, 0, 0);
+    box(gear, .2, 1.25, .2, 0x9aa5ae, 0, .95, 5.3, { shadow: false });
+    for (const s of [-1, 1]) cyl(gear, .36, .36, .24, 0x2b3036, s * .28, .36, 5.3, { rz: Math.PI / 2, seg: 10 });
+    for (const s of [-1, 1]) {
+      box(gear, .22, 1.35, .22, 0x9aa5ae, s * 1.85, .95, -1.3, { shadow: false });
+      for (const t of [-1, 1]) cyl(gear, .42, .42, .3, 0x2b3036, s * 1.85 + t * .24, .42, -1.3, { rz: Math.PI / 2, seg: 10 });
+    }
+    g.traverse(function (o) { if (o.isMesh) o.receiveShadow = true; });   // 굽기 버킷 통일(원통 조각도 상자와 같은 메시로)
+    M.noShadowCast(g);
+    M.bakeRig(g, []);      // 동체·날개 1메시 · 기어 1메시 · 프로펠러 각 1메시
+    return { g: g, gear: gear, props: props };
+  }
+
+  // ── v5.9.7 ✈️ 하늘공항 정적 단지 — buildRocket() 의 zoneF → bakeStatic 1덩어리 ────────────────
+  function buildAirport(zone) {
+    const TX = A.TERM.cx, TZ = A.TERM.cz;
+    // 1) 바닥 슬래브 — 윗면 y 0.06 (활주로 아스팔트 · 유도로 · U턴 패드 · 연결로 · 주기장 콘크리트 · 광장)
+    function slab(x0, x1, z0, z1, color) {
+      return box(zone, x1 - x0, .08, z1 - z0, color, (x0 + x1) / 2, .02, (z0 + z1) / 2, { shadow: false });
+    }
+    slab(A.RW_X - A.RW_HALF, A.RW_X + A.RW_HALF, A.RW_N, A.RW_S, AIR_ASPHALT);
+    slab(1397.5, 1406.5, -108, 46, AIR_TAXI);
+    slab(A.PAD_N[0], A.PAD_N[1], A.PAD_N[2], A.PAD_N[3], AIR_TAXI);
+    slab(A.PAD_S[0], A.PAD_S[1], A.PAD_S[2], A.PAD_S[3], AIR_TAXI);
+    slab(A.LINK[0], A.LINK[1], A.LINK[2], A.LINK[3], AIR_TAXI);
+    slab(A.APRON[0], A.APRON[1], A.APRON[2], A.APRON[3], AIR_APRON);
+    slab(A.PLAZA[0], A.PLAZA[1], A.PLAZA[2], A.PLAZA[3], AIR_PLAZA);
+    slab(1576, 1596, -176, -162, AIR_APRON);          // 연료 탱크 터
+    // 주기장 이음줄 — 살짝 짙은 회색 줄 (콘크리트 판 느낌)
+    for (const zz of [-156, -130, -78]) box(zone, A.APRON[1] - A.APRON[0] - 1, .02, .28, AIR_JOINT, (A.APRON[0] + A.APRON[1]) / 2, .068, zz, { shadow: false });
+    for (const xx of [1483, 1511, 1543]) box(zone, .28, .02, A.APRON[3] - A.APRON[2] - 1, AIR_JOINT, xx, .068, (A.APRON[2] + A.APRON[3]) / 2, { shadow: false });
+
+    // 2) 활주로·유도로 표시 — 흰 가장자리 선 · 중심 점선 · 임계점 피아노 건반 · 조준점 · 접지대 · 유도로 황색 선
+    function mark(cx, cz, w, d, color) { return box(zone, w, .06, d, color || AIR_WHITE, cx, .09, cz, { shadow: false }); }
+    for (const s of [-1, 1]) mark(A.RW_X + s * (A.RW_HALF - 0.8), (A.RW_N + A.RW_S) / 2, .6, A.RW_S - A.RW_N - 2, AIR_WHITE);
+    for (let z = -232; z <= 44; z += 34) mark(A.RW_X, z, 1.3, 20, AIR_WHITE);
+    for (const s of [-1, 1]) {                        // 임계점 피아노 건반 8개씩
+      for (let k = 0; k < 8; k++) {
+        mark(A.RW_X + (k - 3.5) * 2.3, A.RW_N + 8, 1.35, 14, AIR_WHITE);
+        mark(A.RW_X + (k - 3.5) * 2.3, A.RW_S - 8, 1.35, 14, AIR_WHITE);
+      }
+      // 조준점(굵은 막대 쌍) · 접지대 표시(작은 막대 쌍)
+      mark(A.RW_X + s * 3.9, -186, 3.6, 12, AIR_WHITE);
+      mark(A.RW_X + s * 3.9, 17, 3.6, 12, AIR_WHITE);
+      for (const zz of [-234, -218, -202, 54, 38, 22]) mark(A.RW_X + s * 5.6, zz, 1.8, 6, AIR_WHITE);
+    }
+    mark(A.TAXI_X, -32, .35, 204, AIR_YELLOW);                       // 유도로 중심선
+    mark((A.LINK[0] + A.LINK[1]) / 2, (A.LINK[2] + A.LINK[3]) / 2, A.LINK[1] - A.LINK[0], .35, AIR_YELLOW);
+    mark(1508, -112, 78, .35, AIR_YELLOW); mark(1508, -80, 78, .35, AIR_YELLOW);
+    mark(1468, -96, .35, 32, AIR_YELLOW);
+
+    // 3) 활주로 등 · 가장자리 등 — 반투명 아닌 발광 재질(같은 재질끼리 구워 1콜)
+    const greenM = M.mat(0x8bf59c, { emissive: 0x35d65b, emissiveIntensity: 1.1, rough: .4 });
+    const redM = M.mat(0xff7b6e, { emissive: 0xd23a2c, emissiveIntensity: 1.1, rough: .4 });
+    const amberM = M.mat(0xffe08a, { emissive: 0xe8a92a, emissiveIntensity: 1.0, rough: .4 });
+    for (const zz of [A.RW_N + 0.6, A.RW_S - 0.6]) {
+      for (let k = -3; k <= 3; k++) box(zone, .55, .34, .55, null, A.RW_X + k * 3.0, .23, zz, { material: greenM, shadow: false });
+    }
+    for (const zz of [A.RW_N - 0.5, A.RW_S + 0.5]) {
+      for (const s of [-1, 1]) box(zone, .6, .34, .6, null, A.RW_X + s * (A.RW_HALF - 0.3), .23, zz, { material: redM, shadow: false });
+    }
+    for (let z = -246; z <= 66; z += 32) {
+      for (const s of [-1, 1]) box(zone, .38, .3, .38, null, A.RW_X + s * (A.RW_HALF + 0.9), .21, z, { material: amberM, shadow: false });
+    }
+
+    // 4) 여객 터미널 — 밝은 흰 몸체 · 서쪽 통유리 커튼월 · 아치형 배럴 지붕 · 진입 캐노피 · 지붕 간판
+    const T0 = A.TERM;
+    box(zone, 24, .4, 70, AIR_STONE, TX - 0.5, .2, TZ, { shadow: false });                       // 기단
+    rbox(zone, 18, 8.0, 60, .5, 0xf6f8fa, TX, 4.4, TZ);                                        // 본체
+    box(zone, .35, 5.6, 54, AIR_GLASS, T0.x0 + .9, 4.2, TZ, { rough: .3, metal: 0, shadow: false });   // 서쪽 유리 커튼월
+    box(zone, .3, 4.6, 48, AIR_GLASS, T0.x1 - .9, 4.4, TZ, { rough: .3, metal: 0, shadow: false });   // 동쪽 창
+    for (let k = 0; k < 10; k++) box(zone, .5, 5.8, .5, 0xf6f8fa, T0.x0 + .78, 4.2, TZ - 24.3 + k * 5.4, { shadow: false });
+    box(zone, .62, 1.0, 58, 0x3d8fd6, T0.x0 + .62, 8.5, TZ, { shadow: false });               // 처마 하늘빛 띠
+    // 아치형 배럴 지붕
+    (function barrelRoof() {
+      const r = 9.6, len = 61, geo = new T.CylinderGeometry(r, r, len, 18, 1, false, Math.PI / 2, Math.PI);
+      geo.rotateX(Math.PI / 2);
+      const roof = new T.Mesh(geo, M.mat(0xe3f2f8, { rough: .85 }));
+      roof.position.set(TX, 8.4, TZ); roof.scale.y = .52; roof.castShadow = false; roof.receiveShadow = true; zone.add(roof);
+      for (const zz of [-24, 0, 24]) {
+        const rib = new T.Mesh(new T.TorusGeometry(r + .12, .16, 5, 18, Math.PI), M.mat(0xbfe3ef, { rough: .85 }));
+        rib.position.set(TX, 8.4, TZ + zz); rib.scale.y = .52; rib.castShadow = false; zone.add(rib);
+      }
+    })();
+    // 서쪽 진입 캐노피(기둥 2) + 지붕 간판
+    rbox(zone, 8.2, .38, 38, .1, 0xf4f7f9, T0.x0 - 4.2, 7.6, TZ);
+    for (const zz of [-14, 14]) cyl(zone, .32, .38, 7.4, 0xe3e9ee, T0.x0 - 7.6, 3.7, TZ + zz, { seg: 8 });
+    box(zone, .3, 2.7, .3, 0xe3e9ee, T0.x0 - 5.4, 9.1, TZ - 10, { shadow: false });
+    box(zone, .3, 2.7, .3, 0xe3e9ee, T0.x0 - 5.4, 9.1, TZ + 10, { shadow: false });
+    box(zone, .28, 2.7, 20, 0x1d3c58, T0.x0 - 5.4, 10.8, TZ, { shadow: false });
+    M.textPlane(zone, ['✈ 하늘공항'], 15.6, T0.x0 - 5.58, 10.8, TZ, { px: 96, ry: -Math.PI / 2, color: '#fffdf5', bg: 'rgba(24,58,92,0.92)', pad: .28 });
+    // 서쪽 입구 문 2곳 · 동쪽 정문 · 광장 간판
+    for (const zz of [-11, 11]) {
+      box(zone, .3, 3.0, 3.2, 0x2f5878, T0.x0 + .82, 1.8, TZ + zz, { shadow: false });
+      box(zone, .34, .3, 3.4, 0xf6f8fa, T0.x0 + .8, 3.45, TZ + zz, { shadow: false });
+    }
+    box(zone, .3, 3.2, 6.4, 0x2f5878, T0.x1 - .82, 1.9, TZ, { shadow: false });
+    rbox(zone, 6, .34, 10, .1, 0xf4f7f9, T0.x1 + 3.0, 5.0, TZ);
+    for (const zz of [-4.2, 4.2]) cyl(zone, .26, .3, 4.9, 0xe3e9ee, T0.x1 + 5.4, 2.45, TZ + zz, { seg: 7 });
+    for (const s of [-1, 1]) cyl(zone, .14, .18, 3.8, WOOD, 1595, 1.9, TZ + s * 4.5, { seg: 6 });
+    M.textPlane(zone, ['✈ 하늘공항'], 11.5, 1595, 3.8, TZ, { px: 96, ry: Math.PI / 2, color: '#fff', bg: '#1d3c58', pad: .28 });
+    // 탑승교 2 — 터미널 서쪽 벽 → 주기장 비행기 문
+    for (const zz of [A.STAND_A[1] + 1.5, A.STAND_B[1] + 1.5]) {
+      box(zone, 26, 2.3, 2.3, 0xe6ecf0, 1538, 4.5, zz);
+      box(zone, 1.2, 2.5, 2.7, 0x3d8fd6, 1526.2, 4.4, zz);
+      box(zone, .5, 2.3, 2.5, 0xf4f7f9, 1548, 4.5, zz);
+      for (const xx of [1534, 1542]) { cyl(zone, .18, .22, 3.4, 0xb9c4cc, xx, 1.7, zz - 0.9, { seg: 6 }); cyl(zone, .18, .22, 3.4, 0xb9c4cc, xx, 1.7, zz + 0.9, { seg: 6 }); }
+    }
+    // 광장 화단 4 · 가로등 6 · 나무 6
+    for (const [px, pz] of [[1580, -120], [1592, -120], [1580, -70], [1592, -70]]) {
+      box(zone, 2.6, .5, 2.6, 0xd8c8a8, px, .31, pz);
+      M.sph(zone, .78, 0x63b262, px, .95, pz, { wseg: 8, hseg: 6 });
+      M.flowers(zone, px + 1.5, pz, .55, 7, [0xffb3d1, 0xfff2a3, 0xffffff], px * 3 + pz);
+    }
+    for (const zz of [-122, -104, -86, -68]) streetLamp(zone, 1588, zz);
+    streetLamp(zone, 1470, -56); streetLamp(zone, 1530, -56);
+    for (const [tx, tz, ts, tp] of [[1582, -114, .62, 0], [1592, -108, .58, 1], [1582, -76, .62, 0], [1592, -82, .58, 1], [1602, -140, .8, 1], [1604, -168, .75, 1]]) {
+      treeLow(zone, tx, tz, ts, tp, tp ? 0x4f9c52 : 0x5fae5a);
+    }
+
+    // 5) 관제탑 (1445,−152) — 가늘게 좁아지는 흰 탑신 + 빨강/흰 경고 띠 + 8각 유리 캡 + 레이더 접시
+    (function tower() {
+      const x = A.TOWER[0], z = A.TOWER[1];
+      cyl(zone, 5.0, 5.6, 1.4, AIR_STONE, x, .74, z, { seg: 16 });
+      cyl(zone, 2.0, 2.75, 25, 0xf2f5f7, x, 14.0, z, { seg: 14 });
+      for (const yy of [7.0, 14.6, 22.2]) cyl(zone, 2.28 + (22.2 - yy) * .022, 2.42 + (22.2 - yy) * .022, 2.1, 0xe0483f, x, yy, z, { seg: 14 });
+      cyl(zone, 4.1, 4.3, 1.0, 0xdbe3e8, x, 27.0, z, { seg: 16 });
+      cyl(zone, 2.7, 3.5, 3.0, AIR_GLASS, x, 29.0, z, { seg: 8, rough: .3, metal: 0, shadow: false });
+      for (let k = 0; k < 8; k++) { const a = k * tau / 8; box(zone, .22, 3.0, .22, 0xf6f8fa, x + Math.sin(a) * 3.0, 29.0, z + Math.cos(a) * 3.0, { ry: a, shadow: false }); }
+      cyl(zone, 4.3, 4.4, .5, 0xf6f8fa, x, 30.75, z, { seg: 16 });
+      M.cone(zone, 4.1, 1.9, 0x3d8fd6, x, 32.0, z, { seg: 16, shadow: false });
+      cyl(zone, .09, .12, 5.4, 0xdbe3e8, x, 35.2, z, { seg: 6 });
+      const dish = M.sph(zone, 1.5, 0xf4f7f9, x + 1.1, 37.0, z + .3, { wseg: 12, hseg: 8, shadow: false }); dish.scale.set(1, .38, 1); dish.rotation.x = -.7;
+      cyl(zone, .06, .08, 1.6, 0xdbe3e8, x + .7, 36.4, z + .2, { seg: 5 });
+      M.sph(zone, .3, 0xff7b6e, x, 38.1, z, { wseg: 7, hseg: 5, shadow: false });
+    })();
+
+    // 6) 격납고 3동 — 아치형 골판지붕 · 남쪽 활짝 열린 미닫이문 (가운데 동에 작은 비행기 반쯤)
+    (function hangars() {
+      const HZ = A.HANGAR_Z, R0 = 14;
+      function hangar(cx) {
+        box(zone, 28, .14, 18, 0xc9c5ba, cx, .09, HZ, { shadow: false });                     // 바닥
+        box(zone, 28, 6.5, .6, 0xe3e9ee, cx, 3.3, HZ - 8.7);                                  // 뒤벽
+        for (const s of [-1, 1]) box(zone, .6, 6.5, 18, 0xe3e9ee, cx + s * 13.7, 3.3, HZ);    // 좌우 벽
+        box(zone, 24, 6.1, .25, 0x2b333f, cx, 3.2, HZ - 8.35, { shadow: false });             // 어두운 안쪽
+        const geo = new T.CylinderGeometry(R0, R0, 18.4, 14, 1, false, Math.PI / 2, Math.PI);
+        geo.rotateX(Math.PI / 2);
+        const roof = new T.Mesh(geo, M.mat(0xdfe6ea, { rough: .85 }));
+        roof.position.set(cx, 6.5, HZ); roof.scale.y = .5; roof.castShadow = false; roof.receiveShadow = true; zone.add(roof);
+        for (const zz of [-7, -3.5, 0, 3.5, 7]) {
+          const rib = new T.Mesh(new T.TorusGeometry(R0 + .12, .16, 5, 16, Math.PI), M.mat(0xbfc9d1, { rough: .85 }));
+          rib.position.set(cx, 6.5, HZ + zz); rib.scale.y = .5; rib.castShadow = false; zone.add(rib);
+        }
+        box(zone, 28.4, .55, .5, 0xf6f8fa, cx, 6.8, HZ + 8.9, { shadow: false });             // 앞 처마 띠
+        for (const s of [-1, 1]) box(zone, 8.6, 5.9, .34, 0x4a7fb4, cx + s * 9.2, 3.05, HZ + 8.85, { shadow: false });   // 열린 미닫이문
+        box(zone, 0.28, 5.6, 0.3, 0xf6f8fa, cx, 3.0, HZ + 8.95, { shadow: false });
+      }
+      A.HANGAR_X.forEach(function (cx) { hangar(cx); });
+    })();
+
+    // 7) 주기 비행기 2대(흰/파랑 · 흰/산호) + 격납고 안 작은 비행기 (정적 → 굽는다)
+    (function parkedPlanes() {
+      const livery = [
+        { body: 0xf7f9fb, stripe: 0x2f7fbf, accent: 0xa9d3ec, tail: 0x2f7fbf },
+        { body: 0xfff8f4, stripe: 0xe8664a, accent: 0xf6b8a6, tail: 0xe8664a }
+      ];
+      [[A.STAND_A, 0], [A.STAND_B, 1]].forEach(function (st) {
+        const air = makeAirliner(livery[st[1]]);
+        air.g.position.set(st[0][0], 0, st[0][1]);
+        air.g.rotation.y = -Math.PI / 2;      // 기수 서쪽(활주로 쪽)
+        air.g.scale.setScalar(.92);
+        zone.add(air.g);
+      });
+      const small = makeAirliner(livery[0]);
+      small.g.position.set(1512, 0, -186.6);
+      small.g.scale.setScalar(.5);            // 기수 남쪽(+z) — 가운데 격납고 문 밖으로 살짝
+      zone.add(small.g);
+    })();
+
+    // 8) 연료 탱크 2 · 수하물 카트 3 + 견인차 · 풍향계 2
+    (function fuelAndCarts() {
+      for (const [fx, col] of [[1581, 0xf2f5f7], [1587.5, 0xe3e9ee]]) {
+        cyl(zone, 2.3, 2.3, 4.4, col, fx, 2.3, -170, { seg: 14 });
+        M.sph(zone, 2.3, col, fx, 4.5, -170, { wseg: 14, hseg: 7, shadow: false }).scale.y = .55;
+        cyl(zone, 2.36, 2.36, .7, 0xe0483f, fx, 3.3, -170, { seg: 14, shadow: false });
+        cyl(zone, .1, .12, 1.2, 0x9aa5ae, fx, 5.7, -170, { seg: 5 });
+      }
+      box(zone, 2.8, .08, 1.6, 0xb9c4cc, 1583, .2, -170, { shadow: false });
+      // 수하물 트레일러 3 + 노랑 견인차 (남쪽 주기장 가장자리)
+      const cy = -57;
+      box(zone, 2.6, 1.2, 2.0, 0xf2c94c, 1520, .95, cy);                                     // 견인차
+      box(zone, 1.5, 1.0, 1.8, 0x3d8fd6, 1521.3, 1.7, cy, { shadow: false });
+      for (const [ox, col] of [[-3.2, 0x3d8fd6], [-5.6, 0xe8664a], [-8.0, 0x5fa85f]]) {
+        box(zone, 2.1, .95, 1.9, col, 1520 + ox, .82, cy, { shadow: false });
+        box(zone, 1.7, .5, 1.5, 0xd8b98a, 1520 + ox, 1.5, cy, { shadow: false });
+        for (const s of [-1, 1]) cyl(zone, .26, .26, .2, 0x2b3036, 1520 + ox, .28, cy + s * .85, { rx: Math.PI / 2, seg: 8 });
+      }
+      // 풍향계 2 — 활주로 남/북 끝 서쪽 잔디
+      for (const [wx, wz] of [[1362, 70], [1362, -246]]) {
+        cyl(zone, .13, .17, 5.4, 0xf2f5f7, wx, 2.7, wz, { seg: 7 });
+        for (let k = 0; k < 3; k++) cyl(zone, .2, .2, .6, k === 1 ? 0xe0483f : 0xf2f5f7, wx, 1.0 + k * .75, wz, { seg: 7, shadow: false });
+        M.cone(zone, .62, 1.8, 0xe8664a, wx + 1.2, 5.3, wz, { rz: -Math.PI / 2, seg: 8, shadow: false });
+        M.cone(zone, .44, 1.3, 0xf6f8fa, wx + 2.3, 5.3, wz, { rz: -Math.PI / 2, seg: 8, shadow: false });
+        M.cone(zone, .3, .9, 0xe8664a, wx + 3.05, 5.3, wz, { rz: -Math.PI / 2, seg: 8, shadow: false });
+      }
+    })();
+  }
+
+  // ── v5.9.7 ✈️ 비행기 이착륙·선회 회로 — 한 바퀴 3,225.6m · 약 129.6초 (2대가 반 주기 64.8초 어긋나게) ──
+  //  ①활주로 활주(남→북) ②이륙·상승(NE 좌선회) ③북쪽 횡단 → NW 선회 ④서쪽 횡단(미래시 상공 185m)
+  //  ⑤SW 선회 ⑥남쪽 횡단 ⑦최종 선회(FA) ⑧최종 접근·착륙(남단→북쪽) ⑨롤아웃 → 오른쪽 U턴
+  //  ⑩유도로 남하 ⑪남단 U턴 → 다시 활주로 정렬. 위치는 시각 t 식만으로 정해진다(프레임률 무관).
+  //  · 고도 185m — 로켓 발사·착륙 패드에서 180m+, 금융허브(144m)·바깥 언덕(최고 112.8m)·솔빛산/케이블권 밖.
+  const AIR_PATH = (function buildAirPath() {
+    function line(p0, p1) {
+      const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), n = Math.max(2, Math.ceil(L / 2)), o = [];
+      for (let i = 0; i <= n; i++) o.push([p0[0] + (p1[0] - p0[0]) * i / n, p0[1] + (p1[1] - p0[1]) * i / n]);
+      return o;
+    }
+    function arc(cx, cz, r, a0, a1) {
+      const n = Math.max(4, Math.ceil(Math.abs(a1 - a0) * r / 2)), o = [];
+      for (let i = 0; i <= n; i++) { const a = a0 + (a1 - a0) * i / n; o.push([cx + r * Math.cos(a), cz + r * Math.sin(a)]); }
+      return o;
+    }
+    const RW = A.RW_X, TX = A.TAXI_X, NE_R = 70, NW_R = 170, SW_R = 170, FA_R = 80, UT_R = 10.5, UT_Z = 62;
+    const CCX = 700, N_Z = -300 - NE_R, W_X = CCX - NW_R, Z_SW = 110, S_Z = Z_SW + SW_R, FA_X0 = 1301, FA_CZ = S_Z - FA_R;
+    const legs = [
+      ['roll', line([RW, 62], [RW, -120])],
+      ['climb0', line([RW, -120], [RW, -300])],
+      ['turnNE', arc(RW - NE_R, -300, NE_R, 0, -Math.PI / 2)],
+      ['north', line([RW - NE_R, N_Z], [CCX, N_Z])],
+      ['turnNW', arc(CCX, N_Z + NW_R, NW_R, -Math.PI / 2, -Math.PI)],
+      ['west', line([W_X, N_Z + NW_R], [W_X, Z_SW])],
+      ['turnSW', arc(CCX, Z_SW, SW_R, -Math.PI, -Math.PI * 1.5)],
+      ['south', line([CCX, S_Z], [FA_X0, S_Z])],
+      ['turnFA', arc(FA_X0, FA_CZ, FA_R, Math.PI / 2, 0)],
+      ['final', line([RW, FA_CZ], [RW, -25])],
+      ['rollout', line([RW, -25], [RW, -122])],
+      ['exit', arc((RW + TX) / 2, -122, (TX - RW) / 2, Math.PI, 2 * Math.PI)],
+      ['taxi', line([TX, -122], [TX, UT_Z])],
+      ['uturn', arc(TX - UT_R, UT_Z, UT_R, 0, Math.PI)]
+    ];
+    const pts = [], name = [];
+    legs.forEach(function (lg) {
+      const p = lg[1], st = pts.length ? 1 : 0;
+      for (let i = st; i < p.length; i++) { pts.push(p[i]); name.push(lg[0]); }
+    });
+    const N = pts.length - 1, S = [0];
+    for (let i = 1; i <= N; i++) S.push(S[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    const L = S[N], range = {};
+    for (let i = 0; i < N; i++) { const nm = name[i]; if (!range[nm]) range[nm] = [S[i], S[i + 1]]; else range[nm][1] = S[i + 1]; }
+    const sAt = function (nm, f) { const r = range[nm]; return r[0] + (r[1] - r[0]) * f; };
+    // 속도 — 활주 5→33.6 m/s(+3.0 m/s²) · 순항 36 · 최종 30→27 · 착륙 후 27→8 · 유도로 8.5 · U턴 6
+    const V_START = 5, V_TAXI = 8.5, V_UT = 6, V_TD = 27, V_ROUT = 8, V_CRUISE = 36, V_FA = 30;
+    const vRot = Math.sqrt(V_START * V_START + 2 * 3.0 * (range.roll[1] - range.roll[0]));
+    const spdKnots = [
+      [0, V_START], [range.roll[1], vRot], [sAt('north', 0.5), V_CRUISE],
+      [range.turnFA[0], V_CRUISE], [range.turnFA[1], V_FA], [sAt('final', 0.75), V_TD],
+      [range.rollout[0], V_TD], [range.rollout[1], V_ROUT], [range.exit[0], 7.5],
+      [range.taxi[0], V_TAXI], [range.taxi[1], 7], [range.uturn[0], V_UT], [L, V_START]
+    ];
+    function speedAt(s) {
+      if (s < 0) s = 0; if (s > L) s = L;
+      for (let i = 0; i < spdKnots.length - 1; i++) {
+        const a = spdKnots[i], b = spdKnots[i + 1];
+        if (s <= b[0]) { const d = b[0] - a[0]; return d < 1e-9 ? b[1] : a[1] + (b[1] - a[1]) * (s - a[0]) / d; }
+      }
+      return spdKnots[spdKnots.length - 1][1];
+    }
+    const STEP = 0.5, M = Math.ceil(L / STEP), ts = new Float32Array(M + 1);
+    for (let i = 0; i < M; i++) {
+      const v = 0.5 * (speedAt(i * STEP) + speedAt((i + 1) * STEP));
+      ts[i + 1] = ts[i] + STEP / Math.max(v, 0.5);
+    }
+    const P = ts[M];
+    function sAtTime(t) {
+      let tt = t % P; if (tt < 0) tt += P;
+      let lo = 0, hi = M;
+      while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (ts[mid] <= tt) lo = mid; else hi = mid; }
+      const t0 = ts[lo], t1 = ts[lo + 1];
+      return (lo + (t1 - t0 < 1e-9 ? 0 : (tt - t0) / (t1 - t0))) * STEP;
+    }
+    // 고도 — 활주 0 → 이륙 상승 → NW 선회 끝 185m(순항) → 서쪽 0.75 지점까지 185 → 착륙까지 직선 활공(약 6.9°)
+    const altKnots = [
+      [0, 0], [range.roll[1], 0], [range.climb0[1], 30], [range.turnNE[1], 44],
+      [range.turnNW[0], 130], [range.turnNW[1], 185], [sAt('west', 0.75), 185],
+      [range.rollout[0], 0], [L, 0]
+    ];
+    function altAt(s) {
+      if (s < 0) s = 0; if (s > L) s = L;
+      for (let i = 0; i < altKnots.length - 1; i++) {
+        const a = altKnots[i], b = altKnots[i + 1];
+        if (s <= b[0]) { const d = b[0] - a[0]; return d < 1e-9 ? b[1] : a[1] + (b[1] - a[1]) * (s - a[0]) / d; }
+      }
+      return 0;
+    }
+    function posAt(s) {
+      let ss = s % L; if (ss < 0) ss += L;
+      let lo = 0, hi = N;
+      while (lo + 1 < hi) { const mid = (lo + hi) >> 1; if (S[mid] <= ss) lo = mid; else hi = mid; }
+      const d = S[hi] - S[lo], k = d < 1e-9 ? 0 : (ss - S[lo]) / d;
+      return [pts[lo][0] + (pts[hi][0] - pts[lo][0]) * k, pts[lo][1] + (pts[hi][1] - pts[lo][1]) * k, lo];
+    }
+    return { pts: pts, name: name, N: N, S: S, L: L, range: range, P: P, STEP: STEP, M: M, speedAt: speedAt, sAtTime: sAtTime, altAt: altAt, posAt: posAt };
+  })();
+
+  const airportPlanes = [];
+  let airportOverride = null, curAir = 0;
+
+  /** 시각 t(초)의 비행기 자세 — 위치·방향·피치·뱅크·기어·프로펠러. */
+  function airportPose(t) {
+    const AP = AIR_PATH, s = AP.sAtTime(t), p = AP.posAt(s);
+    const x = p[0], z = p[1], idx = Math.min(p[2], AP.N - 1), nm = AP.name[idx];
+    const y = AP.altAt(s), v = AP.speedAt(s);
+    function yawAt(ss) { const a = AP.posAt(ss - 1.6), b = AP.posAt(ss + 1.6); return Math.atan2(b[0] - a[0], b[1] - a[1]); }
+    const yaw = yawAt(s);
+    function wrap(a) { while (a > Math.PI) a -= tau; while (a < -Math.PI) a += tau; return a; }
+    const dYaw = wrap(yawAt(s + 3) - yawAt(s - 3));
+    const pitch = Math.atan2(AP.altAt(s + 3) - AP.altAt(s - 3), 6);
+    let roll = -Math.atan2(v * v * (dYaw / 6), 9.8);
+    const cap = y < 0.6 ? 0.10 : 0.58;          // 지상에서는 살짝만 · 공중 최대 33°
+    roll = Math.max(-cap, Math.min(cap, roll));
+    let gear = false;
+    if (nm === 'roll' || nm === 'rollout' || nm === 'exit' || nm === 'taxi' || nm === 'uturn') gear = true;
+    else if (nm === 'climb0') gear = y < 6;
+    else if (nm === 'final') gear = y < 32;
+    return { x: x, y: y, z: z, yaw: yaw, pitch: pitch, roll: roll, speed: v, s: s, leg: nm, gear: gear };
+  }
+
+  function updateAirplanes(clk, dt) {
+    if (!airportPlanes.length) return;
+    const P = AIR_PATH.P;
+    curAir = airportOverride !== null ? airportOverride : clk;
+    for (let k = 0; k < airportPlanes.length; k++) {
+      const air = airportPlanes[k];
+      const t = curAir + k * P / 2;
+      const q = airportPose(t);
+      air.g.position.set(q.x, q.y, q.z);
+      air.g.rotation.set(q.pitch, q.yaw, q.roll);
+      air.gear.visible = q.gear;
+      for (let j = 0; j < air.props.length; j++) air.props[j].rotation.z = (t * (46 + j * 5)) % tau;
+      const near = q.y < 28;
+      air.blob.visible = near;
+      if (near) {
+        const sc = 1 - 0.3 * (q.y / 28);
+        air.blob.position.set(q.x, q.y < 0.5 ? 0.105 : 0.085, q.z);
+        air.blob.scale.set(15 * sc, 18 * sc, 1);
+      }
+      air.pose = q;
+    }
+  }
+
+  function buildAirliners() {
+    const liveries = [
+      { body: 0xf7f9fb, stripe: 0x2f7fbf, accent: 0xa9d3ec, tail: 0x2f7fbf },    // 흰 몸통 + 하늘파랑
+      { body: 0xfff8f4, stripe: 0xe8664a, accent: 0xf6b8a6, tail: 0xe8664a }     // 흰 몸통 + 산호빛
+    ];
+    airportPlanes.length = 0;
+    for (let k = 0; k < 2; k++) {
+      const air = makeAirliner(liveries[k]);
+      air.g.scale.setScalar(.92);
+      M.actors.add(air.g);
+      const blob = M.blobShadow(M.actors, 15, 18, 0.1);
+      airportPlanes.push({ g: air.g, gear: air.gear, props: air.props, blob: blob, pose: null });
+    }
+    updateAirplanes(AIR_PATH.P * 0.30, 0);
+  }
+
   // ── 정적 구조물: 발사대·착륙장·관제·격납고·탱크·주거·승강장·선착장 ─────────────
   function buildRocket() {
     const far = M.far;
@@ -1299,6 +1732,11 @@
     buildFinancialHub(zoneE);
     M.bakeStatic(zoneE, []);
 
+    // 8) v5.9.7 — ✈️ 동쪽 평지 하늘공항 (활주로·유도로·주기장·여객 터미널·관제탑·격납고 3동·주기 비행기) → 정적 1덩어리
+    const zoneF = group(far, 0, 0, 0, 0);
+    buildAirport(zoneF);
+    M.bakeStatic(zoneF, []);
+
     // 6) 움직이는 것들 — 재사용 부스터 · 불꽃 · 연기 · 빔 · 곤돌라 캐빈
     booster = makeBooster();
     const f = buildFlame(); flame = f.fg; flameCore = f.core;
@@ -1323,6 +1761,8 @@
     M.actors.add(burst);
 
     for (let k = 0; k < R.GONDOLA_CABINS; k++) cabins.push(gondolaCabin(k));
+    // v5.9.7 — ✈️ 움직이는 여객기 2대(이착륙·선회) + 공유 바닥 그림자
+    buildAirliners();
 
     rocketRoot = group(M.actors, 0, 0, 0, 0); // (검사용 빈 그룹)
     M.rocketBooster = booster;
@@ -1433,6 +1873,7 @@
     const clk = lastClock + elapsed;
     updateRocket(clk, dt);
     updateGondola(clk);
+    updateAirplanes(clk, dt);
   }
 
   /** 검사용 — 지금 로켓 상태(발사 단계·위치·불꽃). */
@@ -1449,6 +1890,15 @@
   M.rocketParts = { booster: function () { return booster; }, flame: function () { return flame; }, smoke: function () { return smoke; }, beam: function () { return beam; }, halo: function () { return halo; } };
   M.buildRocket = buildRocket;
   M.rocketFrame = rocketFrame;
+  // v5.9.7 — ✈️ 하늘공항 검사용 접근점(화면 동작에는 쓰지 않는다)
+  M.airport = A;
+  M.airportPlanes = airportPlanes;
+  M.airportPoseAt = function (t, k) { return airportPose((t || 0) + (k || 0) * AIR_PATH.P / 2); };
+  M.airportPath = AIR_PATH;
+  M.airportState = function () { return { P: AIR_PATH.P, L: AIR_PATH.L, t: curAir, range: AIR_PATH.range, override: airportOverride, planes: airportPlanes.map(function (a) { return a.pose; }) }; };
+  M.airportSetTime = function (t) { airportOverride = (t === null || t === undefined) ? null : t; if (airportPlanes.length) updateAirplanes(curAir, 0); return airportOverride; };
+  M.airportPathSamples = function (n) { const nn = n || 360, o = []; for (let i = 0; i < nn; i++) { const s = AIR_PATH.L * i / nn, p = AIR_PATH.posAt(s); o.push([p[0], AIR_PATH.altAt(s), p[1], AIR_PATH.name[p[2]]]); } return o; };
+  M.airportLiveries = ['하늘파랑', '산호빛'];
   M.rocketBoosterAt = function () { return booster ? { x: booster.position.x, y: booster.position.y, z: booster.position.z } : null; };
   M.gondolaCabinAt = function (k) { const g = cabins[k]; return g ? { x: g.position.x, y: g.position.y, z: g.position.z, yaw: g.rotation.y } : null; };
 })(window.MV, window.THREE);

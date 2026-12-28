@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.9.5 — 웹 HUD (hud.js)
+ * 러스트 펫 GTP v5.9.6 — 웹 HUD (hud.js)
  *
  * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
  *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼
@@ -93,9 +93,12 @@
   var bubbleLayer = $('bubbles');
   var bubbleNodes = [];
   var bubbleText = [];
+  var bubbleClass = [];
   var bubbleSize = [];
   var overlayPos = [];
   var lastOverlayLine = '';
+  /** v5.9.6 — 고르지 않은 로봇의 한국어 대화 말풍선을 동시에 띄우는 최대 수(가까운 순). */
+  var MAX_TALK_BUBBLES = 8;
 
   function ensureBubbles(n) {
     while (bubbleNodes.length < n) {
@@ -107,6 +110,7 @@
       bubbleLayer.appendChild(d);
       bubbleNodes.push(d);
       bubbleText.push('');
+      bubbleClass.push('');
       bubbleSize.push([0, 0]);
     }
   }
@@ -121,11 +125,30 @@
     if (!world) return;
     var n = world.pets.length;
     ensureBubbles(n);
+    // v5.9.6 — 고르지 않은 로봇도 지금 실제로 말하는 중(p.say)이면 한국어 대화를 말풍선에 그대로 보여 준다.
+    //  화면이 글자로 뒤덮이지 않게 **고른 로봇 가까이서 말하는 순서로 8마리**만 고르고,
+    //  나머지는 지금처럼 신호 기호(따리링~)로 줄이거나 감춘다.
+    var sel = world.pets[selected] || world.pets[0];
+    var sx = sel ? (sel.x || 0) : 0, sz = sel ? (sel.z || 0) : 0;
+    var talkers = [];
+    for (var j = 0; j < n; j++) {
+      if (j === selected) continue;
+      var q = world.pets[j];
+      if (!q.say) continue;
+      var dx = (q.x || 0) - sx, dz = (q.z || 0) - sz;
+      talkers.push({ i: j, d: dx * dx + dz * dz });
+    }
+    talkers.sort(function (a, b) { return a.d - b.d; });
+    var showTalk = {};
+    var cap = Math.min(MAX_TALK_BUBBLES, talkers.length);
+    for (var k = 0; k < cap; k++) showTalk[talkers[k].i] = 1;
     for (var i = 0; i < n; i++) {
       var p = world.pets[i];
       var text = '';
-      if (i === selected && p.say) text = p.say;
-      else if (i === selected && p.hint) text = p.hint;
+      var cls = '';
+      if (i === selected && p.say) { text = p.say; cls = 'sel'; }
+      else if (i === selected && p.hint) { text = p.hint; cls = 'sel'; }
+      else if (showTalk[i]) { text = p.say; cls = 'talk'; }
       else {
         var t = talkOf(p.id);
         if (t) {
@@ -134,13 +157,16 @@
           var code = sends ? t.signalCode : t.replyCode;
           if (!glyph) glyph = sends ? '♪' : '·';
           text = code ? glyph + ' ' + code : glyph;
+          cls = 'sig';
         }
       }
-      if (bubbleText[i] !== text) {
+      if (bubbleText[i] !== text || bubbleClass[i] !== cls) {
         bubbleText[i] = text;
+        bubbleClass[i] = cls;
         var node = bubbleNodes[i];
         node.textContent = text;
         node.hidden = !text;
+        node.className = cls ? 'bubble ' + cls : 'bubble';
         bubbleSize[i] = [0, 0];
       }
     }
@@ -204,6 +230,28 @@
     $('sayInput').placeholder = p.name + '에게 말해 보세요…';
   }
 
+  /** v5.9.6 — 지능·소문·GTP 한 줄 요약(선택 로봇 + 마을 통계) — 하단 바 안의 컴팩트 막대. */
+  function refreshMind() {
+    var w = world;
+    var ms = $('mindSel'), mv = $('mindVillage');
+    if (!w || !ms || !mv) return;
+    var p = pet(selected), sm = w.selectedMind || {};
+    if (p) {
+      var iq = sm.iq !== undefined ? sm.iq : p.iq;
+      var known = sm.known !== undefined ? sm.known : p.knownWords;
+      var line = '🧠 IQ ' + iq + ' · 아는 말 ' + known + '/' + (sm.capacity !== undefined ? sm.capacity : '—');
+      var rec = sm.recentLearned || [];
+      if (rec.length) line += ' · 최근 배운 말 “' + rec[0] + '”';
+      ms.textContent = line;
+    }
+    var st = w.mindStats;
+    if (st) {
+      mv.textContent = '🏘 평균 IQ ' + Math.round(st.avgIq || 0) + ' · 아는 말 ' + Math.round(st.avgKnown || 0)
+        + ' · 배움 ' + (st.learned || 0) + ' · 소문 ' + (st.rumors || 0) + ' · GTP ' + (st.gtpQueue || 0)
+        + ' · 교육 Lv.' + (st.eduLevel || 0) + ' (' + won(st.eduInvested || 0) + ')';
+    }
+  }
+
   function refreshEyeBar() {
     var bar = $('eyeBar');
     var on = eyePet >= 0 && !full;
@@ -247,7 +295,7 @@
     var btns = document.querySelectorAll('#icons .icon');
     for (var i = 0; i < btns.length; i++) {
       var b = btns[i], act = b.getAttribute('data-act'), on = false;
-      if (act === 'asset' || act === 'ledger' || act === 'garage') on = panelMode === act;
+      if (act === 'asset' || act === 'ledger' || act === 'garage' || act === 'mind') on = panelMode === act;
       else if (act === 'eye') on = eyePet >= 0;
       else if (act === 'full') on = full;
       b.classList.toggle('on', on);
@@ -262,6 +310,7 @@
     $('clockText').textContent = calendarLabel(w.clock);
     if (Date.now() >= stickyUntil) setSummary(w.summary || '');
     refreshSel();
+    refreshMind();
     refreshBubbleText();
     refreshEyeBar();
     syncIcons();
@@ -420,6 +469,12 @@
       '🏁 경기 ' + w.racesRun + '회 · 일하는 중 ' + w.activity.work + ' / 노는 중 ' + w.activity.play
     ];
     if (w.rocket) rows = rows.concat(rocketRows(w));
+    if (w.mindStats) {
+      var st = w.mindStats;
+      rows.push('🧠 마을 지능 — 평균 IQ ' + Math.round(st.avgIq || 0) + ' · 아는 말 평균 ' + Math.round(st.avgKnown || 0)
+        + '개 · 배움 ' + (st.learned || 0) + ' · 소문 ' + (st.rumors || 0) + ' · GTP 대기 ' + (st.gtpQueue || 0)
+        + ' · 교육 Lv.' + (st.eduLevel || 0) + ' (' + won(st.eduInvested || 0) + ')');
+    }
     rows.push('');
     rows = rows.concat(transitRows(w));
     return rows;
@@ -536,7 +591,7 @@
     if (!w || !panelMode) return;
     var body = $('panelBody');
     var tabs = $('panelTabs');
-    var title = { asset: '💰 마을 자산', ledger: '📒 마을 장부', garage: '🚗 차고 · 수리소 · 공장' }[panelMode];
+    var title = { asset: '💰 마을 자산', ledger: '📒 마을 장부', garage: '🚗 차고 · 수리소 · 공장', mind: '🧠 지능 · 소문 · GTP' }[panelMode];
     $('panelTitle').textContent = title;
     var scroll = body.scrollTop;
     var html = '';
@@ -603,6 +658,22 @@
           + '  모터 ' + q.motor + ' · 타이어 ' + q.tires + '  로봇부품 ' + q.parts + '  지능 Lv.' + q.skillLevel) + '</div>';
       });
       html += '<div class="row muted" style="margin-top:6px">🛠 수리소는 로봇 정비와 부품·차량 튜닝을 모두 맡습니다.</div>';
+    } else if (panelMode === 'mind') {
+      tabs.hidden = true;
+      var sm = w.selectedMind || {}, st = w.mindStats || {}, pm = pet(selected);
+      html += '<div class="sec">🧠 ' + esc(pm ? pm.name : '선택한 로봇') + ' — IQ ' + (sm.iq || 0) + ' · 아는 말 ' + (sm.known || 0) + ' / ' + (sm.capacity || 0) + '</div>';
+      (sm.dims || []).forEach(function (d) {
+        html += '<div class="row">' + esc('· ' + d.name + '  ' + Math.round((d.cur || 0) * 100) + '%  (재능 ' + Math.round((d.talent || 0) * 100) + '%)') + '</div>';
+      });
+      var rec = sm.recentLearned || [];
+      html += '<div class="sec">💬 최근 배운 말</div>';
+      if (!rec.length) html += '<div class="row muted">아직 없어요</div>';
+      rec.forEach(function (t) { html += '<div class="row">' + esc('· ' + t) + '</div>'; });
+      html += '<div class="sec">🏘 마을 지능 · 소문 · GTP</div>';
+      html += '<div class="row">' + esc('평균 IQ ' + Number(st.avgIq || 0).toFixed(1) + ' · 아는 말 평균 ' + Number(st.avgKnown || 0).toFixed(1) + '개') + '</div>';
+      html += '<div class="row">' + esc('배운 말 누계 ' + (st.learned || 0) + ' · 소문 ' + (st.rumors || 0) + ' · GTP 질의 대기 ' + (st.gtpQueue || 0)) + '</div>';
+      html += '<div class="row">' + esc('교육 수준 Lv.' + (st.eduLevel || 0) + ' · 교육 투자 누계 ' + won(st.eduInvested || 0)) + '</div>';
+      html += '<div class="row muted">' + esc('겹침도 ' + Number(st.overlap || 0).toFixed(2) + ' · 자산-지능 상관 ' + Number(st.wealthCorr || 0).toFixed(2)) + '</div>';
     }
 
     body.innerHTML = html;
@@ -703,7 +774,7 @@
     while (b && b !== icons && !b.getAttribute('data-act')) b = b.parentNode;
     if (!b || b === icons) return;
     var act = b.getAttribute('data-act');
-    if (act === 'asset' || act === 'ledger' || act === 'garage') openPanel(act);
+    if (act === 'asset' || act === 'ledger' || act === 'garage' || act === 'mind') openPanel(act);
     else if (act === 'eye') toggleEye();
     else if (act === 'home') villageHome();
     else if (act === 'full') setFull(!full);

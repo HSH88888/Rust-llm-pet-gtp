@@ -2453,6 +2453,28 @@
         bt.rotation.x = 0.022 * Math.sin(app.clock * 0.9 + bb * 2.1);
       }
     }
+    // v5.9.6 — 🦆 오리배: 타원/8자 경로를 따라 미끄러지고 물결에 살짝 둥실둥실(배 앞머리 +Z)
+    if (MV.duckBoats) {
+      for (var db = 0; db < MV.duckBoats.length; db++) {
+        var dg = MV.duckBoats[db], du = dg.userData;
+        var dt2 = app.clock * du.spd + du.ph, dx2, dz2, dvx, dvz;
+        if (du.fig8) {
+          dx2 = du.cx + du.rx * Math.sin(dt2);
+          dz2 = du.cz + du.rz * Math.sin(dt2) * Math.cos(dt2) * 2;
+          dvx = du.rx * Math.cos(dt2);
+          dvz = du.rz * 2 * Math.cos(dt2 * 2);
+        } else {
+          dx2 = du.cx + du.rx * Math.cos(dt2);
+          dz2 = du.cz + du.rz * Math.sin(dt2);
+          dvx = -du.rx * Math.sin(dt2);
+          dvz = du.rz * Math.cos(dt2);
+        }
+        dg.position.set(dx2, (du.wy || 0.05) + 0.03 * Math.sin(app.clock * 1.6 + du.ph * 3), dz2);
+        dg.rotation.y = Math.atan2(dvx, dvz);
+        dg.rotation.z = 0.05 * Math.sin(app.clock * 1.75 + du.ph * 2);
+        dg.rotation.x = 0.03 * Math.sin(app.clock * 1.15 + du.ph);
+      }
+    }
     updateCamera(dt);
     MV.moveCable(dt,app.clock,app.robots,camera,function(id){
       window.PetApp.look('summit');

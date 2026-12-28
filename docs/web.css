@@ -65,7 +65,7 @@ html, body {
   pointer-events: none;
 }
 #top > * { pointer-events: auto; }
-#topLeft { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: calc(100% - 236px); }
+#topLeft { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; max-width: calc(100% - 306px); }
 #clockChip {
   display: inline-block; padding: 5px 11px; border-radius: 999px;
   background: rgba(255, 255, 255, 0.9); color: var(--ink);
@@ -99,7 +99,7 @@ html, body {
 @media (max-width: 560px) {
   .icon { width: 34px; height: 34px; font-size: 15px; }
   #icons { gap: 3px; }
-  #topLeft { max-width: calc(100% - 226px); }
+  #topLeft { max-width: calc(100% - 270px); }
   #clockChip { font-size: 11.5px; padding: 4px 9px; }
   #summary { font-size: 10.5px; }
 }
@@ -183,6 +183,15 @@ html, body {
 #selLine { display: flex; align-items: baseline; gap: 8px; font-size: 12px; min-width: 0; }
 #selChip { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #selSub { color: var(--ink2); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+/* v5.9.6 — 지능·소문·GTP 컴팩트 막대 (선택 로봇 + 마을 통계) */
+#mindBar { display: flex; flex-wrap: wrap; gap: 3px 5px; margin-top: 5px; font-size: 10.5px; line-height: 1.35; }
+#mindBar:empty { display: none; }
+#mindSel { background: #f1ecfb; color: #4a3b66; border-radius: 9px; padding: 2px 8px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mindVillage { background: #eaf5ee; color: #2f5a45; border-radius: 9px; padding: 2px 8px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#mindSel:empty, #mindVillage:empty { display: none; }
+@media (max-width: 420px) {
+  #mindSel, #mindVillage { font-size: 9.5px; padding: 2px 6px; }
+}
 #sayForm { display: flex; gap: 6px; margin-top: 6px; }
 #sayInput {
   flex: 1; min-width: 0; height: 40px; border-radius: 12px;
@@ -221,6 +230,10 @@ html, body {
   will-change: transform;
 }
 .bubble[hidden] { display: none; }
+/* v5.9.6 — 고르지 않은 로봇의 한국어 대화 말풍선 · 신호 기호 말풍선 */
+.bubble.sel { background: #fffbe9; font-weight: 600; }
+.bubble.talk { font-size: 10px; line-height: 1.28; padding: 4px 7px; max-width: min(150px, 42vw); background: rgba(255, 255, 255, 0.9); }
+.bubble.sig { font-size: 10px; padding: 3px 7px; opacity: 0.92; }
 
 /* ───────── 전체 화면(관찰자 모드) ───────── */
 body.full #top, body.full #bottom, body.full #bubbles, body.full #panel,

@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#bfe4ff">
-<meta name="description" content="러스트 펫 GTP v5.9.5 — 순수 러스트 WASM으로 돌아가는 해솔마을과 미래시 3D 로봇 마을">
-<title>🐾 러스트 펫 GTP v5.9.5 — 해솔마을과 미래시</title>
+<meta name="description" content="러스트 펫 GTP v5.9.6 — 순수 러스트 WASM으로 돌아가는 해솔마을과 미래시 3D 로봇 마을">
+<title>🐾 러스트 펫 GTP v5.9.6 — 해솔마을과 미래시</title>
 <link rel="stylesheet" href="web.css">
 <!-- 외부 CDN 0건 — 모든 스크립트·엔진은 이 페이지 옆에 있다. -->
 </head>
@@ -23,6 +23,7 @@
     <nav id="icons" aria-label="마을 메뉴">
       <button class="icon" type="button" data-act="asset" title="마을 자산" aria-label="마을 자산">💰</button>
       <button class="icon" type="button" data-act="ledger" title="마을 장부" aria-label="마을 장부">📒</button>
+      <button class="icon" type="button" data-act="mind" title="지능·소문·GTP" aria-label="지능·소문·GTP">🧠</button>
       <button class="icon" type="button" data-act="eye" title="로봇 뷰" aria-label="로봇 뷰">👁</button>
       <button class="icon" type="button" data-act="home" title="마을 전체" aria-label="마을 전체">🏠</button>
       <button class="icon" type="button" data-act="garage" title="차고·수리소" aria-label="차고·수리소">🚗</button>
@@ -63,6 +64,11 @@
     <div id="selLine">
       <span id="selChip">🐾 마을</span>
       <span id="selSub"></span>
+    </div>
+    <!-- v5.9.6 — 선택 로봇 IQ·아는 말 + 마을 평균 IQ·소문·GTP·교육 (컴팩트 한 줄) -->
+    <div id="mindBar">
+      <span id="mindSel"></span>
+      <span id="mindVillage"></span>
     </div>
     <form id="sayForm" autocomplete="off">
       <input id="sayInput" type="text" maxlength="200" placeholder="로봇에게 말해 보세요…" enterkeyhint="send">
@@ -108,7 +114,7 @@
   <div id="boot">
     <div class="boot-card">
       <div class="boot-logo">🐾</div>
-      <div class="boot-title">러스트 펫 GTP <b>v5.9.5</b></div>
+      <div class="boot-title">러스트 펫 GTP <b>v5.9.6</b></div>
       <div class="boot-sub">해솔마을과 미래시 — 순수 러스트 WASM 마을</div>
       <div class="boot-bar"><i id="bootFill"></i></div>
       <div class="boot-status" id="bootStatus">엔진을 준비하는 중…</div>

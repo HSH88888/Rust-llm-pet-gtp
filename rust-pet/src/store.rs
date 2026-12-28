@@ -734,6 +734,11 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
             at += 1;
             if p.mileage_today > 100_000_000 || p.mileage_total > 1_000_000_000 { return None; }
         }
+        // v5.9.6 — 텐트(1단계)는 더 이상 시작 집이 아니다. 예전 저장의 텐트 로봇도 불러올 때
+        //  **오두막(2단계)** 으로 올려, 기존 세이브에 텐트가 남지 않게 한다(내림 없음 — 2단계 이상은 그대로).
+        if p.wallet.house == 1 {
+            p.wallet.house = 2;
+        }
         // v18: 지능 시스템. 옛 저장은 skill에서 6차원으로 환산(마이그레이션).
         if version >= 18 {
             p.mind = crate::mind::Mind::decode(bytes, &mut at)?;
@@ -1299,6 +1304,19 @@ mod tests {
         assert_eq!(back.races_run, 9);
         assert_eq!(back.pets[crate::world::REFEREE].name, "휘슬");
         assert_eq!(back.pets[crate::world::MERCHANT].name, "장돌");
+    }
+
+    #[test]
+    fn v596_tent_homes_migrate_to_cottages_on_load_without_downgrading() {
+        // v5.9.6 — 텐트(1단계) 로봇은 불러올 때 오두막(2단계)으로 올라가고, 2단계 이상은 그대로다.
+        let mut w = World::new();
+        w.pets[2].wallet.house = 1;
+        w.pets[3].wallet.house = 5;
+        let back = decode_world(&encode_world(&w)).expect("decode");
+        assert_eq!(back.pets[2].wallet.house, 2, "텐트 → 오두막 마이그레이션");
+        assert_eq!(back.pets[2].wallet.house_name(), "오두막");
+        assert_eq!(back.pets[3].wallet.house, 5, "기존 5단계는 내려가지 않는다");
+        assert_eq!(back.pets[0].wallet.house, 2, "새 세이브도 오두막에서 시작");
     }
 
     #[test]

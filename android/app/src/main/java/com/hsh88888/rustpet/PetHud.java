@@ -407,6 +407,10 @@ public class PetHud {
                 toast(places[i]);
             }).show();
         });
+        addIconAuto("🧠", "지능·소문·GTP", iconSize, iconGap, v -> {
+            hidePanels();
+            showInfo();
+        });
         soundBtn = addIconAuto("🔊", "효과음", iconSize, iconGap, v -> host.onSoundToggle());
         updateBtn = addIconAuto("⬆", "업데이트 확인", iconSize, iconGap, v -> host.onUpdateCheck());
 
@@ -1280,12 +1284,38 @@ public class PetHud {
         }
     }
 
-    /** 화면에 보일 이름표·말풍선을 정한다 — 고른 로봇은 최근 한 줄, 대화 중인 로봇은 신호 기호. */
+    /** 화면에 보일 이름표·말풍선을 정한다 — 고른 로봇은 최근 한 줄, 말하는 로봇은 한국어 대화(가까운 8마리) · 나머지는 신호 기호. */
     private void refreshBubbleText() {
         if (world == null) return;
         ensureLabels(world.pets.size());
         boolean any = false;
         boolean changed = false;
+        // v5.9.6 — 고르지 않은 로봇도 지금 실제로 말하는 중(p.say)이면 한국어 대화를 말풍선에 그대로 보여 준다.
+        //  화면이 글자로 뒤덮이지 않게 고른 로봇 가까이서 말하는 8마리까지만 고르고, 나머지는 신호 기호로 줄인다.
+        final int MAX_TALK = 8;
+        int np = world.pets.size();
+        WorldPet sel = world.pet(selected);
+        float selX = sel == null ? 0f : sel.x, selZ = sel == null ? 0f : sel.z;
+        int[] idx = new int[np];
+        float[] dist = new float[np];
+        int cnt = 0;
+        for (int i = 0; i < np; i++) {
+            if (i == selected) continue;
+            WorldPet q = world.pets.get(i);
+            if (q.say == null || q.say.isEmpty()) continue;
+            float dx = q.x - selX, dz = q.z - selZ;
+            idx[cnt] = i;
+            dist[cnt] = dx * dx + dz * dz;
+            cnt++;
+        }
+        boolean[] showTalk = new boolean[np];
+        for (int k = 0; k < Math.min(MAX_TALK, cnt); k++) {
+            int bi = k;
+            for (int j = k + 1; j < cnt; j++) if (dist[j] < dist[bi]) bi = j;
+            float td = dist[k]; dist[k] = dist[bi]; dist[bi] = td;
+            int ti = idx[k]; idx[k] = idx[bi]; idx[bi] = ti;
+            showTalk[idx[k]] = true;
+        }
         for (int i = 0; i < world.pets.size(); i++) {
             WorldPet p = world.pets.get(i);
             String text = "";
@@ -1294,6 +1324,8 @@ public class PetHud {
                 text = p.say;
             } else if (i == selected && p.hint != null && !p.hint.isEmpty()) {
                 text = p.hint;
+            } else if (showTalk[i]) {
+                text = p.say;
             } else {
                 Talk t = world.talkOf(p.id);
                 if (t != null) {
@@ -1310,6 +1342,7 @@ public class PetHud {
                 changed = true;
                 TextView b = bubbles.get(i);
                 b.setText(text);
+                b.setTextSize(i == selected ? 11f : 10f);
                 b.setVisibility(View.GONE);
                 if (!text.isEmpty()) {
                     b.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
@@ -1716,6 +1749,25 @@ public class PetHud {
         }
         b.append(p.hint).append("\n");
         if (p.say != null && !p.say.isEmpty()) b.append("💬 \"").append(p.say).append("\"\n");
+        // v5.9.6 — 지능·소문·GTP (선택 로봇 6차원 · 최근 배운 말 · 마을 통계)
+        WorldSnapshot.SelectedMind sm = world.selectedMind;
+        b.append("\n🧠 IQ ").append(sm.iq).append(" · 아는 말 ").append(sm.known).append("/").append(sm.capacity).append('\n');
+        for (WorldSnapshot.MindDim d : sm.dims) {
+            b.append(String.format(java.util.Locale.KOREA, "· %s %d%% (재능 %d%%)\n", d.name,
+                    Math.round(d.cur * 100), Math.round(d.talent * 100)));
+        }
+        if (!sm.recentLearned.isEmpty()) {
+            b.append("💬 최근 배운 말: ");
+            for (int i = 0; i < sm.recentLearned.size() && i < 5; i++) {
+                if (i > 0) b.append(" / ");
+                b.append('"').append(sm.recentLearned.get(i)).append('"');
+            }
+            b.append('\n');
+        }
+        b.append(String.format(java.util.Locale.KOREA,
+                "🏘 마을 평균 IQ %.1f · 아는 말 %.1f · 배움 %d · 소문 %d · GTP 대기 %d · 교육 Lv.%d (%s)\n",
+                world.mindAvgIq, world.mindAvgKnown, world.learnedTotal, world.rumorTotal,
+                world.gtpQueue, world.eduLevel, WorldPet.won(world.eduInvested)));
         b.append('\n');
         b.append(p.inventoryText()).append("\n\n");
         b.append("—— 최근 장부 ——\n");

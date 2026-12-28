@@ -1139,7 +1139,7 @@ mod tests {
         assert!(j.contains("\"role\":\"referee\""));
         assert!(j.contains("\"role\":\"merchant\""));
         assert!(j.contains("\"money\":10000000"));
-        assert!(j.contains("\"houseName\":\"텐트\""));
+        assert!(j.contains("\"houseName\":\"오두막\"")); // v5.9.6 — 새 로봇은 오두막(2단계)부터
         // 가게 5곳·집 안·가슴 창
         assert_eq!(j.matches("\"revenue\":").count(), 8, "상가 전체 1 + 가게 6 + 놀이공원 1");
         for key in ["\"furniture\":[", "\"homeActivity\":", "\"chest\":{", "\"errand\":", "\"cheerSlot\":", "\"carName\":", "\"partsName\":", "\"skill\":", "\"ledger\":[", "\"souvenirs\":["] {

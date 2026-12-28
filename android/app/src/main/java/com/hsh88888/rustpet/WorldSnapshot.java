@@ -68,6 +68,22 @@ public final class WorldSnapshot {
     public float mindOverlap;
     public float mindWealthCorr;
     public int eduLevel;
+    // ---- v5.9.6 — 지능·소문·GTP 상세 (json.rs mindStats · selectedMind)
+    public long eduInvested;
+    public int learnedTotal, rumorTotal, gtpQueue;
+    public SelectedMind selectedMind = new SelectedMind();
+
+    /** 선택한 로봇의 6차원 지능 · 아는 말 용량 · 최근 배운 말. */
+    public static final class SelectedMind {
+        public int iq = 100, known = 10, capacity = 400;
+        public final List<MindDim> dims = new ArrayList<>();
+        public final List<String> recentLearned = new ArrayList<>();
+    }
+
+    public static final class MindDim {
+        public String name = "";
+        public float cur, talent;
+    }
 
     /** 무상교통 요약 · 버스 기사 4명 · 오늘의 이동·교류왕 · 그린 마일리지 등급. */
     public static final class Transit {
@@ -275,6 +291,25 @@ public final class WorldSnapshot {
         w.mindOverlap = MiniJson.f(ms.get("overlap"), 0f);
         w.mindWealthCorr = MiniJson.f(ms.get("wealthCorr"), 0f);
         w.eduLevel = MiniJson.i(ms.get("eduLevel"), 0);
+        w.eduInvested = MiniJson.l(ms.get("eduInvested"), 0L);
+        w.learnedTotal = MiniJson.i(ms.get("learned"), 0);
+        w.rumorTotal = MiniJson.i(ms.get("rumors"), 0);
+        w.gtpQueue = MiniJson.i(ms.get("gtpQueue"), 0);
+        Map<String,Object> sm = MiniJson.asObject(m.get("selectedMind"));
+        w.selectedMind.iq = MiniJson.i(sm.get("iq"), 100);
+        w.selectedMind.known = MiniJson.i(sm.get("known"), 10);
+        w.selectedMind.capacity = MiniJson.i(sm.get("capacity"), 400);
+        for (Object od : MiniJson.asArray(sm.get("dims"))) {
+            Map<String,Object> dd = MiniJson.asObject(od);
+            MindDim md = new MindDim();
+            md.name = MiniJson.str(dd.get("name"), "");
+            md.cur = MiniJson.f(dd.get("cur"), 0f);
+            md.talent = MiniJson.f(dd.get("talent"), 0f);
+            w.selectedMind.dims.add(md);
+        }
+        for (Object ot : MiniJson.asArray(sm.get("recentLearned"))) {
+            w.selectedMind.recentLearned.add(MiniJson.str(ot, ""));
+        }
         return w;
     }
 
@@ -355,8 +390,9 @@ public final class WorldSnapshot {
         out.add("🎟 일일 스탬프 릴레이 — 오늘 " + t.stampClaims + "/" + t.stampLimit + "명 · 보너스 "
                 + WorldPet.won(t.stampPaidToday) + " (선착순 · 금고 여력 연동)");
         out.add(String.format(java.util.Locale.KOREA,
-                "🧠 마을 지능 — 평균 IQ %.0f · 아는 말 평균 %.0f개 · 겹침도 %.2f · 자산-지능 상관 %.2f · 교육 수준 %d",
-                mindAvgIq, mindAvgKnown, mindOverlap, mindWealthCorr, eduLevel));
+                "🧠 마을 지능 — 평균 IQ %.0f · 아는 말 평균 %.0f개 · 배움 %d · 소문 %d · GTP 대기 %d · 교육 Lv.%d (누적 %s) · 겹침도 %.2f · 자산-지능 상관 %.2f",
+                mindAvgIq, mindAvgKnown, learnedTotal, rumorTotal, gtpQueue, eduLevel,
+                WorldPet.won(eduInvested), mindOverlap, mindWealthCorr));
         out.add(wealthLine());
         if (wealthAlert) out.add("⚠️ 자산 격차 10배 초과 · 경제 점검 필요");
         return out;

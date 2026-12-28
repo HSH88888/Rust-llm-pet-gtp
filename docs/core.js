@@ -1332,6 +1332,84 @@
     boat(L.x + L.rx * 0.30, L.z + L.rz * 0.02, 38, 0.015, 3.3, 0.86);
   }
 
+  // ---------------------------------------------------------------- v5.9.6 🦆 오리배 — 윤슬호(마을 호수) · 하류 거대 호수
+  /**
+   * 귀여운 저폴리 오리배 — 노란 몸통·주황 부리·흰 날개·좌석·줄무늬 캐노피.
+   *  · 배 한 척을 통째로 정점 색으로 구워 **1 메시(1 draw call)** — castShadow=false, 재질 공유.
+   *  · 배 앞머리는 +Z. pet3d.js stepFrame 이 경로(타원·8자)를 따라 옮기고 살짝 흔든다.
+   *  · 윤슬호: 나무 낚시 부두 앞·소나무 섬과 물가 사이(사용자 빨간 동그라미 자리) 6척.
+   *  · 하류 거대 호수: 소나무 섬 둘레·등대 앞 4척(돛단배 항로·물가와 겹침 0).
+   */
+  var duckWakeGeo = null;
+  function makeDuckBoat() {
+    var g = new T.Group();
+    var YEL = 0xffd23f, YEL2 = 0xffe27a, ORG = 0xff8a2a, ORG2 = 0xef7a1a,
+      CRM = 0xfff6e4, DARK = 0x2a2a33, PINK = 0xff9db0, WOOD = 0xb37a46;
+    if (!duckWakeGeo) duckWakeGeo = new T.RingGeometry(2.05, 2.5, 24);
+    // 물 위에 뜬 잔물결 고리(구워서 같은 메시에)
+    var wake = new T.Mesh(duckWakeGeo, MV.mat(0xe2fafc, { rough: 0.85 }));
+    wake.rotation.x = -Math.PI / 2; wake.position.y = 0.04; wake.castShadow = false; wake.receiveShadow = true;
+    g.add(wake);
+    // 선체 — 아래 그늘진 부분 + 노란 몸통(앞이 +Z)
+    MV.rbox(g, 1.95, 0.34, 3.1, 0.18, 0xdba81e, 0, 0.10, -0.12, { shadow: false });
+    MV.rbox(g, 2.32, 0.62, 3.55, 0.34, YEL, 0, 0.34, -0.12, { shadow: false });
+    // 꼬리 — 살짝 치켜든 오리 꼬리
+    MV.cone(g, 0.4, 0.78, YEL, 0, 0.72, -1.86, { seg: 6, rx: -0.85, shadow: false });
+    // 목 + 둥근 머리
+    MV.cyl(g, 0.32, 0.46, 0.85, YEL, 0, 0.95, 1.22, { seg: 10, rx: 0.22, shadow: false });
+    MV.sph(g, 0.6, YEL, 0, 1.5, 1.42, { wseg: 12, hseg: 9, shadow: false });
+    // 주황 부리(위·아래) · 검은 눈 · 볼
+    var bk = MV.sph(g, 0.33, ORG, 0, 1.42, 1.97, { wseg: 8, hseg: 6, shadow: false }); bk.scale.set(1.08, 0.4, 1.3);
+    var bk2 = MV.sph(g, 0.24, ORG2, 0, 1.29, 1.88, { wseg: 7, hseg: 5, shadow: false }); bk2.scale.set(1.0, 0.34, 1.1);
+    for (var sgn = -1; sgn <= 1; sgn += 2) {
+      MV.sph(g, 0.085, DARK, sgn * 0.32, 1.64, 1.83, { wseg: 6, hseg: 5, shadow: false });
+      var ck = MV.sph(g, 0.09, PINK, sgn * 0.44, 1.4, 1.72, { wseg: 6, hseg: 4, shadow: false }); ck.scale.set(1.1, 0.7, 0.5);
+      // 날개
+      MV.rbox(g, 0.16, 0.5, 1.25, 0.08, YEL2, sgn * 1.16, 0.66, -0.05, { rz: sgn * 0.28, shadow: false });
+      // 캐노피 기둥 4개
+      MV.cyl(g, 0.05, 0.05, 1.45, CRM, sgn * 0.72, 1.55, -1.12, { seg: 6, shadow: false });
+      MV.cyl(g, 0.05, 0.05, 1.45, CRM, sgn * 0.72, 1.55, -0.28, { seg: 6, shadow: false });
+    }
+    // 좌석 등받이 · 방석 · 핸들
+    MV.box(g, 1.1, 0.1, 0.72, CRM, 0, 0.70, -0.5, { shadow: false });
+    MV.rbox(g, 1.12, 0.5, 0.16, 0.06, CRM, 0, 0.94, -0.96, { shadow: false });
+    MV.cyl(g, 0.2, 0.2, 0.06, WOOD, 0, 0.86, 0.5, { seg: 10, rx: 0.85, shadow: false });
+    // 캐노피 지붕 — 흰 천 + 노란 줄무늬
+    MV.rbox(g, 1.82, 0.08, 1.08, 0.04, CRM, 0, 2.3, -0.7, { shadow: false });
+    MV.box(g, 1.5, 0.1, 0.28, YEL, 0, 2.31, -0.7, { shadow: false });
+    // 배 한 척 = 한 메시로 굽는다
+    MV.bakeStatic(g, []);
+    return g;
+  }
+
+  function addDuckBoat(list, cx, cz, rx, rz, spd, ph, opt) {
+    opt = opt || {};
+    var g = makeDuckBoat();
+    g.scale.setScalar(opt.scale || 1.25);
+    g.userData = { cx: cx, cz: cz, rx: rx, rz: rz, spd: spd, ph: ph, fig8: !!opt.fig8, wy: opt.wy };
+    MV.scene.add(g);
+    list.push(g);
+    return g;
+  }
+
+  function buildDuckBoats() {
+    var boats = MV.duckBoats = [];
+    var WY = 0.05, BY = MV.bigLakeY || 0.42;
+    // ── 윤슬호(마을 호수) — 나무 낚시 부두(10,-185)→물 안쪽 · 소나무 섬(55,-284) 둘레 6척
+    //  좌표는 모두 물 안쪽(정규화 거리 ≤ 0.84)·섬/부두/옛 부두/철도 다리와 최소 12m 이상.
+    addDuckBoat(boats,   8, -232, 34, 14, 0.100, 0.4, { wy: WY });              // 부두 바로 앞 타원
+    addDuckBoat(boats,  20, -240, 36, 12, 0.085, 2.1, { wy: WY, fig8: true });   // 부두↔섬 사이 8자
+    addDuckBoat(boats,  95, -246, 24, 12, 0.110, 4.0, { wy: WY });              // 섬 동쪽·물가 사이 타원
+    addDuckBoat(boats, -70, -232, 36, 12, 0.095, 1.3, { wy: WY });              // 서쪽 옛 부두 앞 타원
+    addDuckBoat(boats,  -5, -296, 30, 11, 0.105, 3.2, { wy: WY });              // 섬 서쪽 북쪽 물길 타원
+    addDuckBoat(boats,  66, -222, 28,  9, 0.120, 5.1, { wy: WY });              // 부두 동쪽·섬 아래 타원
+    // ── 하류 거대 호수 — 소나무 섬·등대 둘레 4척(돛단배 항로·물가·섬과 겹침 0)
+    addDuckBoat(boats, -1648, 2010, 170, 140, 0.016, 0.8, { wy: BY, scale: 1.5 });  // 섬 둘레 큰 타원
+    addDuckBoat(boats, -1810, 1900,  55,  32, 0.050, 2.4, { wy: BY, scale: 1.5 });  // 섬 서쪽 등대 앞
+    addDuckBoat(boats, -1590, 2190,  62,  26, 0.042, 4.4, { wy: BY, scale: 1.5 });  // 섬 남쪽 물길
+    addDuckBoat(boats, -1830, 2120,  60,  30, 0.048, 1.6, { wy: BY, scale: 1.5 });  // 섬 남서쪽 물길
+  }
+
   function cloudPuff(x, y, z, s) {
     var g = new T.Group();
     var m = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, fog: false });
@@ -1492,6 +1570,8 @@
     buildLake(L.x,L.z,L.rx,L.rz);
     // v5.9.2 — 하류 거대 호수(섬·등대·돛단배 2척)
     buildBigLake();
+    // v5.9.6 — 🦆 오리배 — 윤슬호(마을 호수) 6척 + 하류 거대 호수 4척
+    buildDuckBoats();
     // v5.8.1 — 놀이공원(롤러코스터) 옆에서 4차선 도로를 비스듬히 가로질러 호수로 흘러들던
     //  작은 파란 물줄기(waterLine [-30,-211]..[-6,-118])는 없앴다. 그 자리는 이제 잔디다.
 

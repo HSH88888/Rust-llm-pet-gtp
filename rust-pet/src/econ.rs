@@ -496,7 +496,8 @@ impl Wallet {
     pub fn new(money: i64) -> Self {
         Wallet {
             money,
-            house: 1,
+            // v5.9.6 — 텐트(1단계) 없이 **오두막(2단계)** 에서 시작한다(사용자 요청).
+            house: 2,
             style: 0,
             gear: 0,
             parts: 0,
@@ -2717,7 +2718,9 @@ mod tests {
             bought.push(p.name());
         }
         // 장비·집·가구가 골고루 오른다 — 한쪽만 먼저 다 사지 않는다.
-        assert_eq!(&bought[..3], &["운동화", "오두막", "침대"], "{bought:?}");
+        // v5.9.6 — 새 지갑은 오두막(2단계)에서 시작하므로 첫 구매는 운동화 → 침대 → 화분 → 터보칩 → 연립주택 순.
+        assert_eq!(&bought[..3], &["운동화", "침대", "화분"], "{bought:?}");
+        assert!(bought.contains(&"연립주택"), "집도 다음 단계로 오른다: {bought:?}");
         assert_eq!(w.gear, 4, "워프코어까지");
         assert_eq!(w.house, 10, "스마트 타워까지");
         assert_eq!(w.furniture_count(), 12, "마지막 집에는 가구 12개가 다 들어간다");
@@ -2744,6 +2747,7 @@ mod tests {
     #[test]
     fn a_small_house_has_room_for_only_a_little_furniture() {
         let mut w = Wallet::new(START_MONEY);
+        w.house = 1; // 텐트(1단계)의 방 수를 재는 테스트 — 새 지갑은 오두막(2단계)부터 시작한다
         w.furniture = 0b11; // 침대·화분
         assert_eq!(w.room_left(), 0, "텐트는 가구 두 개");
         assert_eq!(w.next_furniture(), None);
@@ -3146,6 +3150,7 @@ mod tests {
     #[test]
     fn the_bank_lends_only_what_is_missing_and_charges_interest() {
         let mut w = Wallet::new(700_000); // 집 값 400,000? 다음 집(오두막) 400,000 — 모자라지 않다
+        w.house = 1; // 텐트 기준 대출 시나리오(새 지갑은 v5.9.6 부터 오두막 2단계)
         assert_eq!(plan_loan(&w, RESERVE), None);
         w.money = 500_000;
         w.house = 1;

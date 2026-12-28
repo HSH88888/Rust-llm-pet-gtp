@@ -3116,8 +3116,18 @@ impl World {
         };
         let mut talked = String::new();
         if let Some((who, other)) = topic {
+            // v5.9.6 — 지능 대화(mind_talk)가 방금 say 에 실제 문장을 채웠으면
+            //  놀이기구 화제가 그 문장을 **매번 덮어쓰지** 않게 한다(10번 중 3번만 기구 대사로 바꾼다).
+            //  기록(talked)에는 기구 이야기를 그대로 남겨 소식·검사가 유지된다.
+            let keep_mind = !mind_talked.is_empty() && self.talk_seq % 10 >= 3;
+            let mind_from = self.pets[who].say.clone();
+            let mind_to = self.pets[other].say.clone();
             let mine = self.speak(who, voice::SIT_TALK_RIDE);
             let theirs = self.speak(other, voice::SIT_CHAT);
+            if keep_mind {
+                self.pets[who].say = mind_from;
+                self.pets[other].say = mind_to;
+            }
             self.pets[who].say_until = self.clock + 6.0;
             self.pets[other].say_until = self.clock + 6.0;
             // 기구 이야기를 나누면 사이가 조금 더 가까워진다.
@@ -6081,9 +6091,9 @@ mod tests {
         for p in w.pets.iter().take(PET_COUNT) {
             assert_eq!(p.wallet.money, 10_000_000, "{}", p.name);
             assert_eq!(p.role, "villager");
-            assert_eq!(p.wallet.house, 1);
+            assert_eq!(p.wallet.house, 2); // v5.9.6 — 텐트 대신 오두막(2단계)에서 시작
             assert_eq!(p.wallet.gear, 0);
-            assert_eq!(p.wallet.house_name(), "텐트");
+            assert_eq!(p.wallet.house_name(), "오두막");
         }
         let ref_bot = &w.pets[REFEREE];
         let shop_bot = &w.pets[MERCHANT];

@@ -595,6 +595,261 @@
     return sg;
   }
 
+  // ── v5.9.6 🛍 에코 헥사 콜로니 서쪽 '상가 거리' ───────────────────────────────────
+  //  · 서쪽 가장자리 초록 띠(긴 곤돌라 승강장 북쪽 ~ 4차선 도로 모서리) — 긴 곤돌라 케이블은
+  //    남쪽 끝(z≈126) 위를 지나므로 건물·가로등은 모두 z ≤ 108(북쪽)에 둔다.
+  //  · 4차선 버스길이 서쪽 모서리(z −50..−95)로 휘어 지나므로 가구는 x ≥ 978, z ≥ −76 안.
+  //  · 모두 정적 → zoneD 를 bakeStatic 으로 한 덩어리로 굽는다(그리기 호출 최소).
+  const SHOP_ROW = [
+    { z: 98, name: '에코 카페', col: 0xec96b2, h: 4.6, wall: 0xfbe6ea },
+    { z: 66, name: '우주 베이커리', col: 0xf3c24e, h: 3.9, wall: 0xfdf2d8 },
+    { z: 34, name: '헥사 마트', col: 0x5fb8e8, h: 4.2, wall: 0xe3f1fb },
+    { z: 2, name: '별빛 서점', col: 0x9b8ce0, h: 5.3, wall: 0xeee9fb },
+    { z: -30, name: '초록 약국', col: 0x62c48e, h: 3.7, wall: 0xe6f6ec },
+    { z: -62, name: '로켓 문구', col: 0xf28b5b, h: 4.1, wall: 0xfdeae0 }
+  ];
+  function hexaShop(zone, s) {
+    const W = 10.4, D = 6.6, H = s.h, dx = -D / 2;        // 로컬 −X 가 정면(서쪽)
+    const g = group(zone, 990.5, 0, s.z, 0);
+    const base = new T.Color(s.col);
+    const wall = M.mat(base.clone().lerp(new T.Color(0xfffaf2), .5), { rough: .9 });
+    const band = M.mat(base, { rough: .8 });
+    const roofTint = M.mat(base.clone().lerp(new T.Color(0xffffff), .72), { rough: .92 });
+    const cream = M.mat(0xfaf4e6, { rough: .85 });
+    const glassM = M.mat(0x86c5d8, { rough: .25, metal: .3 });   // 불투명 하늘빛 유리(굽기 가능)
+    const roofM = M.mat(0xd9d2c2, { rough: .92 });
+    // 기단 · 몸체
+    box(g, D + 2.6, .18, W + 2.4, 0xe9e1cf, dx - .4, .09, 0);
+    box(g, D, H, W, null, 0, H / 2 + .16, 0, { material: wall });
+    box(g, D + .18, .16, W + .18, null, 0, .26, 0, { material: cream });
+    // 지붕 슬래브(상점 색으로 물든 지붕) + 간판 벽 + 좌우 난간
+    box(g, D + .5, .22, W + .5, null, .06, H + .27, 0, { material: roofTint });
+    box(g, .22, 1.0, W + .5, null, dx - .2, H + .84, 0, { material: band });
+    box(g, D + .5, .34, .2, null, .06, H + .55, W / 2 + .15, { material: cream });
+    box(g, D + .5, .34, .2, null, .06, H + .55, -W / 2 - .15, { material: cream });
+    // 옥상 설비 · 작은 꼭대기 구조
+    box(g, 1.0, .55, 1.2, 0xc3ccd4, .9, H + .66, -2.2);
+    cyl(g, .13, .13, .4, 0xaab3bb, .9, H + 1.1, -2.2, { seg: 6 });
+    box(g, 2.6, .28, 2.6, null, .8, H + .52, 1.8, { material: band });
+    // 정면 진열창 · 창틀 · 문
+    box(g, .16, 2.0, W - 2.4, null, dx - .03, 1.6, -0.55, { material: cream });
+    box(g, .1, 1.8, W - 2.8, null, dx - .1, 1.6, -0.55, { material: glassM, shadow: false });
+    for (const zz of [-3.2, -1.9, -0.55, 0.8, 2.0]) box(g, .12, 1.8, .1, null, dx - .12, 1.6, zz, { material: cream, shadow: false });
+    const dz = W / 2 - 1.3;
+    box(g, .18, 2.4, 1.4, null, dx - .03, 1.4, dz, { material: cream });
+    box(g, .1, 2.15, 1.1, null, dx - .11, 1.35, dz, { material: glassM, shadow: false });
+    box(g, .12, 2.15, .08, null, dx - .13, 1.35, dz, { material: cream, shadow: false });
+    box(g, 1.2, .08, 1.8, 0xe3d8bf, dx - .5, .16, dz);
+    // 즐무늬 차양 — 정면 위에서 서쪽으로 비스듬히
+    const aw = group(g, dx - .05, H - 1.15, 0, 0); aw.rotation.z = .3;
+    const stripes = 8, sw = (W - .6) / stripes;
+    for (let st = 0; st < stripes; st++) {
+      box(aw, 1.45, .08, sw * .96, null, -.6, 0, -W / 2 + .3 + sw * (st + .5),
+        { material: st % 2 ? band : cream, shadow: false });
+    }
+    // 간판 글자 (캔버스 글자판 — 굽지 않고 따로)
+    M.textPlane(g, [s.name], 4.8, dx - .36, H + .86, 0, { px: 96, ry: -Math.PI / 2, color: '#fffaf0', pad: .22, bg: 'rgba(48,40,34,0.55)' });
+    // 처마 등 2 · 화분 2
+    const lampM = M.mat(0xfff0c8, { emissive: 0xffca6e, emissiveIntensity: 1.2, rough: .4 });
+    for (const zz of [-2.8, 2.6]) {
+      cyl(g, .03, .03, .22, 0x8a9199, dx - .5, H - .42, zz, { seg: 5 });
+      M.sph(g, .16, null, dx - .5, H - .62, zz, { wseg: 7, hseg: 5, material: lampM });
+    }
+    for (const zz of [W / 2 - .5, -W / 2 + .5]) {
+      cyl(g, .34, .28, .5, 0xd8c8a8, dx - .75, .3, zz, { seg: 8 });
+      M.sph(g, .42, 0x63b262, dx - .75, .85, zz, { wseg: 8, hseg: 6 });
+    }
+    // 뒷면 창 2
+    box(g, .1, 1.1, 2.2, null, D / 2 + .02, 1.7, -2.2, { material: glassM, shadow: false });
+    box(g, .1, 1.1, 2.2, null, D / 2 + .02, 1.7, 2.2, { material: glassM, shadow: false });
+  }
+  function buildHexaShops(zone) {
+    // 보행 산책로 — 판석 빛 길(승강장 북쪽 z 108 → 4차선 모서리 z −74) + 승강장 쪽 연결 길
+    M.ribbon(zone, [[982, 108], [980, 70], [980, 30], [980, -10], [982, -50], [986, -74]], 2.6, .07, 0xf0e7d2, { rough: .95 });
+    M.ribbon(zone, [[982, 108], [996, 110], [1008, 113]], 1.5, .07, 0xf0e7d2, { rough: .95 });
+    SHOP_ROW.forEach(function (s) { hexaShop(zone, s); });
+    // 가로등 7 · 벤치 3 · 서쪽 가로수 5 · 뒤쪽 소나무 5 · 화단 3
+    for (const zz of [104, 76, 44, 12, -20, -54, -74]) streetLamp(zone, 984.8, zz);
+    for (const zz of [84, 18, -46]) gardenBench(zone, 978.2, zz, Math.PI / 2);
+    for (const zz of [100, 70, 38, 6, -26]) treeLow(zone, 974.6, zz, .82, false, 0x5fae5a);
+    for (const zz of [82, 50, 18, -14, -46]) treeLow(zone, 998.2, zz, .74, true, 0x4f9c52);
+    for (const zz of [88, 26, -36]) M.flowers(zone, 984.6, zz, .9, 10, [0xffb3d1, 0xfff2a3, 0xffffff], 71 + zz);
+    // 거리 안내판 — 남쪽 입구
+    for (const s of [-1, 1]) cyl(zone, .12, .15, 3.0, WOOD, 982 + s * 2.3, 1.5, 109.2, { seg: 6 });
+    M.textPlane(zone, ['🛍 에코 상가 거리'], 5.4, 982, 2.95, 109.2, { color: '#fff', bg: '#123248', px: 84 });
+  }
+
+  // ── v5.9.6 🏦 강굽이 금융허브 — 상류 강 S자 굽이 안쪽 반도(중심 890,590 · 반지름 135m) ──
+  //  · 강 중심선에서 건물 90m+·반지름 135m 도로에서도 70m+ 이격, 철도 190m+·버스길 400m+·곤돌라 330m+ 이격.
+  //  · 불투명 Standard 두 종(청록/하늘 유리 · 은회 강철)만 써서 정점 색 굽기로 호출을 묶는다.
+  const HUB = { x: 890, z: 590, plaza: 30, ring: 135 };
+  function buildFinancialHub(parent) {
+    const CX = HUB.x, CZ = HUB.z, R = HUB.plaza;
+    const glassA = M.mat(0x8fd3e4, { rough: .35, metal: 0, flat: true });
+    const glassB = M.mat(0x9cc0ee, { rough: .35, metal: 0, flat: true });
+    const steel = M.mat(0xdfe7ee, { rough: .3, metal: .5, flat: true });
+    const whiteM = M.mat(0xf6f8fa, { rough: .85 });
+    const goldM = M.mat(0xf3c24e, { rough: .6, metal: .3 });
+    const darkM = M.mat(0x3d4c5c, { rough: .85 });
+    const slab = function (w, d, y0, y1, x, z, mat) {
+      return box(parent, w, y1 - y0, d, null, x, (y0 + y1) / 2, z, { material: mat });
+    };
+    const bands = function (w, d, y0, y1, step, x, z, mat, t) {
+      for (let y = y0 + step; y < y1 - 1; y += step) box(parent, w + t, .7, d + t, null, x, y, z, { material: mat, shadow: false });
+    };
+    // 1) 중앙 원형 광장 — 석재 바닥 + 금빛 테 2겹 + 방사 줄눈 8 + 분수
+    cyl(parent, R, R + .6, .26, 0xe9e4d6, CX, .13, CZ, { seg: 56 });
+    const ring1 = new T.Mesh(new T.TorusGeometry(R - 1.6, .28, 6, 56), goldM);
+    ring1.rotation.x = Math.PI / 2; ring1.position.set(CX, .29, CZ); ring1.castShadow = false; parent.add(ring1);
+    const ring2 = new T.Mesh(new T.TorusGeometry(13.5, .18, 6, 40), whiteM);
+    ring2.rotation.x = Math.PI / 2; ring2.position.set(CX, .28, CZ); ring2.castShadow = false; parent.add(ring2);
+    for (let i = 0; i < 8; i++) {
+      const a = i * tau / 8 + tau / 16;
+      box(parent, .34, .04, R - 15, 0xf3ecdc, CX + Math.sin(a) * (R + 14) / 2, .27, CZ + Math.cos(a) * (R + 14) / 2, { ry: a, shadow: false });
+    }
+    cyl(parent, 8.6, 9.2, .5, 0xdcd6c6, CX, .4, CZ, { seg: 36 });
+    cyl(parent, 7.4, 7.4, .35, null, CX, .62, CZ, { seg: 32, material: M.mat(0x6fc9e8, { rough: .15, metal: .1 }) });
+    const fr = new T.Mesh(new T.TorusGeometry(8.1, .22, 6, 36), goldM);
+    fr.rotation.x = Math.PI / 2; fr.position.set(CX, .7, CZ); fr.castShadow = false; parent.add(fr);
+    cyl(parent, 1.6, 2.3, 1.0, 0xe6e0d0, CX, 1.15, CZ, { seg: 18 });
+    cyl(parent, .5, .95, 5.4, null, CX, 4.6, CZ, { seg: 10, material: glassA });
+    M.sph(parent, .75, null, CX, 7.7, CZ, { wseg: 10, hseg: 8, material: goldM });
+    for (let i = 0; i < 8; i++) { const a = i * tau / 8; streetLamp(parent, CX + Math.sin(a) * (R - 2.2), CZ + Math.cos(a) * (R - 2.2)); }
+    // 2) 순환도로(반지름 135m) + 안쪽 흰 경계선 + 보행로 5 + 벤치 4
+    M.ribbon(parent, circlePoints(CX, CZ, HUB.ring, 72), 3.6, .05, 0x566170, { closed: true, rough: .9 });
+    M.ribbon(parent, circlePoints(CX, CZ, HUB.ring - 3.2, 72), .22, .062, 0xf4f1e6, { closed: true, rough: .9 });
+    M.ribbon(parent, circlePoints(CX, CZ, HUB.ring + 3.2, 72), .22, .062, 0xf4f1e6, { closed: true, rough: .9 });
+    for (const deg of [28, 82, 145, 228, 334]) {
+      const a = deg * Math.PI / 180;
+      M.ribbon(parent, [[CX + Math.sin(a) * (R + .5), CZ + Math.cos(a) * (R + .5)], [CX + Math.sin(a) * (HUB.ring - 4), CZ + Math.cos(a) * (HUB.ring - 4)]], 1.7, .06, 0xf0eadb, { rough: .95 });
+    }
+    for (let i = 0; i < 4; i++) { const a = i * tau / 4 + .55; gardenBench(parent, CX + Math.sin(a) * (R - 4.5), CZ + Math.cos(a) * (R - 4.5), a + Math.PI); }
+
+    // 3) 마천루 6채 — 가장 높은 랜드마크(144m) 중심 북쪽 + 은행·거래소·증권·오피스·핀테크
+    (function landmarkTower() {                    // 중앙 랜드마크 — 계단식 셋백 + 원뿔 왕관 + 첨탑 (890,538)
+      const x = 890, z = 538;
+      slab(28, 24, 0, 7, x, z, steel);
+      slab(29, 25, 7, 8.4, x, z, whiteM);
+      slab(26, .4, 1.2, 5.6, x, z + 12.1, glassA);
+      slab(.4, 22, 1.2, 5.6, x - 14.1, z, glassA);
+      slab(.4, 22, 1.2, 5.6, x + 14.1, z, glassA);
+      slab(18, 18, 8.4, 62, x, z, glassA);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) slab(2.0, 2.0, 8.4, 62, x + sx * 8.4, z + sz * 8.4, whiteM);
+      bands(18, 18, 8.4, 62, 7.5, x, z, steel, .7);
+      slab(14, 14, 62, 86, x, z, steel);
+      slab(14.5, 14.5, 62, 63.4, x, z, whiteM);
+      for (const s of [-1, 1]) slab(13, .3, 65, 84, x, z + s * 7.05, glassB);
+      slab(.3, 13, 65, 84, x - 7.05, z, glassB);
+      slab(.3, 13, 65, 84, x + 7.05, z, glassB);
+      bands(14, 14, 62, 86, 8, x, z, whiteM, .5);
+      slab(10.5, 10.5, 86, 112, x, z, glassB);
+      bands(10.5, 10.5, 86, 112, 6.5, x, z, steel, .5);
+      M.cone(parent, 7.4, 15, null, x, 119.5, z, { seg: 4, material: steel, ry: Math.PI / 4, shadow: false });
+      cyl(parent, .32, .5, 16, null, x, 135, z, { seg: 8, material: goldM });
+      M.sph(parent, 1.05, null, x, 143.4, z, { wseg: 10, hseg: 8, material: goldM });
+      slab(12, .3, 5.6, 6.6, x, z + 12.2, goldM);
+      slab(.3, 12, 5.6, 6.6, x - 14.2, z, goldM);
+    })();
+    (function bankTower() {                       // 은행 타워 — 3단 셋백 (800,600)
+      const x = 800, z = 600;
+      slab(22, 16, 0, 7, x, z, steel);
+      slab(23, 17, 7, 8.2, x, z, whiteM);
+      slab(.4, 26, 1.4, 5.4, x - 11.1, z, glassA);
+      slab(18, .4, 1.4, 5.4, x, z + 8.1, glassA);
+      slab(18, .4, 1.4, 5.4, x, z - 8.1, glassA);
+      slab(15, 13, 8.2, 44, x, z, glassB);
+      bands(15, 13, 8.2, 44, 7, x, z, steel, .6);
+      slab(12, 10.5, 44, 68, x, z, glassA);
+      bands(12, 10.5, 44, 68, 6.5, x, z, whiteM, .5);
+      slab(9, 8, 68, 82, x, z, steel);
+      slab(9.4, 8.4, 68, 69.2, x, z, whiteM);
+      slab(3.4, .4, 3.0, 4.4, x - 11.2, z, goldM);
+      cyl(parent, .18, .3, 12, null, x, 88, z, { seg: 6, material: goldM });
+    })();
+    (function exchangeTower() {                   // 거래소 타워 — 원통 유리 + 돔 + 첨탑 (975,560)
+      const x = 975, z = 560;
+      slab(20, 20, 0, 6.5, x, z, steel);
+      slab(21, 21, 6.5, 7.8, x, z, whiteM);
+      slab(19.5, .4, 1.2, 5.2, x, z + 9.2, glassB);
+      slab(19.5, .4, 1.2, 5.2, x, z - 9.2, glassB);
+      slab(19.5, .4, 1.2, 5.2, x - 10.2, z, glassB);
+      cyl(parent, 6.6, 8.0, 68, null, x, 41.8, z, { seg: 18, material: glassB });
+      for (const yy of [20, 34, 48, 62]) {
+        const rr = 8.0 - (yy - 7.8) / 68 * 1.4 + .25;
+        cyl(parent, rr, rr, .8, null, x, yy, z, { seg: 18, material: steel, shadow: false });
+      }
+      const dm = new T.Mesh(new T.SphereGeometry(6.6, 16, 8, 0, tau, 0, Math.PI / 2), steel);
+      dm.position.set(x, 75.8, z); dm.castShadow = false; dm.receiveShadow = true; parent.add(dm);
+      cyl(parent, .22, .35, 12, null, x, 88, z, { seg: 6, material: goldM });
+      M.sph(parent, .5, null, x, 94.3, z, { wseg: 8, hseg: 6, material: goldM });
+    })();
+    (function securitiesTower() {                 // 증권 타워 — 유리 상자 + 옥상 헬리패드 (940,665)
+      const x = 940, z = 665;
+      slab(20, 18, 0, 6, x, z, steel);
+      slab(21, 19, 6, 7.2, x, z, whiteM);
+      slab(20.4, .4, 1.2, 4.8, x, z - 9.2, glassA);
+      slab(.4, 18.4, 1.2, 4.8, x - 10.2, z, glassA);
+      slab(13.5, 13.5, 7.2, 54, x, z, glassA);
+      for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) slab(1.6, 1.6, 7.2, 54, x + sx * 6.35, z + sz * 6.35, whiteM);
+      bands(13.5, 13.5, 7.2, 54, 8, x, z, steel, .5);
+      slab(14.2, 14.2, 54, 55.4, x, z, whiteM);
+      cyl(parent, 5.4, 5.6, .36, null, x, 55.7, z, { seg: 24, material: darkM });
+      const hp = new T.Mesh(new T.TorusGeometry(4.4, .16, 5, 28), whiteM);
+      hp.rotation.x = Math.PI / 2; hp.position.set(x, 55.92, z); hp.castShadow = false; parent.add(hp);
+      slab(.55, 3.6, 55.95, 56.1, x - .8, z, whiteM);
+      slab(.55, 3.6, 55.95, 56.1, x + .8, z, whiteM);
+      slab(2.2, .55, 55.95, 56.1, x, z, whiteM);
+      slab(8, .4, 50.4, 51.4, x, z + 7.05, goldM);
+    })();
+    (function officeTower() {                     // 오피스 타워 — 흰 은회 + 청록 유리 3단 (820,680)
+      const x = 820, z = 680;
+      slab(24, 20, 0, 6, x, z, steel);
+      slab(25, 21, 6, 7.2, x, z, whiteM);
+      slab(23.4, .4, 1.2, 4.8, x, z + 10.2, glassB);
+      slab(.4, 19.4, 1.2, 4.8, x + 12.2, z, glassB);
+      slab(16, 14, 7.2, 38, x, z, whiteM);
+      for (const s of [-1, 1]) slab(15, .3, 9, 36, x, z + s * 7.05, glassA);
+      slab(.3, 13, 9, 36, x - 8.05, z, glassA);
+      slab(.3, 13, 9, 36, x + 8.05, z, glassA);
+      slab(12, 10.5, 38, 62, x, z, glassA);
+      bands(12, 10.5, 38, 62, 6, x, z, steel, .5);
+      slab(8, 7, 62, 76, x, z, steel);
+      slab(8.5, 7.5, 76, 77.2, x, z, whiteM);
+      cyl(parent, .2, .32, 10, null, x, 82, z, { seg: 6, material: goldM });
+    })();
+    (function fintechTower() {                    // 핀테크 타워 — 가늘게 좁아지는 꼭대기 (890,690)
+      const x = 890, z = 690;
+      slab(18, 16, 0, 5.5, x, z, steel);
+      slab(19, 17, 5.5, 6.6, x, z, whiteM);
+      slab(18.4, .4, 1.2, 4.4, x, z - 8.2, glassA);
+      slab(11.5, 11.5, 6.6, 40, x, z, glassB);
+      bands(11.5, 11.5, 6.6, 40, 6.5, x, z, whiteM, .5);
+      slab(9, 9, 40, 58, x, z, steel);
+      slab(9.5, 9.5, 40, 41.3, x, z, whiteM);
+      slab(6.5, 6.5, 58, 68, x, z, glassA);
+      slab(7, 7, 68, 69.2, x, z, whiteM);
+      cyl(parent, .18, .3, 9, null, x, 73.6, z, { seg: 6, material: goldM });
+      slab(7, .4, 32, 33, x, z + 6.05, goldM);
+    })();
+
+    // 4) 가장자리 잔디 pockets 4 + 가로수 26(마천루·도로 피해) + 안내판
+    for (const [ox, oz, rx, rz] of [[-98, 44, 22, 15], [66, 96, 22, 14], [104, -66, 20, 13], [-70, -78, 22, 13]]) {
+      const m = new T.Mesh(new T.CircleGeometry(1, 28), M.mat(GRASS2, { rough: .98 }));
+      m.rotation.x = -Math.PI / 2; m.position.set(CX + ox, .028, CZ + oz); m.scale.set(rx, rz, 1);
+      m.castShadow = false; m.receiveShadow = true; parent.add(m);
+    }
+    const TW = [[890, 538, 24], [800, 600, 22], [975, 560, 18], [940, 665, 20], [820, 680, 22], [890, 690, 18]];
+    const nearT = function (x, z, m) { return TW.some(function (t) { return Math.hypot(x - t[0], z - t[1]) < t[2] + m; }); };
+    for (let i = 0; i < 30; i++) {
+      const a = i * tau / 30 + .1, rr = 108 + (i % 3) * 8;
+      const x = CX + Math.sin(a) * rr, z = CZ + Math.cos(a) * rr;
+      if (nearT(x, z, 7)) continue;
+      treeLow(parent, x, z, .78 + (i % 4) * .12, i % 3 === 0, i % 2 ? 0x4f9c52 : 0x5fae5a);
+    }
+    for (const s of [-1, 1]) cyl(parent, .16, .2, 4.2, WOOD, 964 + s * 2.6, 2.1, 462, { seg: 6 });
+    M.textPlane(parent, ['🏦 금융허브', 'Financial Hub'], 7.4, 964, 4.1, 462, { color: '#fff', bg: '#123248', px: 84 });
+  }
+
   // ── 정적 구조물: 발사대·착륙장·관제·격납고·탱크·주거·승강장·선착장 ─────────────
   function buildRocket() {
     const far = M.far;
@@ -1030,10 +1285,19 @@
         if (Math.abs(z + 140 + (x - 942) * 0.11) < 5) continue; // 연구단지 산책길
         if (x > 1010 && z > 40 && z < 200) continue;
         if (M.distToSeg(x, z, 1045, 114, 984, 131) < 7) continue;  // v5.9.3 정상 곤돌라 케이블 아래
+        if (x > 960 && x < 1016 && z > -86 && z < 116) continue;   // v5.9.6 상가 거리 터(나무는 새로 심는다)
         treeLow(zoneC, x, z, .7 + rnd() * .7, rnd() < .55, rnd() < .5 ? 0x3f7f4a : 0x5a9c56);
       }
     })();
     M.bakeStatic(zoneC, []);
+
+    // 7) v5.9.6 — 🛍 에코 헥사 콜로니 서쪽 상가 거리 + 🏦 강굽이 금융허브 (둘 다 정적 → 각각 한 덩어리로 굽는다)
+    const zoneD = group(far, 0, 0, 0, 0);
+    buildHexaShops(zoneD);
+    M.bakeStatic(zoneD, []);
+    const zoneE = group(far, 0, 0, 0, 0);
+    buildFinancialHub(zoneE);
+    M.bakeStatic(zoneE, []);
 
     // 6) 움직이는 것들 — 재사용 부스터 · 불꽃 · 연기 · 빔 · 곤돌라 캐빈
     booster = makeBooster();

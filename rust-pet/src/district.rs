@@ -24,6 +24,9 @@ pub const COURTYARD_R: f32 = 6.2;
 /// 중심 분수 공원 반지름과 분수.
 pub const PARK_R: f32 = 20.0;
 pub const FOUNTAIN_R: f32 = 3.6;
+/// v5.9.11 — 중심 공원의 굽은 연못(석재 테두리 · 나무 잔교) 최대 반지름 — 화면 `rocket.js` 연못과 같은 크기.
+///  예전 작은 분수(FOUNTAIN_R 3.6) 자리를 큰 연못이 대신한다.
+pub const POND_R: f32 = 11.5;
 /// 입구 상가 거리 — 허브 순환도로에서 마을로 들어오는 길(z=590) 남쪽에 6칸.
 pub const SHOP_X: [f32; 6] = [1042.0, 1055.0, 1068.0, 1081.0, 1094.0, 1107.0];
 pub const SHOP_Z: f32 = 604.0;
@@ -161,8 +164,8 @@ pub fn push_out(p: &mut [f32; 3]) {
             *z = cz + dz / d * r;
         }
     }
-    // 중심 분수
-    circle(&mut x, &mut z, CX, CZ, FOUNTAIN_R + 0.9);
+    // v5.9.11 — 중심 연못(굽은 연못 · 최대 반지름 POND_R 11.5m) — 예전 작은 분수 자리
+    circle(&mut x, &mut z, CX, CZ, POND_R + 0.8);
     // 마당 정원
     for c in 0..CLUSTERS {
         let (px, pz) = cluster_center(c);

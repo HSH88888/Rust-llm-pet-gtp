@@ -700,31 +700,79 @@
     MV.far.scale.setScalar(MV.S);
     scene.add(MV.far);
 
-    // ---- 하늘 그라디언트
+    // ---- 하늘 그라디언트 (v5.9.11 — 지평선의 맑은 하늘 → 얇은 청록 성층권 띠 → 짙은 남청 → 천정의 검은 우주 #02040a)
     (function sky() {
       var c = document.createElement('canvas');
       c.width = 8; c.height = 512;
       var g = c.getContext('2d');
       var gr = g.createLinearGradient(0, 0, 0, 512);
-      // 지평선 색을 **안개색(0xbfe4ff)과 똑같이** 맞춘다(v4.1.1).
-      // v4.1.0 은 지평선 자리 하늘이 #9fd0ff, 안개가 #bfe4ff 라서 대지가 끝나는 자리가
-      // 더 밝은 띠로 갈라져 보였다(사용자 제보 "지평선이 없네" — 경계가 뿌옇게 뭉갠 띠).
-      gr.addColorStop(0.00, '#3d80d8');
-      gr.addColorStop(0.22, '#5f9ee8');
-      gr.addColorStop(0.38, '#88bdf3');
-      gr.addColorStop(0.47, '#a8d4fa');
-      gr.addColorStop(0.52, '#bfe4ff');   // ← 안개색과 같은 지점(지평선)
-      gr.addColorStop(0.62, '#c9e7fb');
-      gr.addColorStop(1.00, '#bfe4ff');
+      // 지평선(캔버스 y=0.5) 색을 **안개색(0xbfe4ff)과 똑같이** 맞춘다(v4.1.1).
+      // 캔버스 위쪽(0) = 천정(고도 90°), 0.5 = 지평선(0°), 아래(1) = 땅 밑.
+      // v5.9.11 — 천정(고도 60°+)은 순수 검정 우주 #02040a, 고도 20~30° 부터 짙은 남청으로 내려가고
+      //  지평선 언저리(고도 0~12°)는 예전처럼 맑고 밝은 하늘빛 그대로 — 지상의 일상 시점 분위기는 변하지 않는다.
+      gr.addColorStop(0.000, '#02040a');
+      gr.addColorStop(0.165, '#02040a');   // 고도 60° — 순수 검정 우주
+      gr.addColorStop(0.200, '#02050f');
+      gr.addColorStop(0.235, '#030d2b');
+      gr.addColorStop(0.290, '#071f55');
+      gr.addColorStop(0.340, '#0d3b88');   // 고도 29° — 짙은 남청
+      gr.addColorStop(0.375, '#1860be');
+      gr.addColorStop(0.410, '#2a86dc');   // 고도 16°
+      gr.addColorStop(0.428, '#63c9fa');   // 얇고 선명한 청록 성층권 띠
+      gr.addColorStop(0.442, '#49a5ef');
+      gr.addColorStop(0.458, '#7ac2f6');
+      gr.addColorStop(0.478, '#aad9fc');
+      gr.addColorStop(0.492, '#bfe4ff');   // ← 안개색과 같은 지점(지평선)
+      gr.addColorStop(0.500, '#c6e8ff');   // 따뜻한 지평선 빛
+      gr.addColorStop(0.560, '#c9e7fb');
+      gr.addColorStop(1.000, '#bfe4ff');
       g.fillStyle = gr; g.fillRect(0, 0, 8, 512);
       var tex = new T.CanvasTexture(c);
       if (T.SRGBColorSpace) tex.colorSpace = T.SRGBColorSpace;
       else if (T.sRGBEncoding !== undefined) tex.encoding = T.sRGBEncoding;
       var dome = new T.Mesh(new T.SphereGeometry(2600, 32, 24),
-        new T.MeshBasicMaterial({ map: tex, side: T.BackSide, fog: false, depthWrite: false }));
+        new T.MeshBasicMaterial({ map: tex, side: T.BackSide, fog: false, depthWrite: false, depthTest: false }));
+      dome.renderOrder = -10;   // v5.9.11 — 배경은 항상 가장 먼저(별·지형은 그 위에)
       scene.add(dome);
       MV.dome = dome;
       MV.skyTex = tex;
+    })();
+
+    // ---- v5.9.11 🌌 검정 우주 하늘의 별무리 — 위쪽 하늘(고도 22°+)에만 박아 지평선은 맑은 하늘로 남긴다
+    (function skyStars() {
+      var grp = new T.Group(); grp.renderOrder = -5;
+      var groups = [], seed = 20261229;
+      function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+      var layers = [
+        { n: 820, size: 1.5, el0: 0.36, base: .88, ph: 0.0 },
+        { n: 380, size: 2.4, el0: 0.44, base: .98, ph: 2.1 }
+      ];
+      layers.forEach(function (L, li) {
+        var pos = new Float32Array(L.n * 3), col = new Float32Array(L.n * 3);
+        for (var i = 0; i < L.n; i++) {
+          var az = rnd() * Math.PI * 2;
+          var el = L.el0 + Math.pow(rnd(), 0.72) * (Math.PI / 2 - L.el0);
+          var r = 2460;
+          pos[i * 3] = Math.cos(el) * Math.sin(az) * r;
+          pos[i * 3 + 1] = Math.sin(el) * r;
+          pos[i * 3 + 2] = Math.cos(el) * Math.cos(az) * r;
+          // 지평선 쪽 별은 어둡게(푸른 하늘에 묻히게), 천정 쪽은 또렷하고 밝게
+          var b = 0.30 + 0.70 * Math.min(1, Math.max(0, (el - L.el0) / 0.5));
+          var t = rnd();
+          var tr = t < .18 ? 0.84 : (t < .30 ? 1.0 : 0.94), tg = t < .18 ? 0.90 : (t < .30 ? 0.96 : 0.95), tb = t < .18 ? 1.0 : (t < .30 ? 0.92 : 0.84);
+          col[i * 3] = b * tr; col[i * 3 + 1] = b * tg; col[i * 3 + 2] = b * tb;
+        }
+        var geo = new T.BufferGeometry();
+        geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+        var mat = new T.PointsMaterial({ size: L.size, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: L.base, depthWrite: false, fog: false });
+        var pts = new T.Points(geo, mat);
+        pts.renderOrder = -5; pts.frustumCulled = false;
+        grp.add(pts);
+        groups.push({ mat: mat, base: L.base, ph: L.ph });
+      });
+      scene.add(grp);
+      MV.skyStars = { group: grp, groups: groups };
     })();
 
     // ---- 조명 — v1.4.2 의 따뜻하고 진한 조도 그대로(하늘빛 0.5 · 해 1.0 · 찬 반사 0.26 · 따뜻한 반사 0.2)
@@ -740,12 +788,13 @@
     // 그림자 카메라는 **카메라가 보는 곳을 따라간다**(pet3d.js updateSunShadow).
     // 마을이 300m 로 커져 ±230 한 장으로는 22cm/텍셀이라 그림자가 거의 안 보였다.
     // ±42(84m) 상자면 4cm/텍셀 — 발밑 그림자가 또렷해진다.
-    key.shadow.camera.left = -42;
-    key.shadow.camera.right = 42;
-    key.shadow.camera.top = 42;
-    key.shadow.camera.bottom = -42;
+    key.shadow.camera.left = -48;
+    key.shadow.camera.right = 48;
+    key.shadow.camera.top = 48;
+    key.shadow.camera.bottom = -48;
     key.shadow.camera.near = 1;
-    key.shadow.camera.far = 480;
+    key.shadow.camera.far = 520;
+    // v5.9.11 — 그림자 상자는 카메라 거리에 맞춰 ±48m ↔ ±220m 로 자동 확대된다(pet3d.js updateSunShadow).
     // v4.2.1 — 카메라가 620m 까지 물러나(호수 건너 보기) 넓은 바닥이 비스듬히 보일 때
     //  그림자 자체가 줄무늬로 비치던 것(shadow acne)을 막는다. 가까운 화면의 그림자는 그대로.
     key.shadow.bias = -0.00055;
@@ -764,6 +813,16 @@
     warm.position.set(-60, 80, -200);
     scene.add(warm);
     MV.warm = warm;
+    // ---- v5.9.11 🌌 별 반짝임 — 하늘 별무리 3층의 불투명도를 서로 다른 위상으로 살랑살랑
+    MV.twinkleStars = function (t) {
+      var s = MV.skyStars;
+      if (!s) return;
+      for (var i = 0; i < s.groups.length; i++) {
+        var g = s.groups[i];
+        g.mat.opacity = g.base * (0.70 + 0.30 * Math.sin(t * 2.1 + g.ph));
+      }
+    };
+
     var amb = new T.AmbientLight(0xfff3df, 0.0);
     scene.add(amb);
 

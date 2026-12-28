@@ -494,8 +494,15 @@
       var fk = Math.max(0, Math.min(1.3, (span - 220) / 2000));
       scene.fog.near=Math.max(460,span*1.05,span+1300*fk);
       scene.fog.far=Math.max(1400,span+950+4200*fk);
+      // v5.9.11 — 🛸 궤도 거주지(1,000m)·로켓 탑승처럼 높이 올라가면 안개를 뒤로 물린다(아래 마을·지평선이 안개에 묻히지 않게)
+      var camH = camera.position.y - (MV.ridgeHeight ? MV.ridgeHeight(camera.position.x, camera.position.z) : 0);
+      if (camH > 130) {
+        scene.fog.near = Math.max(scene.fog.near, camH * 1.15);
+        scene.fog.far = Math.max(scene.fog.far, 1700 + camH * 3.6);
+      }
     }
     if(MV.dome) MV.dome.position.copy(camera.position);
+    if(MV.skyStars) MV.skyStars.group.position.copy(camera.position);
   }
   function positionCamera(dt) {
     // 검사용 고정 시점(헤드리스 렌더) — 앱 동작에는 쓰지 않는다.
@@ -584,6 +591,9 @@
   var shadowNight = false;
   var shadowLastX = 1e9, shadowLastZ = 1e9, shadowAge = 999;
   var SHADOW_REFRESH_FRAMES = 20;
+  // v5.9.11 — 그림자 상자 반폭(m). 근접(거리 ≤95m)은 ±48m 로 촘촘하게, 멀리 축소하면 최대 ±220m 까지 넓혀
+  //  144m 금융허브 마천루의 그림자가 상자 밖에서 대각선으로 잘리지 않게 한다(그리기 호출 +0).
+  var shadowBox = 0;
   function setShadowDay(night, daylight) {
     var off = !!night || (daylight !== undefined && daylight < 0.30);
     if (off === shadowNight) return;
@@ -599,6 +609,17 @@
     var S = MV.sun;
     if (!S) return;
     if (!SUN_DIR) SUN_DIR = new T.Vector3(15, 25, 13).normalize().multiplyScalar(215);
+    // v5.9.11 — 그림자 상자를 카메라 거리에 맞춰 자동 확대: 근접 ≤95m → ±48m · 축소 → 최대 ±220m
+    var camDist = app.cam.dist || 70;
+    var wantBox = camDist <= 95 ? 48 : Math.min(220, Math.max(48, camDist * 0.62));
+    if (Math.abs(wantBox - shadowBox) > 6) {
+      shadowBox = wantBox;
+      var sc = S.shadow.camera;
+      sc.left = -shadowBox; sc.right = shadowBox; sc.top = shadowBox; sc.bottom = -shadowBox;
+      sc.far = 520 + Math.max(0, shadowBox - 48) * 1.6;   // 넓힌 상자의 모서리까지 — 220m 에서 795m
+      sc.updateProjectionMatrix();
+      shadowLastX = 1e9; shadowAge = 999;                 // 바꾼 뒤 곧바로 한 장 다시 그린다
+    }
     var cx = app.cam.tx, cz = app.cam.tz;
     if (app.eye >= 0 && app.robots[app.eye]) {
       cx = app.robots[app.eye].group.position.x;

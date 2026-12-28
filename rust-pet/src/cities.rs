@@ -280,6 +280,17 @@ pub fn driver_slot(i: usize) -> Option<usize> {
     BUS_DRIVERS.iter().position(|&d| d == i).or_else(|| BUS_NIGHT_DRIVERS.iter().position(|&d| d == i).map(|k| k + 4))
 }
 /// 그 시각의 근무조 — 06:00~22:00 은 주간조, 22:00~06:00 은 야간조.
+/// v5.9.11 — 🌙 밤 산책용 결정적 해시 난수(0..1) — 공용 rocket_rng 를 건드리지 않아 낮의 경제·순서가 그대로다.
+pub(crate) fn night_hash(i: usize, salt: u32, now: f32) -> f32 {
+    let mut x = (i as u32).wrapping_mul(0x9E37_79B1)
+        ^ salt.wrapping_mul(0x85EB_CA6B)
+        ^ ((now * 100.0) as u32).wrapping_mul(0x27D4_EB2D);
+    x ^= x >> 15; x = x.wrapping_mul(0x2C1B_3C6D);
+    x ^= x >> 12; x = x.wrapping_mul(0x297A_2D39);
+    x ^= x >> 15;
+    (x & 0x00FF_FFFF) as f32 / 16_777_216.0
+}
+
 pub fn bus_shift_is_night(clock: f32) -> bool { clock.rem_euclid(7200.0) >= 4800.0 }
 /// v5.7.0 — 기사 교대 준비(🤖 자율주행) 시간 — 게임 30분(150초).
 /// 주간조는 21:30~22:00, 야간조는 05:30~06:00 에 자리를 비운다. 그동안 버스에는 로봇 기사가 없고
@@ -913,6 +924,12 @@ impl World {
         }
     }
 
+    /// v5.9.11 — 🌙 밤(22시~6시)에도 달빛 산책을 나서는 주민인가 — 결정적 3명 중 1명(전역 번호 i % 3 == 0) · 기력 0.35 이상.
+    ///  나머지 3분의 2는 예전처럼 집에서 쉰다.
+    fn moonlit_stroller(&self, i: usize) -> bool {
+        i % 3 == 0 && self.pets[i].energy >= 0.35
+    }
+
     /// v5.9.8 — 달빛 정원 마을 주민(250~299)의 생활.
     /// 집에서 쉬다가 중앙 분수 공원·마당 정원·입구 상가 거리·금융허브 광장·발사대 전망 광장을 오가고,
     /// 로켓 주민과 똑같이 상가·차고·수리소·은행에서 실제로 집·차·부품·가구를 산다.
@@ -938,12 +955,41 @@ impl World {
             if self.community_try_errand(i) { return; }
             let r = self.rocket_rng.f32();
             let t = now.rem_euclid(crate::rocket::DAY);
-            let (goal, point) = if self.night() || self.pets[i].energy < 0.25 || r < 0.12 {
+            let (goal, point) = if self.pets[i].energy < 0.25 || r < 0.12 {
                 (Outing::Home, (self.pets[i].home_x, self.pets[i].home_z))
+            } else if self.night() {
+                // v5.9.11 — 🌙 새벽 야간 산책: 밤에도 약 30%의 주민(결정적 i % 3 == 0)은 집에 틀어박히지 않고
+                //  중심 연못 공원 · 마당 정원 · 입구 거리를 조용히 거닌다(예전엔 50명 전원이 집으로 들어갔다).
+                if self.moonlit_stroller(i) {
+                    // 공용 rocket_rng 는 건드리지 않는 결정적 해시 — 낮의 경제·순서가 그대로다.
+                    let tau = std::f32::consts::TAU;
+                    let h1 = night_hash(i, 1, now);
+                    let h2 = night_hash(i, 2, now);
+                    let h3 = night_hash(i, 3, now);
+                    if h1 < 0.52 {
+                        let a = h3 * tau;
+                        let rad = district::POND_R + 3.4 + h2 * (district::PARK_R - 2.0 - (district::POND_R + 3.4));
+                        (Outing::Walk, (district::CX + rad * a.sin(), district::CZ + rad * a.cos()))
+                    } else if h1 < 0.80 {
+                        let cidx = ((h2 * district::CLUSTERS as f32) as usize).min(district::CLUSTERS - 1);
+                        let a = h3 * tau;
+                        let rad = district::COURTYARD_R + 2.8 + h2 * 6.2;
+                        let (px, pz) = district::cluster_center(cidx);
+                        (Outing::Walk, (px + rad * a.sin(), pz + rad * a.cos()))
+                    } else {
+                        // 입구 거리·상가 앞 인도
+                        let shop = ((h2 * 6.0) as usize).min(5);
+                        let (sx, sz) = district::shop_counter(shop);
+                        let k = (h1 - 0.8) / 0.2;
+                        (Outing::Walk, (sx + (h3 - 0.5) * 5.0, sz + (k - 0.5) * 4.2))
+                    }
+                } else {
+                    (Outing::Home, (self.pets[i].home_x, self.pets[i].home_z))
+                }
             } else if r < 0.44 {
-                // 중앙 분수 공원 산책 — 분수 둘레
+                // 중앙 분수 공원 산책 — 연못 둘레
                 let a = self.rocket_rng.range(0.0, std::f32::consts::TAU);
-                let rad = self.rocket_rng.range(district::FOUNTAIN_R + 2.6, district::PARK_R - 2.0);
+                let rad = self.rocket_rng.range(district::POND_R + 3.4, district::PARK_R - 2.0);
                 (Outing::Walk, (district::CX + rad * a.sin(), district::CZ + rad * a.cos()))
             } else if r < 0.68 {
                 // 마당 정원 산책 — 5개 마당의 정원 둘레
@@ -2410,7 +2456,9 @@ mod district_life_tests {
         let mut ticks = 0usize;
         let done = |w: &World, i: usize| {
             let wl = &w.pets[i].wallet;
-            wl.money < 50_000_000 && wl.car > 0 && wl.house > 2 && wl.parts > 0
+            // 내 돈으로 실제 50만 원 넘게 쓴 뒤에만 '다 됐다' — 대출로 먼저 산 경우에도 기다린다(v5.9.11).
+            let spent = 50_000_000 - (wl.money + wl.deposit + wl.loan);
+            wl.car > 0 && wl.house > 2 && wl.parts > 0 && spent > 500_000
         };
         while ticks < 4500 && !(done(&w, 215) && done(&w, 265)) {
             w.tick(3.0);
@@ -2447,6 +2495,66 @@ mod district_life_tests {
             assert!(wl.car >= 1, "{i}번 차 구입");
             assert!(wl.house > 2, "{i}번 집 업그레이드(오두막 → 3단계): {}", wl.house);
             assert!(wl.parts > 0, "{i}번 로봇 부품 업그레이드: {}", wl.parts);
+        }
+    }
+
+    /// v5.9.11 — 🌙 새벽 04:00 에도 달빛 정원 마을의 약 30%(결정적 i % 3 == 0 · 17명)는 집에 틀어박히지 않고
+    /// 중심 연못 공원·마당 정원·입구 거리를 조용히 거닌다. 나머지는 집에서 쉬고, 경제·기력은 그대로다.
+    #[test]
+    fn moonlit_strollers_keep_the_village_alive_at_dawn() {
+        let mut w = World::new();
+        w.time_override = Some(4.0);   // 테스트는 13시 고정 — 새벽 04:00 으로 덮어쓴다
+        assert!(w.night(), "04시는 밤");
+        let first = crate::district::FIRST;
+        let total = crate::district::COUNT;
+        let mut roles = std::collections::HashSet::new();
+        for i in first..first + total {
+            let p = &mut w.pets[i];
+            p.at_home = false; p.energy = 1.0; p.mode = Mode::Idle; p.errand = None; p.plan = None;
+            p.shop_ready = 0.0; p.stay_until = 0.0; p.blocked = 0.0;
+            p.pos = [p.home_x, 0.0, p.home_z];
+            w.choices[i] = Choice::default();
+            if w.moonlit_stroller(i) { roles.insert(i); }
+        }
+        // 달빛 산책조 = 정확히 3명 중 1명(250~299 중 i % 3 == 0 → 16명 · 32%)
+        let expect = (first..first + total).filter(|i| i % 3 == 0).count();
+        assert_eq!(roles.len(), expect, "산책조 {}", roles.len());
+        assert!(expect >= 15 && expect <= 18, "약 30%: {expect}");
+        assert!(roles.iter().all(|&i| i % 3 == 0));
+        let mut ticked = 0;
+        while ticked < 70 {
+            w.tick(3.0);
+            ticked += 1;
+        }
+        let mut seen_strolling: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        let mut max_out = 0usize;
+        let mut max_others_home = 0usize;
+        for _ in 0..40 {
+            w.tick(3.0);
+            let mut out_now = 0usize;
+            let mut others_home = 0usize;
+            for i in first..first + total {
+                let p = &w.pets[i];
+                let walking = !p.at_home && matches!(w.choices[i].goal, Outing::Walk);
+                if roles.contains(&i) {
+                    if walking { out_now += 1; seen_strolling.insert(i); }
+                } else if p.at_home {
+                    others_home += 1;
+                }
+            }
+            max_out = max_out.max(out_now);
+            max_others_home = max_others_home.max(others_home);
+        }
+        assert!(seen_strolling.len() >= 13, "새벽 04시에 산책한 산책조 {}명 ({}명 중)", seen_strolling.len(), roles.len());
+        assert!(max_out >= 11, "한 시점에 거니는 산책조 최대 {}명", max_out);
+        assert!(max_others_home >= 20, "나머지는 집에서 쉰다 (최대 {}명)", max_others_home);
+        // 산책조는 실제로 마을 안(연못 공원·정원 길·입구 거리 반경)에 있고 연못·집 안으로 밀려들지 않는다.
+        for i in seen_strolling.iter().copied() {
+            let p = &w.pets[i];
+            assert!(crate::district::on_district(p.pos[0], p.pos[2]), "산책조 {i} 위치 {:?}", p.pos);
+            assert!(!crate::district::blocked(p.pos[0], p.pos[2]), "산책조 {i} 가 연못·집 안에");
+            // 밤 산책은 체력을 소모하되 고갈되지는 않는다(낮의 경제·기력 규칙 그대로).
+            assert!(w.pets[i].energy > 0.2, "산책조 {i} 기력 {}", w.pets[i].energy);
         }
     }
 }

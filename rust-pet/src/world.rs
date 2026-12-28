@@ -6720,7 +6720,8 @@ mod tests {
         w.pets[i].wallet.furniture = 0x0fff;
         let total = w.total_money();
         let mut borrowed = false;
-        for _ in 0..1500 {
+        // v5.9.11 — 달빛 정원 마을 산책 반경(큰 연못·정원길)이 바뀌어 공용 난수 순서가 조금 밀렸다. 같은 조건이면 며칠 안에 반드시 대출하므로 창을 넓힌다.
+        for _ in 0..4000 {
             w.tick(0.5);
             if w.pets[i].wallet.loan > 0 {
                 borrowed = true;

@@ -137,6 +137,9 @@ pub const DOOR_OFFSET: f32 = 3.4;
 ///  (v5.8.0 의 짧은 평행식 곤돌라 (934,-150)↔(1056,-150) 은 없앴다.)
 /// v5.9.8 — 외곽 철도 대순환으로 옮긴 로켓마을역 — 로켓 마을 북쪽 새 선로 위(화면 loop.js 노드 8 과 같은 좌표).
 pub const TRAIN_STATION: (f32, f32) = (1190.0, -356.0);
+/// v5.9.10 — 🚉 금융허브 중앙역(외곽 순환열차 6번째 역) — 금융허브 순환도로(890,590 · r135) 북서 가장자리,
+///   철도가 순환도로에 가장 바짝 붙는 선로 위(화면 loop.js HUB_STOP_D=2888.2 · point(2888.2,0)).
+pub const HUB_STATION: (f32, f32) = (817.65, 460.57);
 pub const GONDOLA_LOW: (f32, f32) = (1045.0, 114.0);
 pub const GONDOLA_HIGH: (f32, f32) = (102.0, 377.0);
 /// 예전 이름 — 로켓 마을(에코 헥사 콜로니) 쪽 승강장. v5.8.2 로켓 주민 산책지가 이 자리를 쓴다.
@@ -536,7 +539,7 @@ pub fn transit_summary_json(clock: f32) -> String {
     let ts = train_station();
     let (gx, gy, gz, gyaw) = gondola_pose(clock, 0);
     format!(
-        "{{\"train\":{{\"station\":\"로켓마을역\",\"x\":{:.1},\"z\":{:.1},\"stops\":4}},\"gondola\":{{\"cabins\":{},\"from\":{{\"name\":\"에코 헥사 콜로니 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"to\":{{\"name\":\"솔빛산 정상 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"lead\":{{\"x\":{:.2},\"y\":{:.2},\"z\":{:.2},\"yaw\":{:.3}}}}},\"busStop\":{{\"name\":\"로켓 마을 정류장\",\"x\":{:.1},\"z\":{:.1},\"speed\":{:.1}}}}}",
+        "{{\"train\":{{\"station\":\"로켓마을역\",\"x\":{:.1},\"z\":{:.1},\"stops\":6}},\"gondola\":{{\"cabins\":{},\"from\":{{\"name\":\"에코 헥사 콜로니 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"to\":{{\"name\":\"솔빛산 정상 승강장\",\"x\":{:.1},\"z\":{:.1}}},\"lead\":{{\"x\":{:.2},\"y\":{:.2},\"z\":{:.2},\"yaw\":{:.3}}}}},\"busStop\":{{\"name\":\"로켓 마을 정류장\",\"x\":{:.1},\"z\":{:.1},\"speed\":{:.1}}}}}",
         ts.0, ts.1,
         GONDOLA_CABINS,
         GONDOLA_LOW.0, GONDOLA_LOW.1, GONDOLA_HIGH.0, GONDOLA_HIGH.1,
@@ -923,6 +926,9 @@ mod tests {
         assert!(ys.0 >= GONDOLA_LOW_Y - 0.1 && ys.1 <= GONDOLA_HIGH_Y + 0.1, "케이블 높이 {:.1}..{:.1}", ys.0, ys.1);
         let j = transit_summary_json(1234.0);
         for key in ["\"train\"", "\"gondola\"", "\"busStop\""] { assert!(j.contains(key), "{key}"); }
+        // v5.9.10 — 외곽 순환열차 정거장 6곳(윤슬호역·미래시역·로켓마을역·하늘공항역·금융허브 중앙역·솔빛산역).
+        assert!(j.contains("\"stops\":6"), "stops 6: {j}");
+        assert!((HUB_STATION.0 - 817.65).abs() < 0.01 && (HUB_STATION.1 - 460.57).abs() < 0.01);
         assert!(!j.contains("ferry") && !j.contains("선착장"), "유람선 항목이 남지 않는다");
     }
 

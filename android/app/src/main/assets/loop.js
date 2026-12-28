@@ -16,10 +16,14 @@
   const lengths=line.getLengths(), L=line.getLength(), H=9;
   // 닫힌 Catmull-Rom 에서 노드 i 는 매개변수 i/노드수 자리다.
   const nodeAt=i=>lengths[Math.round(i/nodes.length*line.arcLengthDivisions)];
-  // v5.9.8 — 정거장 5곳: 윤슬호역 · 미래시역 · 로켓마을역(새 북쪽 선로) · 하늘공항역(터미널 남쪽 새 역) · 솔빛산역.
+  // v5.9.8 — 정거장 5곳 → v5.9.10 — 🚉 금융허브 중앙역(여섯 번째 · 초대형) 추가.
+  //  순서: 윤슬호역 · 미래시역 · 로켓마을역 · 하늘공항역 · 금융허브 중앙역 · 솔빛산역.
   const stopNodes=[0,2,9,24,50];
   const stops=stopNodes.map(nodeAt);
-  const names=['윤슬호역','미래시역','로켓마을역','하늘공항역','솔빛산역'], colors=[0x087e91,0xd44b29,0x1f8a70,0x2f7fbf,0x6252a2];
+  // v5.9.10 — 금융허브 순환도로(890,590 · 반지름 135) 북서 가장자리에 철도가 가장 바짝 붙는 지점(d≈2888.2 · 817.65,460.57).
+  const HUB_STOP_D=2888.2;
+  stops.splice(4,0,HUB_STOP_D);
+  const names=['윤슬호역','미래시역','로켓마을역','하늘공항역','금융허브 중앙역','솔빛산역'], colors=[0x087e91,0xd44b29,0x1f8a70,0x2f7fbf,0xc08a2c,0x6252a2];
   const trains=[], wrap=d=>(d%L+L)%L;
   let ride=-1, busRide=-1, rocketRide=-1, gondolaRide=-1, planeRide=-1, yaw=0, pitch=0, time=0;
   const drivers=[], express=[], platforms=[], labels=['순환선 상행','순환선 하행','해솔·미래 직행 1','해솔·미래 직행 2','윤슬호 · 3항 순환'];
@@ -299,6 +303,346 @@
     }
     return g;
   }
+  // ══════════════════════════════════════════════════════════════════════════
+  // v5.9.10 🚉 초대형 「금융허브 중앙역」 — 외곽 순환열차 6번째 역
+  //  · 자리: 금융허브 순환도로(890,590 · r135) 북서쪽 가장자리 — 철도가 순환도로에 가장 바짝 붙는
+  //    지점(d≈2888.2 · 817.65,460.57 · 도로 중심선까지 13.3m). 순환도로 바깥 띠와 선로 사이에만 앉는다(겹침 0).
+  //  · 100m 곡선 유리 배럴 볼트(강철 리브 17 · 꼭대기 26m · 열차 위 여유 12m+) · 양쪽 고가 승강장(유리 난간·스크린도어·캐노피·LED)
+  //  · 지상 유리 대합실(높이 7m · 고가 승강장 아래) · 중앙 시계탑(38.5m) · 지붕 간판과 입구 간판 `🚉 금융허브 중앙역`
+  //  · 스카이브리지+계단 2(승강장↔승강장) · 유리 엘리베이터 2기(대합실↔승강장) · 북쪽 대계단(지상↔승강장)
+  //  · 돌 광장(도로 바깥 가장자리를 따라 z -49~+60) · 버스·택시 정차 베이 · 가로수·벤치·가로등·금융허브 링 분수
+  //  기본 굽기(M.far) 로 들어가는 불투명 조각은 허브 마천루와 같은 재질 묶음만 쓴다 — 새 그리기 호출은
+  //  간판 글자 2장 + 반투명 유리 지붕 1장뿐이다(발광 LED 는 상가 처마등의 기존 lamp 재질 재사용).
+  // ══════════════════════════════════════════════════════════════════════════
+  function grandHubStation(d0){
+    const p0=point(d0,0), x0=p0[0], z0=p0[1], a0=p0[2], ca=Math.cos(a0), sa=Math.sin(a0);
+    const S=group(M.far,x0,H,z0,a0);       // 고가부 — 로컬 y=0 이 선로 윗면(세계 y=9)
+    const S0=group(M.far,x0,0,z0,a0);      // 지상부 — 로컬 y=0 이 지면
+    // 허브 마천루(buildFinancialHub)·상가 처마등과 **같은 인자** 로 M.mat 캐시를 공유한다(굽기 묶음 그대로).
+    const glassA=M.mat(0x8fd3e4,{rough:.35,metal:0,flat:true});
+    const glassB=M.mat(0x9cc0ee,{rough:.35,metal:0,flat:true});
+    const glassC=M.mat(0xb6e2ee,{rough:.35,metal:0,flat:true});
+    const steel=M.mat(0xdfe7ee,{rough:.3,metal:.5,flat:true});
+    const gold=M.mat(0xf3c24e,{rough:.6,metal:.3});
+    const lamp=M.mat(0xfff0c8,{emissive:0xffca6e,emissiveIntensity:1.2,rough:.4});
+    const STONE=0xe9e4d6, IVORY=0xfff4db, NAVY=0x163452, YEL=0xffb531, WOODC=0xb9895c, WOOD2=0xa97745, IRON=0x5b6470;
+    const hubCx=890, hubCz=590, RING_OUT=138.6;
+    const hx=(hubCx-x0)*ca-(hubCz-z0)*sa, hz=(hubCx-x0)*sa+(hubCz-z0)*ca;   // 허브 중심(역 로컬 ≈148.3, 0)
+    const ringX=z=>hx-Math.sqrt(Math.max(0,RING_OUT*RING_OUT-(z-hz)*(z-hz))); // 순환도로 바깥 가장자리 로컬 x
+    const theta0=Math.atan2(x0-hubCx,z0-hubCz);
+    const polar=(r,phi)=>[hubCx+r*Math.sin(theta0+phi),hubCz+r*Math.cos(theta0+phi)];
+    const frameAt=dd=>{const p=point(dd,0);return group(M.far,p[0],H,p[1],p[2]);};
+    function arcRibbon(rad,fromZ,toZ,halfW,y,color,rough){
+      const f1=Math.asin(fromZ/RING_OUT), f2=Math.asin(toZ/RING_OUT);
+      const n=Math.max(2,Math.ceil(Math.abs(toZ-fromZ)/2.5)), pts=[];
+      for(let i=0;i<=n;i++) pts.push(polar(rad,f1+(f2-f1)*i/n));
+      return M.ribbon(M.far,pts,halfW,y,color,{rough:rough===undefined?.95:rough});
+    }
+
+    // ── 1) 100m 유리 배럴 볼트 — 곡선 선로를 따라가는 강철 리브 17개 ──
+    const STEP=6.25, HALF=50, RIB=17, SEG=12;
+    const U_IN=8.25, U_OUT=-10.60, ARCH_Y=1.0, RISE=16.0;   // 아치 스프링 y=1(세계 10m) · 꼭대기 y=17(세계 26m)
+    const UC=(U_IN+U_OUT)/2, HU=(U_IN-U_OUT)/2;
+    const arch=[]; for(let k=0;k<=SEG;k++){const th=Math.PI*k/SEG;arch.push([UC+HU*Math.cos(th),ARCH_Y+RISE*Math.sin(th)]);}
+    const ribD=i=>d0+(i*STEP-HALF), bayD=b=>d0+(b*STEP-HALF+STEP/2);
+    const rib=[];
+    for(let i=0;i<RIB;i++){
+      const dd=ribD(i), p=point(dd,0), da=p[2]-a0, dx=p[0]-x0, dz=p[1]-z0;
+      rib.push({d:dd,lx:dx*ca-dz*sa,lz:dx*sa+dz*ca,da:da});
+      const rf=frameAt(dd);
+      // 바깥쪽 기둥(지면 → 아치 스프링) — 안쪽 기둥은 가운데 리브(i=8)만 시계탑이 대신 받는다.
+      box(rf,.58,10.0,.58,null,U_OUT,-4.0,0,{material:steel});
+      box(rf,1.05,.5,1.05,IVORY,U_OUT,-8.75,0);
+      box(rf,.88,.44,.88,null,U_OUT,1.0,0,{material:steel});
+      if(i!==8){
+        box(rf,.58,10.0,.58,null,U_IN,-4.0,0,{material:steel});
+        box(rf,1.05,.5,1.05,IVORY,U_IN,-8.75,0);
+        box(rf,.88,.44,.88,null,U_IN,1.0,0,{material:steel});
+      }
+      for(let k=0;k<SEG;k++){
+        const a=arch[k], b=arch[k+1], du=b[0]-a[0], dy=b[1]-a[1], len=Math.hypot(du,dy);
+        box(rf,len+.06,.44,.54,null,(a[0]+b[0])/2,(a[1]+b[1])/2,0,{rz:Math.atan2(dy,du),material:steel});
+      }
+    }
+    const ribNode=(i,k)=>{const r=rib[i],u=arch[k][0],y=arch[k][1];return [r.lx+u*Math.cos(r.da), y, r.lz-u*Math.sin(r.da)];};
+    // 세로 부재(퍼린) — 아치를 따라 17개 리브를 잇는다. 꼭대기(k=6)는 금빛 능선.
+    for(let k=0;k<=SEG;k++){
+      const th=(k===6||k===0||k===SEG)?.34:.24, mt=(k===6)?gold:steel;
+      for(let i=0;i<RIB-1;i++){
+        const A=ribNode(i,k), B=ribNode(i+1,k), dx=B[0]-A[0], dz=B[2]-A[2], len=Math.hypot(dx,dz);
+        box(S,th,th,len+.1,null,(A[0]+B[0])/2,A[1],(A[2]+B[2])/2,{ry:Math.atan2(dx,dz),material:mt});
+      }
+    }
+    // 반투명 유리 지붕 1장(정점 색 교차 무늬) — 굽지 않고 그대로 한 메시로.
+    (function roofGlass(){
+      const pos=[], col=[], c1=new T.Color(0x74bfdc), c2=new T.Color(0xa4d8ec);
+      for(let b=0;b<RIB-1;b++){
+        const c=(b%2===0)?c1:c2;
+        for(let k=0;k<SEG;k++){
+          if((b===7||b===8) && (arch[k][0]+arch[k+1][0])/2>6.6) continue;  // 시계탑 자리
+          const A=ribNode(b,k), B=ribNode(b+1,k), C=ribNode(b,k+1), D=ribNode(b+1,k+1);
+          for(const v of [A,B,C, B,D,C]){pos.push(v[0],v[1]+.06,v[2]);col.push(c.r,c.g,c.b);}
+        }
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      geo.setAttribute('color',new T.Float32BufferAttribute(col,3));
+      geo.computeVertexNormals();
+      const m=new T.Mesh(geo,M.mat(0xffffff,{vertexColors:true,rough:.15,metal:.1,transparent:true,opacity:.48,side:T.DoubleSide}));
+      m.castShadow=false; m.receiveShadow=false; m.renderOrder=1; S.add(m);
+    })();
+
+    // ── 2) 고가 승강장 16베이 × 양쪽 — 노란 안전선 · 유리 스크린도어 · 난간 · 캐노피 · 따뜻한 LED ──
+    for(let b=0;b<RIB-1;b++){
+      const pf=frameAt(bayD(b));
+      for(const s of [1,-1]){
+        const tiny=(s>0&&(b===7||b===8));             // 시계탑 자리 — 안쪽 승강장을 6.9m 에서 끊는다
+        const pw=tiny?2.5:(s>0?4.2:4.8), pu=tiny?5.65:(s>0?6.5:-6.8);
+        const inner=Math.abs(pu)-pw/2, outer=Math.abs(pu)+pw/2;
+        box(pf,pw,1.0,6.34,IVORY,pu,.1,0);                                   // 승강장 바닥(윗면 세계 9.6m)
+        box(pf,.34,.07,6.26,YEL,s*(inner+.24),.64,0);                        // 노란 안전선
+        box(pf,.08,.075,6.26,0xf7f3e8,s*(inner+.56),.638,0);                 // 흰 발끝선
+        // 열차 쪽 낮은 유리 난간 + 유리 스크린도어 2짝
+        const ui=s*(inner+.12);
+        box(pf,.07,1.0,5.86,null,ui,1.12,0,{material:s>0?glassA:glassB});
+        box(pf,.12,.1,6.1,null,ui,1.66,0,{material:steel});
+        for(const zz of [-2.96,0,2.96]) box(pf,.16,1.18,.16,null,ui,1.2,zz,{material:steel});
+        for(const zz of [-1.42,1.42]){
+          box(pf,.09,2.14,.9,null,ui,1.68,zz,{material:s>0?glassB:glassA});
+          for(const yy of [1.0,2.24]) box(pf,.13,.1,.96,null,ui,yy,zz,{material:steel});
+        }
+        for(const zz of [-.9,-.48,.48,.9]) box(pf,.12,2.2,.1,null,ui,1.72,zz,{material:steel});
+        box(pf,.16,.16,3.95,null,ui,2.84,0,{material:steel});
+        // 바깥쪽 유리 난간
+        const uo=s*(outer-.1);
+        box(pf,.07,1.02,5.86,null,uo,1.14,0,{material:s>0?glassB:glassA});
+        box(pf,.12,.1,6.1,null,uo,1.7,0,{material:steel});
+        for(const zz of [-2.96,0,2.96]) box(pf,.15,1.2,.15,null,uo,1.2,zz,{material:steel});
+        // 가벼운 유리 승강장 캐노피(시계탑·스카이브리지 자리는 비움)
+        if(b!==7&&b!==8&&b<=11){
+          const au=s*(s>0?6.45:6.8), aw=s>0?2.9:3.15, upost=s*(s>0?7.84:8.2);
+          box(pf,aw,.14,6.36,null,au,4.6,0,{material:b%2?glassB:glassC});
+          box(pf,.16,.3,6.36,null,s*(s>0?7.95:8.35),4.48,0,{material:steel});
+          for(const zz of [-3.0,3.0]) box(pf,.16,3.86,.16,null,upost,2.53,zz,{material:steel});
+          box(pf,.085,.085,6.0,null,au-.1*s,4.49,0,{material:lamp});
+        }
+        box(pf,.07,.07,6.2,null,s*(inner+.08),.48,0,{material:lamp});         // 승강장 가장자리 밑 LED
+      }
+    }
+    // 승강장 탑승(클릭) 영역 — 역 전체를 넉넉히 덮는다.
+    platforms.push({g:S,w:10.2,h:30,l:51,name:names[4],ids:[0,1]});
+
+    // ── 3) 지상 유리 대합실 — 고가 승강장 아래(높이 7m) · 순환도로와 선로 사이 띠 ──
+    const HX0=4.95, HZ=26;
+    box(S0,4.2,.28,52.3,STONE,6.95,.14,0);                                    // 바닥
+    box(S0,.14,6.3,51.9,null,8.96,3.45,0,{material:glassA});                 // 허브 쪽 통유리
+    box(S0,.14,6.3,51.9,null,4.94,3.45,0,{material:glassB});                 // 선로 쪽 유리
+    for(const zz of [-HZ,HZ]) box(S0,4.0,6.3,.14,null,6.95,3.45,zz,{material:glassB});
+    box(S0,4.5,.42,52.6,IVORY,6.95,6.8,0);                                    // 지붕(윗면 7.01m)
+    for(const xx of [8.99,4.91]) box(S0,.16,.52,52.8,null,xx,6.78,0,{material:gold});
+    for(let zz=-24;zz<=24;zz+=4){
+      box(S0,.26,6.3,.26,null,9.0,3.45,zz,{material:steel});
+      box(S0,.24,6.3,.24,null,4.9,3.45,zz,{material:steel});
+    }
+    for(const yy of [1.2,5.62]){
+      box(S0,.22,.24,52.1,null,9.0,yy,0,{material:steel});
+      box(S0,.2,.22,52.1,null,4.9,yy,0,{material:steel});
+    }
+    for(const zz of [-14,14]){                                               // 출입구 2곳(금빛 문틀)
+      box(S0,.2,.32,3.0,null,9.05,3.86,zz,{material:gold});
+      for(const s2 of [-1,1]) box(S0,.2,3.3,.26,null,9.05,1.96,zz+s2*1.36,{material:gold});
+      box(S0,.08,2.9,2.1,NAVY,9.08,1.85,zz);
+      box(S0,.06,2.4,1.7,null,9.12,1.72,zz,{material:glassA});
+    }
+    for(const xx of [6.0,7.9]) box(S0,.12,.09,48,null,xx,6.34,0,{material:lamp});  // 천장 간접등
+    // 유리 엘리베이터 코어 2기(대합실 ↔ 승강장) — z=±16
+    for(const zz of [-16,16]){
+      box(S0,2.0,9.6,2.35,null,6.3,4.8,zz,{material:glassC});
+      for(const sx of [-1,1]) for(const sz of [-1,1]) box(S0,.24,9.62,.24,null,6.3+sx*.95,4.8,zz+sz*1.1,{material:steel});
+      for(const yy of [2.4,4.8,7.2,9.3]) box(S0,2.16,.2,2.5,null,6.3,yy,zz,{material:steel});
+      box(S,2.15,2.3,2.5,null,6.3,1.75,zz,{material:glassA});                // 승강장 헤드하우스
+      for(const sx of [-1,1]) for(const sz of [-1,1]) box(S,.2,2.34,.2,null,6.3+sx*1.02,1.75,zz+sz*1.18,{material:steel});
+      box(S,2.45,.2,2.8,null,6.3,3.0,zz,{material:steel});
+      box(S,.1,.1,1.9,null,6.3,2.92,zz,{material:lamp});
+    }
+
+    // ── 4) 중앙 시계탑 — 38.5m · 금융허브 마천루를 마주보는 얼굴(허브 쪽 +X) ──
+    const TX=8.05, TY0=7.4, TY1=26.2, CY=28.62;
+    box(S0,2.5,7.4,2.85,IVORY,TX,3.7,0);                                     // 기단(0~7.4m)
+    box(S0,2.6,.34,2.95,null,TX,7.28,0,{material:gold});
+    box(S0,.1,5.4,1.8,null,9.31,3.25,0,{material:glassB});
+    box(S0,.08,3.2,1.25,NAVY,9.35,1.8,0);
+    for(const zz of [-1.02,1.02]) box(S0,.16,5.6,.22,null,9.34,3.2,zz,{material:gold});
+    box(S0,.16,.3,2.3,null,9.34,6.02,0,{material:gold});
+    box(S0,.34,.22,3.1,STONE,9.33,.11,0);
+    box(S0,2.1,TY1-TY0,2.4,null,TX,(TY0+TY1)/2,0,{material:glassA});         // 유리 몸통 7.4~26.2m
+    for(const sx of [-1,1]) for(const sz of [-1,1]) box(S0,.28,TY1-TY0+.1,.28,IVORY,TX+sx*1.03,(TY0+TY1)/2,sz*1.17);
+    for(const yy of [10.4,13.7,17.0,20.3,23.6]) box(S0,2.24,.26,2.56,IVORY,TX,yy,0);
+    box(S0,.1,TY1-TY0-1.0,.26,null,9.13,(TY0+TY1)/2,0,{material:gold});
+    box(S0,2.78,4.6,3.06,IVORY,TX,28.5,0);                                   // 시계층 26.2~30.8m
+    for(const yy of [26.36,30.64]) box(S0,2.96,.3,3.24,null,TX,yy,0,{material:gold});
+    box(S0,3.02,.2,3.3,NAVY,TX,30.88,0);
+    // 4면 시계 — 금빛 테 + 흰 원판 + 바늘
+    for(const sgn of [1,-1]){
+      const fx=TX+sgn*1.40, fz=sgn*1.54;
+      M.cyl(S0,1.03,1.03,.1,null,fx,CY,0,{seg:24,rz:Math.PI/2,material:gold});
+      M.cyl(S0,.89,.89,.12,0xf8f6ea,fx+sgn*.05,CY,0,{seg:24,rz:Math.PI/2});
+      const hx1=fx+sgn*.13;
+      box(S0,.05,.66,.09,NAVY,hx1,28.92,0);
+      box(S0,.05,.09,.48,NAVY,hx1,28.62,-.18);
+      M.sph(S0,.1,NAVY,hx1,28.62,0,{wseg:6,hseg:5});
+      M.cyl(S0,1.03,1.03,.1,null,TX,CY,fz,{seg:24,rx:Math.PI/2,material:gold});
+      M.cyl(S0,.89,.89,.12,0xf8f6ea,TX,CY,fz+sgn*.05,{seg:24,rx:Math.PI/2});
+      const hz1=fz+sgn*.13;
+      box(S0,.09,.66,.05,NAVY,TX,28.92,hz1);
+      box(S0,.48,.09,.05,NAVY,TX-.18,28.62,hz1);
+      M.sph(S0,.1,NAVY,TX,28.62,hz1,{wseg:6,hseg:5});
+    }
+    // 청록 첨탑 + 금빛 기둥·구
+    const spireMat=M.mat(0x3f8198,{rough:.34,metal:.5,flat:true});
+    const spire=new T.Mesh(new T.ConeGeometry(1.95,5.6,8),spireMat);
+    spire.position.set(TX,33.7,0); spire.castShadow=true; spire.receiveShadow=true; S0.add(spire);
+    M.cyl(S0,.12,.22,1.9,null,TX,37.1,0,{seg:8,material:gold});
+    M.sph(S0,.38,null,TX,38.15,0,{wseg:10,hseg:8,material:gold});
+
+    // ── 5) 간판 — 지붕 위 대형 + 입구 (둘 다 `🚉 금융허브 중앙역`) ──
+    box(S,.36,4.7,19.6,NAVY,6.02,15.2,-13.0);
+    for(const zz of [-21.5,-13,-4.5]) box(S,.26,1.95,.26,null,6.02,11.98,zz,{material:steel});
+    M.textPlane(S,['🚉 금융허브 중앙역'],18,6.22,15.2,-13.0,{color:'#fff',bg:'#123248',px:96,ry:Math.PI/2});
+    box(S0,.2,2.15,8.7,NAVY,9.34,6.38,0);
+    M.textPlane(S0,['🚉 금융허브 중앙역'],7.8,9.46,6.38,0,{color:'#fff',bg:'#123248',px:96,ry:Math.PI/2});
+
+    // ── 6) 돌 광장(순환도로 바깥 가장자리를 따라) · 연석 · 버스·택시 정차 베이 ──
+    (function plaza(){
+      const pos=[], idx=[], zs=[];
+      for(let z=-49;z<=60.01;z+=1.5) zs.push(z);
+      for(const z of zs){
+        pos.push(HX0-.05,.06,z);
+        pos.push(Math.max(HX0+.4,ringX(z)-.35),.06,z);
+      }
+      for(let j=0;j<zs.length-1;j++){
+        const a=2*j,b=2*j+1,c=2*(j+1),d=2*(j+1)+1;
+        idx.push(a,c,b, b,c,d);
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      geo.setIndex(idx); geo.computeVertexNormals();
+      const m=new T.Mesh(geo,M.mat(0xe9e4d6,{rough:.95}));
+      m.castShadow=true; m.receiveShadow=true; S0.add(m);
+    })();
+    arcRibbon(138.78,-49,28,.19,.075,0xf4f1e6,.9);        // 순환도로 바깥 연석(정차 베이 자리는 끊는다)
+    arcRibbon(138.78,52,60,.19,.075,0xf4f1e6,.9);
+    arcRibbon(140.48,28.5,52.5,1.72,.085,0x5d6b78,.9);    // 🚌 버스·택시 정차 베이(길이 24m · 폭 3.4m)
+    arcRibbon(138.82,28.5,52.5,.085,.095,0xf4f2e8,.85);
+    arcRibbon(142.14,28.5,52.5,.085,.095,0xf4f2e8,.85);
+    arcRibbon(140.48,28.5,52.5,.07,.095,0xf5c93f,.85);
+
+    // ── 7) 금융허브 링 분수(남쪽 광장) · 정차장 쉼터 · 가로수 · 벤치 · 가로등 ──
+    (function fountain(){
+      const fx=8.5, fz=-33.0;
+      M.cyl(S0,2.3,2.55,.36,0xdcd6c6,fx,.18,fz,{seg:24});
+      M.cyl(S0,1.92,1.92,.16,null,fx,.43,fz,{seg:24,material:M.mat(0x6fc9e8,{rough:.15,metal:.1})});
+      const ring=new T.Mesh(new T.TorusGeometry(1.99,.16,6,30),gold);
+      ring.rotation.x=Math.PI/2; ring.position.set(fx,.55,fz); ring.castShadow=false; S0.add(ring);
+      const glow=new T.Mesh(new T.TorusGeometry(1.32,.07,5,28),lamp);
+      glow.rotation.x=Math.PI/2; glow.position.set(fx,.68,fz); glow.castShadow=false; S0.add(glow);
+      M.cyl(S0,.5,.72,.72,0xe6e0d0,fx,.72,fz,{seg:12});
+      M.cyl(S0,.17,.44,2.2,null,fx,2.0,fz,{seg:10,material:glassA});
+      M.sph(S0,.36,null,fx,3.25,fz,{wseg:8,hseg:6,material:gold});
+    })();
+    function bench(g,x,z,ry){
+      const b=group(g,x,0,z,ry);
+      box(b,1.9,.14,.55,WOODC,0,.55,0);
+      box(b,1.86,.5,.12,WOOD2,0,.9,-.28,{rx:-.16});
+      for(const sx of [-.78,.78]){ box(b,.14,.52,.52,IRON,sx,.26,0); box(b,.1,.58,.1,IRON,sx,.9,-.32,{rx:-.16}); }
+    }
+    function treeSmall(x,z,sc){
+      M.cyl(S0,.2*sc,.28*sc,2.4*sc,0x8a6a48,x,1.2*sc,z,{seg:6});
+      M.sph(S0,1.45*sc,0x5fae5a,x,3.3*sc,z,{wseg:8,hseg:6});
+      M.sph(S0,1.0*sc,0x4f9c52,x+.6*sc,2.8*sc,z+.3*sc,{wseg:7,hseg:5});
+      M.sph(S0,.85*sc,0x5fae5a,x-.5*sc,3.0*sc,z-.4*sc,{wseg:7,hseg:5});
+    }
+    bench(S0,ringX(-8)-1.1,-8,Math.PI/2);
+    bench(S0,ringX(-20)-1.1,-20,Math.PI/2);
+    bench(S0,ringX(-41)-1.2,-41,Math.PI/2);
+    bench(S0,8.6,35.2,Math.PI/2);
+    function lampPost(x,z){
+      M.cyl(S0,.08,.13,3.6,0x4d5864,x,1.8,z,{seg:7});
+      box(S0,.42,.36,.42,null,x,3.75,z,{material:lamp});
+      box(S0,.54,.09,.54,0x4d5864,x,3.98,z);
+    }
+    lampPost(ringX(-16)-1.0,-16); lampPost(ringX(-28)-1.0,-28); lampPost(ringX(-46)-1.0,-46);
+    lampPost(9.2,35.0); lampPost(9.9,47.2); lampPost(7.6,56.0);
+    treeSmall(11.8,-38.6,1.0); treeSmall(14.0,-44.6,1.05); treeSmall(16.2,-48.6,.95);
+    treeSmall(8.2,33.0,.92); treeSmall(11.2,45.8,.98); treeSmall(13.4,53.4,.95);
+    // 🚌 버스·택시 정차장 쉼터(z=+40 · 정차 베이 바로 옆)
+    (function shelter(){
+      const sx=9.7, sz=40;
+      box(S0,2.8,.16,5.2,null,sx,2.82,sz,{material:glassB});
+      box(S0,.16,.24,5.24,null,sx,2.68,sz,{material:steel});
+      for(const cx of [-1.3,1.3]) for(const cz of [-2.45,2.45]) box(S0,.16,2.72,.16,null,sx+cx,1.36,sz+cz,{material:steel});
+      box(S0,.5,.12,3.7,WOODC,sx+.75,.56,sz);
+      for(const cz of [-1.5,1.5]) box(S0,.14,.46,.14,IRON,sx+.75,.26,sz+cz);
+      box(S0,.12,1.9,.12,null,sx-1.3,.95,sz-2.6,{material:steel});
+      box(S0,.06,.85,1.1,0x1f6fb0,sx-1.3,2.1,sz-2.6);
+      box(S0,.07,.2,.8,0xffffff,sx-1.27,2.1,sz-2.6);
+      box(S0,.1,.05,.6,null,sx+.3,2.72,sz,{material:lamp});
+    })();
+
+    // ── 8) 북쪽 대계단 — 지상 광장 ↔ 고가 승강장 끝 ──
+    const pe=point(d0+HALF,0), ex=(pe[0]-x0)*ca-(pe[1]-z0)*sa, ez=(pe[0]-x0)*sa+(pe[1]-z0)*ca;
+    const gx=ex+6.5, gz=ez, NSTEP=16, RISE_S=0.6, TREAD=.875;
+    for(let j=0;j<NSTEP;j++){
+      const top=9.6-RISE_S*(j+1), zc=gz+.46+TREAD*j;
+      box(S0,3.2,top,.92,j%2?STONE:0xe3ddcd,gx,top/2,zc);
+    }
+    {
+      const rxL=Math.atan2(9.0,14.0), zmid=gz+7.0;
+      for(const sx of [-1,1]){
+        box(S0,.07,.9,16.5,null,gx+sx*1.55,5.68,zmid,{rx:rxL,material:glassA});
+        box(S0,.11,.1,16.75,null,gx+sx*1.55,6.2,zmid,{rx:rxL,material:steel});
+        box(S0,.22,1.45,.22,null,gx+sx*1.55,.725,gz+14.0,{material:steel});
+        box(S0,.25,.1,.25,null,gx+sx*1.55,1.5,gz+14.0,{material:lamp});
+        box(S0,.22,1.45,.22,null,gx+sx*1.55,10.3,gz+.1,{material:steel});
+      }
+    }
+
+    // ── 9) 스카이브리지 — 선로 위 15m 높이로 두 승강장을 잇고, 양쪽 계단으로 내려온다(z=+30) ──
+    {
+      const BZ=30, BXc=-.25, BW=14.5;
+      box(S,BW,.26,2.9,STONE,BXc,5.30,BZ);
+      for(const sz of [-1.42,1.42]){
+        box(S,BW,1.85,.07,null,BXc,6.5,BZ+sz,{material:glassA});
+        box(S,BW+.1,.13,.15,null,BXc,7.48,BZ+sz,{material:steel});
+        box(S,BW+.1,.14,.16,null,BXc,5.55,BZ+sz,{material:steel});
+      }
+      box(S,BW+.8,.14,3.5,null,BXc,7.64,BZ,{material:glassB});
+      for(const xx of [-7.35,-4.5,-1.65,1.2,4.05,6.9]) for(const sz of [-1.42,1.42])
+        box(S,.14,2.18,.14,null,xx,6.55,BZ+sz,{material:steel});
+      box(S,BW-.4,.07,.07,null,BXc,7.53,BZ,{material:lamp});
+      for(const u of [6.0,-6.2]){
+        for(let k=0;k<12;k++){
+          const top=5.03-0.4*k, zc=31.91+.9*k;
+          box(S,1.8,top-.6,.92,k%2?STONE:0xe3ddcd,u,(top+.6)/2,zc);
+        }
+        const rxS=Math.atan2(4.4,10.8), zc=36.85;
+        for(const du of [-.92,.92]){
+          box(S,.07,.9,11.6,null,u+du,3.42,zc,{rx:rxS,material:glassA});
+          box(S,.1,.09,11.8,null,u+du,3.9,zc,{rx:rxS,material:steel});
+          box(S,.18,1.2,.18,null,u+du,5.95,31.52,{material:steel});
+          box(S,.18,1.2,.18,null,u+du,1.2,42.2,{material:steel});
+          box(S,.16,.12,.16,null,u+du,1.86,42.2,{material:lamp});
+        }
+      }
+    }
+
+    // ── 10) 바깥쪽(선로 서북쪽) 돌 앞마당 — 고가 승강장·아치 바깥 기둥 아래까지 깔린 곡선 띠 ──
+    {
+      const pts=[];
+      for(let dd=d0-51; dd<=d0+51; dd+=2) { const p=point(dd,8.5); pts.push([p[0],p[1]]); }
+      M.ribbon(M.far,pts,3.55,.055,0xe4dece,{rough:.95});
+    }
+  }
   const dwell=9, speed=19, period=L/speed+stops.length*dwell;
   function position(i,t){
     const n=stops.length;
@@ -342,7 +686,8 @@
         box(g,2,H,1.8,0xc2c6bf,0,H/2,0);
         box(g,9,.8,2.2,ink,0,H-.45,0);
       }
-      stops.forEach(station);
+      // v5.9.10 — 6곳 중 5번째(인덱스 4) 금융허브 중앙역만 초대형 역사, 나머지는 기존 작은 정거장 그대로.
+      stops.forEach((d,i)=>{ if(i===4) grandHubStation(d); else station(d,i); });
       for(let i=0;i<2;i++)trains.push([0,1,2].map(j=>coach(i,j)));
       this.tick(0);
     },
@@ -367,9 +712,15 @@
         Object.assign(cam,{tx:p.x,tz:p.z,ty:1,dist:53,az:.67,el:.66});return true;
       }
       if(name==='loopUp'||name==='loopDown'){board(+(name==='loopDown'),cam);return true;}
+      // v5.9.10 — 기존 loop0~loop4 ID 는 그대로(loop4 = 솔빛산역, stops[5]) · 금융허브 중앙역은 hubStation(stops[4]).
       if(/^loop[0-4]$/.test(name)){
-        const [x,z,a]=point(stops[+name.slice(-1)],0);
+        const at={loop0:0,loop1:1,loop2:2,loop3:3,loop4:5}[name];
+        const [x,z,a]=point(stops[at],0);
         Object.assign(cam,{tx:x,tz:z,ty:H+2,dist:75,az:a+.54,el:.47});return true;
+      }
+      if(name==='hubStation'||name==='loopHub'){
+        const [x,z,a]=point(stops[4],0);
+        Object.assign(cam,{tx:x+2,tz:z+4,ty:H+9,dist:118,az:a+2.02,el:.43});return true;
       }
       // v5.9.8 — ✈️ 여객기 1인칭 탑승 · 하늘공항 · 달빛 정원 마을 시점
       if(name==='plane0'||name==='plane1'){boardPlane(+(name.slice(-1)),cam);return true;}

@@ -2,6 +2,16 @@ const fs=require('fs'),assert=require('assert'),T=require(__dirname+'/../android
 const M={};global.window={MV:M,THREE:T};
 eval(fs.readFileSync(__dirname+'/../android/app/src/main/assets/loop.js','utf8').replace('  M.loop={','  M.info={L,period,stops,point,position};M.loop={'));
 const {L,period,stops,point,position}=M.info;
+// v5.9.10 — 외곽 순환열차 6역. 5번째(인덱스 4)가 🚉 금융허브 중앙역 — 순환도로(890,590 · r135)에 가장 바짝 붙는
+//  선로 위(817.65,460.57 · 도로 중심선까지 13.3m · 도로 바깥 가장자리 r138.6 에서 9.68m)이고, 나머지 5역 순서는 그대로.
+assert.equal(stops.length,6);
+{
+  const [x,z]=point(stops[4],0), r=Math.hypot(x-890,z-590);
+  assert(Math.abs(x-817.65)<0.2 && Math.abs(z-460.57)<0.2, 'hub station xy '+x+','+z);
+  assert(Math.abs(r-148.28)<0.2, 'hub station rail radius '+r);
+  assert(stops[0]<stops[1] && stops[1]<stops[2] && stops[2]<stops[3] && stops[3]<stops[4] && stops[4]<stops[5], 'stop order');
+  const s5=point(stops[5],0); assert(Math.abs(s5[0]-78)<3 && Math.abs(s5[1]-706)<3, '솔빛산역 stays at stop index 5');
+}
 let min=100,centres=100;
 for(let t=0;t<period;t+=.02){
  for(let i=0;i<2;i++){

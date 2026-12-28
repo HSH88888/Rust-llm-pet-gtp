@@ -332,7 +332,8 @@ public class WorldSnapshotTest {
         for (String r : rows) {
             if (r.contains("300명 전원 완전 동등") && r.contains("1인당 오늘 33만 원")) hasDividend = true;
             if (r.contains("미래시 연구단지") && r.contains("부스터 재정비")) hasMirae = true;
-            if (r.contains("외곽 순환열차 5역") && r.contains("하늘공항역") && r.contains("곤돌라") && !r.contains("유람선") && r.contains("하늘공항 여객기")) hasThree = true;
+            // v5.9.10 — 외곽 순환열차 6역(금융허브 중앙역 추가).
+            if (r.contains("외곽 순환열차 6역") && r.contains("하늘공항역") && r.contains("금융허브 중앙역") && r.contains("곤돌라") && !r.contains("유람선") && r.contains("하늘공항 여객기")) hasThree = true;
         }
         assertTrue(rows.toString(), hasDividend);
         assertTrue(rows.toString(), hasMirae);

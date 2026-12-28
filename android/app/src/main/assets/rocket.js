@@ -47,47 +47,164 @@
   };
   const PHASES = ['idle', 'countdown', 'ignition', 'ascent', 'space', 'descent', 'landing', 'done'];
 
-  /** 러스트 rocket::launch_state 와 같은 식 — clock(게임 초, 06:00 = 0). */
-  function launchState(clock) {
-    const c = Math.max(0, clock || 0);
-    const day = Math.floor(c / R.DAY);
-    const t = ((c % R.DAY) + R.DAY) % R.DAY;
-    let phase, progress, launchDay;
-    if (t < R.COUNTDOWN) { phase = 'idle'; progress = t / R.COUNTDOWN; launchDay = day - 1; }
-    else if (t < R.IGNITION) { phase = 'countdown'; progress = (t - R.COUNTDOWN) / (R.IGNITION - R.COUNTDOWN); launchDay = day; }
-    else if (t < R.ASCENT) { phase = 'ignition'; progress = (t - R.IGNITION) / (R.ASCENT - R.IGNITION); launchDay = day; }
-    else if (t < R.SPACE) { phase = 'ascent'; progress = (t - R.ASCENT) / (R.SPACE - R.ASCENT); launchDay = day; }
-    else if (t < R.DESCENT) { phase = 'space'; progress = (t - R.SPACE) / (R.DESCENT - R.SPACE); launchDay = day; }
-    else if (t < R.TOUCH) { phase = 'descent'; progress = (t - R.DESCENT) / (R.TOUCH - R.DESCENT); launchDay = day; }
-    else if (t < R.DONE) { phase = 'landing'; progress = (t - R.TOUCH) / (R.DONE - R.TOUCH); launchDay = day; }
-    else if (t < R.DONE_SHOW) { phase = 'done'; progress = (t - R.DONE) / (R.DONE_SHOW - R.DONE); launchDay = day; }
-    else { phase = 'idle'; progress = (t - R.DONE_SHOW) / (R.DAY - R.DONE_SHOW); launchDay = day; }
-    const untilIgnition = t < R.IGNITION ? R.IGNITION - t : R.DAY - t + R.IGNITION;
-    return { t: t, day: day, phase: phase, progress: Math.max(0, Math.min(1, progress)), untilIgnition: untilIgnition, launchDay: launchDay };
-  }
+  // ═══════════════════════════════════════════════════════════════════════════
+  // v5.9.9 — 🚀 스타쉽(Starship 상단) + 슈퍼헤비(Super Heavy 부스터) + 메카질라 캐치 타워
+  //   & 🛸 에코 헥사 궤도 거주지 — 2기가 60초씩 엇갈려 도는 120초 연속 사이클.
+  //   · 항상 1기는 우주 거주지 도킹 패드에 머물고, 다른 1기는 발사→2단 분리→부스터 젓가락 캐치
+  //     → (상단은 도킹 · 앞 상단은 출발해 역추진 착륙) 를 반복한다.
+  //   · 러스트 rocket.rs 의 하루 1회 발사·배당 정산은 그대로 두고(경제·세이브 불변), 화면 연출만 바뀐다.
+  // ═══════════════════════════════════════════════════════════════════════════
+  const CYCLE = 120, STAGGER = 60;
+  const STACK_BASE = 0.46, BOOSTER_H = 38, SHIP_H = 34;
+  const SEP_Y = 300, CATCH_Y = 44, ARM_DY = 30;
+  const HAB = [1205, 450, -60];            // 🛸 에코 헥사 궤도 거주지 중심(세계 좌표)
+  const HAB_DOCK_Y = 432;                  // 도킹 패드 윗면(세계 y)
+  const HAB_DOCK_R = 54, HAB_APPROACH_R = 88;
+  const HDX = R.LAUNCH[0] - HAB[0], HDZ = R.LAUNCH[1] - HAB[2], HDL = Math.hypot(HDX, HDZ);
+  const HUX = HDX / HDL, HUZ = HDZ / HDL;             // 거주지 중심 → 발사대(로컬 +Z)
+  const HAB_YAW = Math.atan2(HUX, HUZ);
+  const DOCK = [HAB[0] + HUX * HAB_DOCK_R, HAB_DOCK_Y, HAB[2] + HUZ * HAB_DOCK_R];
+  const HAB_PERPX = -HUZ, HAB_PERPZ = HUX;
+  // v5.9.9 — 젓가락이 부스터를 잡는 자리(타워에서 발사대 쪽 9.85m) — 발사대 중심에서 11.8m 비켜서
+  //   다른 1기가 발사되는 동안에도 잡힌 부스터와 비켜선다.
+  const TOUCH = (function () {
+    const dx = R.LAUNCH[0] - R.TOWER[0], dz = R.LAUNCH[1] - R.TOWER[1], L = Math.hypot(dx, dz);
+    return [R.TOWER[0] + dx / L * 9.85, R.TOWER[1] + dz / L * 9.85];
+  })();
+  R.TOUCH = TOUCH; R.ARM_LEN = 11.4;
+  R.CYCLE = CYCLE; R.STAGGER = STAGGER; R.HAB = HAB; R.HAB_DOCK_Y = HAB_DOCK_Y; R.HAB_YAW = HAB_YAW;
+  R.DOCK = DOCK; R.BOOSTER_H = BOOSTER_H; R.SHIP_H = SHIP_H; R.SEP_Y = SEP_Y; R.CATCH_Y = CATCH_Y;
 
-  /** 러스트 rocket::rocket_pose 와 같은 식 — (x, y, z). */
-  function rocketPose(clock) {
-    const l = launchState(clock), u = l.progress, pad = R.LAUNCH, land = R.LANDING;
-    switch (l.phase) {
-      case 'idle': return l.t < R.COUNTDOWN ? [pad[0], 0, pad[1]] : [land[0], 0, land[1]];
-      case 'countdown': case 'ignition': return [pad[0], 0, pad[1]];
-      case 'ascent': return [pad[0], R.ASCENT_TOP * Math.pow(u, 1.8), pad[1]];
-      case 'space': return [pad[0], R.ASCENT_TOP + (R.SPACE_TOP - R.ASCENT_TOP) * u, pad[1]];
-      case 'descent': {
-        const k = u * u * (3 - 2 * u);
-        return [pad[0] + (land[0] - pad[0]) * k, 30 + (R.SPACE_TOP - 30) * Math.pow(1 - u, 1.5), pad[1] + (land[1] - pad[1]) * k];
-      }
-      case 'landing': return [land[0], 30 * (1 - u), land[1]];
-      default: return [land[0], 0, land[1]];
+  function clamp01(u) { return u < 0 ? 0 : (u > 1 ? 1 : u); }
+  function ease(u) { u = clamp01(u); return u * u * (3 - 2 * u); }
+  function modulo(x, m) { return ((x % m) + m) % m; }
+  /** 로켓 k(0·1)의 사이클 안 시각 τ(0..120) — 60초 엇갈려 계속 돈다. */
+  function rocketTau(clock, k) { return modulo((clock || 0) + k * STAGGER, CYCLE); }
+  /** 도킹 패드에서 바깥으로 frac 만큼 나온 접근 레인(k=0·1 은 좌우 ±7m 로 비켜선다). */
+  function lanePoint(k, frac) {
+    const r = HAB_DOCK_R + (HAB_APPROACH_R - HAB_DOCK_R) * frac;
+    const lat = (k === 0 ? 1 : -1) * 7 * frac;
+    return [HAB[0] + HUX * r + HAB_PERPX * lat, HAB_DOCK_Y + 14 * frac, HAB[2] + HUZ * r + HAB_PERPZ * lat];
+  }
+  /** 슈퍼헤비 부스터 높이(엔진 끝, 세계 y) — τ 안에서. */
+  function boosterY(tau) {
+    if (tau < 2.5) return STACK_BASE;
+    if (tau < 22) return STACK_BASE + (SEP_Y - STACK_BASE) * Math.pow((tau - 2.5) / 19.5, 1.55);
+    if (tau < 46) { const u = (tau - 22) / 24; return CATCH_Y + (SEP_Y - CATCH_Y) * Math.pow(1 - u, 1.7); }
+    if (tau < 50) { const u = clamp01((tau - 46) / 2.4); return CATCH_Y - 1.3 * Math.sin(Math.PI * u) * (1 - u); }
+    if (tau < 84) return CATCH_Y;
+    if (tau < 94) return CATCH_Y + (STACK_BASE - CATCH_Y) * ease((tau - 84) / 10);
+    return STACK_BASE;
+  }
+  /** 부스터 자세 — 발사 → 2단 분리 뒤 한 바퀴 뒤집어(2π) 격자 날개를 펴고 역추진 하강 → 젓가락 캐치 → 하강 → 발사대 장전. */
+  function boosterPose(tau) {
+    const pad = R.LAUNCH, y = boosterY(tau);
+    let flip = 0, flame = 0, fins = 0, phase, x = pad[0], z = pad[1];
+    if (tau < 22) {
+      phase = tau < 2.5 ? 'countdown' : (tau < 5 ? 'ignition' : 'ascent');
+      flame = tau < 2.5 ? 0 : (tau < 5 ? (tau - 2.5) / 2.5 : 1);
+    } else if (tau < 46) {
+      phase = tau < 30 ? 'boostback' : 'descent';
+      flip = tau < 28 ? Math.PI * 2 * ease((tau - 22) / 6) : 0;
+      flame = tau < 24 ? 0.25 * ((tau - 22) / 2) : 0.85;
+      fins = clamp01((tau - 24) / 3);
+      const s = ease((tau - 22) / 24);
+      x = pad[0] + (TOUCH[0] - pad[0]) * s; z = pad[1] + (TOUCH[1] - pad[1]) * s;
+    } else if (tau < 50) {
+      phase = 'caught'; flame = Math.max(0, 1 - (tau - 46) / 2.2) * 0.8; fins = 1;
+      x = TOUCH[0]; z = TOUCH[1];
+    } else if (tau < 84) {
+      phase = 'caught'; flame = 0; fins = 1;
+      x = TOUCH[0]; z = TOUCH[1];
+    } else if (tau < 94) {
+      phase = 'lowered'; flame = 0; fins = 1 - ease((tau - 84) / 6);
+      x = TOUCH[0]; z = TOUCH[1];
+    } else if (tau < 102) {
+      // 젓가락이 내려놓은 뒤 발사 받침대(발사대 중심)로 장전된다
+      phase = 'pad'; flame = 0; fins = 0;
+      const s = ease((tau - 94) / 8);
+      x = TOUCH[0] + (pad[0] - TOUCH[0]) * s; z = TOUCH[1] + (pad[1] - TOUCH[1]) * s;
+    } else {
+      phase = 'pad'; flame = 0; fins = 0;
     }
+    return { x: x, y: y, z: z, flip: flip, flame: flame, fins: fins, phase: phase };
   }
-  function rocketTilt(clock) {
-    const l = launchState(clock);
-    if (l.phase === 'descent') return (1 - l.progress) * 0.18;
-    if (l.phase === 'ignition') return (1 - l.progress) * 0.03;
-    return 0;
+  /** 스타쉽 상단 자세 — 부스터 위 → 2단 분리 → 궤도 거주지 도킹(44~100초 머문다) → 출발·역추진 착륙. */
+  function shipPose(tau, k) {
+    const pad = R.LAUNCH, land = R.LANDING, ap = lanePoint(k, 1);
+    let x, y, z, tilt = 0, flame = 0, phase = 'countdown';
+    if (tau < 22) {
+      x = pad[0]; z = pad[1]; y = boosterY(tau) + BOOSTER_H;
+      if (tau < 2.5) { phase = 'countdown'; flame = 0; }
+      else if (tau < 5) { phase = 'ignition'; flame = (tau - 2.5) / 2.5; }
+      else { phase = 'ascent'; flame = 1; }
+    } else if (tau < 40) {
+      phase = 'docking';
+      const u = (tau - 22) / 18, s = ease(u);
+      x = pad[0] + (ap[0] - pad[0]) * s; z = pad[1] + (ap[2] - pad[1]) * s;
+      y = (SEP_Y + BOOSTER_H) + (ap[1] - (SEP_Y + BOOSTER_H)) * s + Math.sin(Math.PI * u) * 10;
+      flame = u < 0.72 ? 1 - u * 0.7 : Math.max(0, (1 - u) / 0.28) * 0.5;
+    } else if (tau < 44) {
+      phase = 'docking';
+      const u = (tau - 40) / 4, s = ease(u), d = lanePoint(k, 1 - s);
+      x = d[0]; y = d[1]; z = d[2]; flame = (1 - s) * 0.45;
+    } else if (tau < 100) {
+      phase = 'docked'; x = DOCK[0]; y = DOCK[1]; z = DOCK[2]; flame = 0;
+    } else if (tau < 104) {
+      phase = 'departure';
+      const u = (tau - 100) / 4, s = ease(u), d = lanePoint(k, s);
+      x = d[0]; y = d[1]; z = d[2]; flame = s * 0.5;
+    } else if (tau < 108) {
+      phase = 'descent';
+      const u = (tau - 104) / 4, f = 0.35 * ease(u);
+      x = ap[0] + (land[0] - ap[0]) * f; z = ap[2] + (land[1] - ap[2]) * f;
+      y = ap[1] + (300 - ap[1]) * ease(u); tilt = 1.35 * ease(u); flame = 0.2;
+    } else if (tau < 113) {
+      phase = 'descent';
+      const u = (tau - 108) / 5, f = 0.35 + 0.57 * ease(u);
+      x = ap[0] + (land[0] - ap[0]) * f; z = ap[2] + (land[1] - ap[2]) * f;
+      y = 300 + (70 - 300) * ease(u); tilt = 1.35 * (1 - ease(u)); flame = 0.45 + 0.55 * ease(u);
+    } else if (tau < 117) {
+      phase = 'landing';
+      const u = (tau - 113) / 4, f = 0.92 + 0.08 * ease(u);
+      x = ap[0] + (land[0] - ap[0]) * f; z = ap[2] + (land[1] - ap[2]) * f;
+      y = 70 + (0.42 - 70) * ease(u); flame = (1 - u * 0.72);
+    } else {
+      phase = 'landed'; x = land[0]; y = 0.42; z = land[1]; flame = 0;
+    }
+    return { x: x, y: y, z: z, tilt: tilt, flame: flame, phase: phase };
   }
+  /** 메카질라 젓가락 팔 — 붙잡기 창(τ 38~98) 안에서만 발사대 쪽. 나머지는 낮게 열어 대기. */
+  function armPose(tau) {
+    const LOW_Y = STACK_BASE + ARM_DY, HIGH_Y = CATCH_Y + ARM_DY;
+    let open, y;
+    if (tau < 38) { open = 0.30; y = LOW_Y; }
+    else if (tau < 42) { open = 0.30 + (0.16 - 0.30) * ease((tau - 38) / 4); y = LOW_Y + (HIGH_Y - LOW_Y) * ease((tau - 38) / 4); }
+    else if (tau < 46) { open = 0.16 * (1 - ease((tau - 42) / 4)); y = HIGH_Y; }
+    else if (tau < 84) { open = 0; y = HIGH_Y; }
+    else if (tau < 94) { open = 0; y = boosterY(tau) + ARM_DY; }
+    else if (tau < 98) { open = 0.30 * ease((tau - 94) / 4); y = LOW_Y; }
+    else { open = 0.30; y = LOW_Y; }
+    return { open: open, y: y };
+  }
+  /** 젓가락을 지금 쓰는 로켓 — 60초 엇갈림이라 창(τ 38~98)이 겹치지 않는다. */
+  function armRocket(clock) { const t0 = rocketTau(clock, 0); return (t0 >= 38 && t0 < 98) ? 0 : 1; }
+  /** 발사대·캐치 관람 카메라가 쫓을 로켓 — 발사·캐치·하강 중인 쪽, 없으면 타워에 붙잡힌 쪽. */
+  function watchRocket(clock) {
+    const t = [rocketTau(clock, 0), rocketTau(clock, 1)];
+    for (let k = 0; k < 2; k++) { const u = t[k]; if (u < 22 || (u >= 38 && u < 50) || (u >= 84 && u < 98)) return k; }
+    for (let k = 0; k < 2; k++) { const u = t[k]; if (u >= 46 && u < 94) return k; }
+    return t[0] < 60 ? 0 : 1;
+  }
+  /** 1인칭 로켓 탑승 카메라가 따라갈 로켓 — 지금 상승~도킹 중인 쪽, 없으면 막 출발해 착륙·재발사하는 쪽. */
+  function rideRocket(clock) { const t0 = rocketTau(clock, 0); return (t0 <= 44 || t0 >= 104) ? 0 : 1; }
+  /** 다음 발사(점화 τ=2.5)까지 남은 초. */
+  function untilNextLaunch(clock) {
+    let best = CYCLE;
+    for (let k = 0; k < 2; k++) { const u = modulo(2.5 - rocketTau(clock, k), CYCLE); if (u < best) best = u; }
+    return best;
+  }
+  const PHASE_LABEL = { countdown: '카운트다운', ignition: '점화', ascent: '상승', boostback: '2단 분리·역추진', descent: '하강', caught: '젓가락 캐치', lowered: '발사대 하강', pad: '발사대 대기', docking: '우주 도킹 상승', docked: '우주 거주지 도킹', departure: '도킹 출발', landing: '역추진 착륙', landed: '착륙 완료' };
 
   // ── 🚡 v5.9.3 장거리 정상 곤돌라 궤도 — 아래 승강장(0) → 정상 승강장(1) ─────────────────
   const G_LEN = Math.hypot(R.GONDOLA_TO[0] - R.GONDOLA_FROM[0], R.GONDOLA_TO[1] - R.GONDOLA_FROM[1]);
@@ -410,10 +527,13 @@
   }
 
   // ── 상태 ─────────────────────────────────────────────────────────────────────
-  let booster = null, flame = null, flameCore = null, smoke = null, beam = null, halo = null, glowBall = null, burst = null;
-  let rocketRoot = null, cabins = [], lastClock = -1, elapsed = 0;
+  let smoke = null, burst = null, stars = null, starsHalo = null;
+  let rocketRoot = null, cabins = [], lastClock = -1, elapsed = 0, timeOverride = null;
   let smokeOn = 0;
   const smokePuffs = [];
+  const rockets = [];        // v5.9.9 — 스타쉽 2기 { booster, ship, bFlame, sFlame } · ☁️ 세이브/경제와 무관한 화면 전용
+  const arms = [];           // v5.9.9 — 메카질라 젓가락 팔 2개(피봇·회전 그룹)
+  let carriage = null;       // v5.9.9 — 타워 캐리지(젓가락을 싣고 오르내린다)
   const cur = { clk: 0, phase: 'idle', progress: 0, throttle: 0, x: 0, y: 0, z: 0 };
 
   // ── 곤돌라 캐빈 — 로컬 y=0 이 와이어 집게, 몸통은 아래로 매달린다 ──────────────
@@ -529,56 +649,341 @@
     }
   }
 
-  // ── 재사용 로켓 부스터 (로컬 y=0 이 엔진 끝·착륙 패드 접촉면) ──────────────────
-  function makeBooster() {
-    const g = group(M.actors, 0, 0, 0, 0);
-    // 엔진 3기
-    for (const [ex, ez] of [[0, 0], [-.95, .35], [.95, .35]]) {
-      cyl(g, .42, .78, 1.7, DARK, ex, 1.0, ez, { seg: 12 });
+  // ── 공용 막대 빔(좌표 두 점 사이) ─────────────────────────────────────────────
+  function strut(g, p0, p1, w, color) {
+    const d = new V(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]);
+    const m = box(g, w, w, d.length(), color, (p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2);
+    m.quaternion.setFromUnitVectors(new V(0, 0, 1), d.normalize());
+    return m;
+  }
+  // ── 여러 지오메트리를 한 메시로 합치기(반투명 유리 포드·복도용 — bakeStatic 은 투명을 못 합친다) ──
+  function mergedNonIndexed(parts) {
+    let total = 0; const gs = [];
+    for (const [geo, mat4] of parts) {
+      const g = geo.index ? geo.toNonIndexed() : geo.clone();
+      if (mat4) g.applyMatrix4(mat4);
+      gs.push(g); total += g.attributes.position.count;
     }
-    cyl(g, 2.25, 2.25, 2.0, 0x8e9aa6, 0, 2.8, 0, { seg: 16 });
-    // 몸통(스테인리스) — 엔진 위 3 ~ 33
-    cyl(g, 2.2, 2.2, 30, STEEL, 0, 18, 0, { seg: 18 });
-    // 검정 인터스테이지 띠 + 상단 띠
-    cyl(g, 2.24, 2.24, 2.6, 0x3a4652, 0, 25.5, 0, { seg: 18 });
-    cyl(g, 2.24, 2.24, .5, RED, 0, 9, 0, { seg: 18 });
-    cyl(g, 2.24, 2.24, .5, NAVY, 0, 20, 0, { seg: 18 });
-    // 노즈 콘(위쪽 절반만) — 위로 길쭉한 재사용 부스터
-    M.cone(g, 2.2, 7.5, WHITE, 0, 36.75, 0, { seg: 18 });
-    cyl(g, .55, .7, 1.2, DARK, 0, 41.2, 0, { seg: 10 });
-    // 격자 날개 4장(상단) · 착륙 다리 4개(접힌 자세)
-    for (let i = 0; i < 4; i++) {
-      const a = i * tau / 4 + Math.PI / 4, sx = Math.sin(a), sz = Math.cos(a);
-      box(g, 1.6, 1.3, .16, 0x4a5560, sx * 2.7, 30.5, sz * 2.7, { ry: a });
-      box(g, .32, 8.5, .42, 0x505b66, sx * 2.35, 5.0, sz * 2.35, { ry: a, rz: 0 });
-      box(g, .75, .5, .75, 0x2f3a44, sx * 2.3, .45, sz * 2.3, { ry: a });
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3);
+    let o = 0;
+    for (const g of gs) {
+      const p = g.attributes.position, n = g.attributes.normal;
+      for (let i = 0; i < p.count; i++) {
+        pos[o] = p.getX(i); pos[o + 1] = p.getY(i); pos[o + 2] = p.getZ(i);
+        nor[o] = n.getX(i); nor[o + 1] = n.getY(i); nor[o + 2] = n.getZ(i);
+        o += 3;
+      }
+      g.dispose();
     }
-    // 별·마크 — 한국 국기 느낌의 작은 표식 대신 귀여운 캐릭터 얼굴 창
-    box(g, 1.5, 1.5, .12, 0xffe7a4, 0, 16, 2.21, { shadow: false });
-    box(g, .34, .42, .1, DARK, -.32, 16.15, 2.28, { shadow: false });
-    box(g, .34, .42, .1, DARK, .32, 16.15, 2.28, { shadow: false });
-    box(g, .8, .16, .1, DARK, 0, 15.55, 2.28, { shadow: false });
-    M.bakeRig(g, []);
-    M.noShadowCast(g);
-    M.blobShadow(g, 8.5, 8.5, .06);
-    M.actors.add(g);
-    return g;
+    const out = new T.BufferGeometry();
+    out.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    out.setAttribute('normal', new T.Float32BufferAttribute(nor, 3));
+    out.computeBoundingSphere();
+    return out;
   }
 
-  function buildFlame() {
-    const fg = group(booster, 0, 0, 0, 0);
-    // 밝은 낮 하늘에서도 주황·노랑이 또렷하게 읽히도록 일반 알파 혼합(MeshBasic, 깊이 쓰기 없음)으로 그린다.
-    const matO = new T.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: .92, depthWrite: false });
-    const matC = new T.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: .95, depthWrite: false });
-    const outer = new T.Mesh(M.coneGeo(2.0, 14, 12), matO);
+  // ── v5.9.9 🚀 스타쉽(상단) & 슈퍼헤비(부스터) — 스테인리스 실버 동체·검정 열보호 타일·날개·격자 날개 ──
+  //  로컬 y=0 = 엔진 끝. 스타쉽은 귀여운 얼굴 창이 +z(관람객 쪽), 검정 타일은 −z.
+  const STAIN = 0xbfc9d4, TILE = 0x262d35, ENG = 0x39424c;
+  function makeBooster() {
+    const b = group(M.actors, 0, 0, 0, 0);
+    for (const [ex, ez] of [[0, 0], [-1.05, .55], [1.05, .55], [-.55, -1.05], [.55, -1.05]]) cyl(b, .32, .62, 2.2, ENG, ex, 1.15, ez, { seg: 10 });
+    cyl(b, 2.3, 2.3, 2.6, 0x9aa5b0, 0, 3.1, 0, { seg: 18 });
+    cyl(b, 2.2, 2.2, 29.5, STAIN, 0, 19.15, 0, { seg: 20 });
+    for (const y of [8, 15, 22, 29]) cyl(b, 2.26, 2.26, .28, 0xdfe6ec, 0, y, 0, { seg: 20, shadow: false });
+    cyl(b, 2.3, 2.3, 3.8, TILE, 0, 35.9, 0, { seg: 20 });               // 검정 인터스테이지
+    // 격자 날개 4장 — 그룹으로 따로 두어 분리 뒤 부채꼴로 펼친다
+    const fins = [];
+    for (let i = 0; i < 4; i++) {
+      const a = i * tau / 4 + Math.PI / 4;
+      const fg = group(b, Math.sin(a) * 2.12, 33.1, Math.cos(a) * 2.12, a);
+      box(fg, 1.9, 1.5, .16, 0x4c5660, 0, 0, .95);
+      box(fg, .26, 1.5, 1.7, 0x39434d, -.6, 0, .95);
+      box(fg, .26, 1.5, 1.7, 0x39434d, .6, 0, .95);
+      box(fg, 1.9, .24, 1.7, 0x39434d, 0, .32, .95);
+      M.bakeRig(fg, []); M.noShadowCast(fg);
+      fg.userData.rest = a;
+      fins.push(fg);
+    }
+    box(b, .9, .24, .1, 0xf3c24e, 0, 12, 2.22, { shadow: false });          // 노란 마커
+    M.bakeRig(b, []);
+    M.noShadowCast(b);
+    b.userData.blob = M.blobShadow(b, 8.5, 8.5, .06);
+    b.userData.fins = fins;
+    M.actors.add(b);
+    return b;
+  }
+  function makeShip() {
+    const s = group(M.actors, 0, 0, 0, 0);
+    for (const [ex, ez] of [[0, 0], [-1.0, .5], [1.0, .5]]) cyl(s, .36, .66, 1.9, ENG, ex, 1.0, ez, { seg: 10 });
+    cyl(s, 2.3, 2.3, 1.9, 0x8f9aa6, 0, 2.9, 0, { seg: 18 });
+    cyl(s, 2.2, 2.2, 21.4, STAIN, 0, 14.3, 0, { seg: 20 });
+    cyl(s, 2.26, 2.26, .3, 0xdfe6ec, 0, 9, 0, { seg: 20, shadow: false });
+    cyl(s, 2.26, 2.26, .3, 0xdfe6ec, 0, 19.5, 0, { seg: 20, shadow: false });
+    // 검정 열보호 타일 스트립 — 뒤쪽(−z) 면, 타일 줄 사이가 살짝 보이게
+    for (let i = 0; i < 9; i++) box(s, 2.3, 1.92, .16, TILE, 0, 5.35 + i * 2.16, -2.13, { shadow: false });
+    // 뾰족한 원뿔 노즈 + 위쪽 타일
+    M.cone(s, 2.2, 8.6, STAIN, 0, 29.3, 0, { seg: 20 });
+    for (let i = 0; i < 4; i++) { const r = 2.2 * (1 - (i + .7) / 5.4); box(s, r * .92, 1.72, .14, TILE, 0, 26.05 + i * 1.95, -r * .94, { shadow: false }); }
+    cyl(s, .26, .32, .7, ENG, 0, 33.7, 0, { seg: 8 });
+    // 뒷날개 2 · 앞날개 2 (±x)
+    for (const sx of [-1, 1]) {
+      box(s, .34, 4.7, 3.3, STAIN, sx * 2.85, 6.4, .2);
+      box(s, .36, 1.6, 2.1, TILE, sx * 3.52, 4.2, .2, { shadow: false });
+      box(s, .3, 3.7, 2.3, STAIN, sx * 2.36, 24.2, .2);
+      box(s, .32, 1.2, 1.5, TILE, sx * 2.36, 22.55, .2, { shadow: false });
+    }
+    // 귀여운 얼굴 창 — +z (관람객·마을 쪽)
+    box(s, 1.5, 1.5, .14, 0xffe7a4, 0, 15.8, 2.2, { shadow: false });
+    box(s, .34, .42, .1, ENG, -.32, 15.95, 2.28, { shadow: false });
+    box(s, .34, .42, .1, ENG, .32, 15.95, 2.28, { shadow: false });
+    box(s, .8, .16, .1, ENG, 0, 15.35, 2.28, { shadow: false });
+    box(s, .52, 1.15, .1, 0xf3c24e, 0, 12.3, 2.22, { shadow: false });
+    M.bakeRig(s, []);
+    M.noShadowCast(s);
+    s.userData.blob = M.blobShadow(s, 8.0, 8.0, .05);
+    M.actors.add(s);
+    return s;
+  }
+  let flameMatO = null, flameMatC = null;
+  function buildFlame(parent) {
+    if (!flameMatO) {
+      flameMatO = new T.MeshBasicMaterial({ color: 0xff8a1e, transparent: true, opacity: .92, depthWrite: false });
+      flameMatC = new T.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: .95, depthWrite: false });
+    }
+    const fg = group(parent, 0, 0, 0, 0);
+    const outer = new T.Mesh(M.coneGeo(2.0, 14, 12), flameMatO);
     outer.rotation.x = Math.PI; outer.position.y = -7.2;
-    const core = new T.Mesh(M.coneGeo(1.05, 9, 10), matC);
+    const core = new T.Mesh(M.coneGeo(1.05, 9, 10), flameMatC);
     core.rotation.x = Math.PI; core.position.y = -4.6;
     outer.castShadow = false; core.castShadow = false;
     outer.renderOrder = 8; core.renderOrder = 8;
     fg.add(outer); fg.add(core);
     fg.visible = false;
     return { fg: fg, outer: outer, core: core };
+  }
+
+  // ── v5.9.9 🏗️ 메카질라 캐치 타워(정적) — 발사대 옆 강철 격자 타워 · 크레인 · 피뢰침 ─────────────
+  //  젓가락 팔 2개와 캐리지는 makeMechazilla() 가 움직이는 그룹으로 따로 만든다.
+  function buildMechazillaTower(zone) {
+    const [tx, tz] = R.TOWER, H = 86, h3 = 3.1;
+    const ST = 0x7b8794, ST2 = 0x95a1ad, DKM = 0x4b5560;
+    box(zone, 10.8, 1.3, 10.8, 0xb7b0a2, tx, .65, tz);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(zone, .78, H, .78, ST, tx + sx * h3, H / 2 + 1.3, tz + sz * h3);
+    box(zone, 2.0, 2.0, 2.0, ST2, tx, 1.1, tz);
+    const corner = (y) => [[tx - h3, y, tz - h3], [tx + h3, y, tz - h3], [tx + h3, y, tz + h3], [tx - h3, y, tz + h3]];
+    for (let y = 8.2; y + 7.2 <= H + 1.5; y += 7.2) {
+      for (const s of [-1, 1]) {
+        box(zone, h3 * 2 + .5, .42, .34, ST, tx, y, tz + s * h3);
+        box(zone, .34, .42, h3 * 2 + .5, ST, tx + s * h3, y, tz);
+      }
+      const a0 = corner(y), a1 = corner(y + 7.2);
+      for (let f = 0; f < 4; f++) {
+        const b0 = a0[f], b1 = a0[(f + 1) % 4], c0 = a1[f], c1 = a1[(f + 1) % 4];
+        strut(zone, b0, c1, .24, ST2); strut(zone, b1, c0, .24, ST2);
+      }
+    }
+    box(zone, 8.4, .8, 8.4, DKM, tx, H + 1.9, tz);
+    box(zone, 6.8, .4, 6.8, ST2, tx, H + 2.5, tz);
+    box(zone, 1.4, 9, 1.4, ST, tx, H + 7.0, tz);
+    box(zone, 12.5, .55, .7, ST, tx - 4.2, H + 10.4, tz);
+    cyl(zone, .12, .2, 7, ST2, tx + 1.4, H + 14.6, tz, { seg: 6 });
+    box(zone, .9, .5, .9, 0xf3c24e, tx, H + 15.6, tz);
+    for (const y of [24, 48, 72]) box(zone, 7.4, .32, 7.4, DKM, tx, y, tz);
+    for (const s of [-1, 1]) for (const q of [-1, 1]) box(zone, .22, H, .22, DKM, tx + s * (h3 + .55), H / 2 + 1.3, tz + q * (h3 + .55));
+  }
+  function makeMechazilla() {
+    const [tx, tz] = R.TOWER;
+    const dx = R.LAUNCH[0] - tx, dz = R.LAUNCH[1] - tz, L = Math.hypot(dx, dz);
+    const nx = dx / L, nz = dz / L, perpx = nz, perpz = -nx, yaw = Math.atan2(nx, nz);
+    carriage = group(M.actors, 0, 0, 0, yaw);
+    box(carriage, 8.8, 2.8, 1.9, 0x6f7b88, 0, .9, 0);
+    box(carriage, 9.4, .55, 2.4, 0x4b5560, 0, 2.6, 0);
+    for (const sx of [-1, 1]) {
+      box(carriage, 1.2, 1.4, 2.8, 0x4b5560, sx * 3.5, 1.0, .95);
+      box(carriage, .5, .5, .5, 0xf3c24e, sx * 2.8, 1.95, 1.25);
+    }
+    M.bakeRig(carriage, []); M.noShadowCast(carriage);
+    M.actors.add(carriage);
+    for (let i = 0; i < 2; i++) {
+      const sgn = i === 0 ? 1 : -1;
+      const piv = group(M.actors, 0, 0, 0, yaw);
+      const arm = group(piv, 0, 0, 0, 0);
+      const AL = R.ARM_LEN;                      // 11.4m — 타워에서 9.85m 지점의 부스터를 감싼다
+      box(arm, .95, 1.25, AL, 0x7b8794, 0, 0, AL / 2);
+      for (const sy of [-1, 1]) box(arm, .24, .24, AL, 0x919daa, 0, sy * .78, AL / 2);
+      for (const sx of [-1, 1]) box(arm, .2, .2, AL, 0x919daa, sx * .55, 0, AL / 2);
+      for (let k = 0; k < 4; k++) {
+        const zz = 2.3 + k * 2.7;
+        box(arm, .18, 1.6, .18, 0x919daa, 0, 0, zz);
+        box(arm, 1.05, .2, .2, 0x919daa, 0, 0, zz);
+      }
+      box(arm, .5, 1.7, 4.2, 0x262d35, -sgn * .62, 0, 6.6);
+      box(arm, .3, .95, 4.5, 0xf3c24e, -sgn * .67, 0, 6.6, { shadow: false });
+      M.bakeRig(arm, []); M.noShadowCast(arm);
+      arms.push({ piv: piv, arm: arm, sgn: sgn, nx: nx, nz: nz, px: perpx, pz: perpz, tx: tx, tz: tz });
+    }
+  }
+  // ── v5.9.9 🛸 에코 헥사 궤도 거주지 — 승인된 2안(중심 유리 돔 + 헥사 유리 포드 6 + 태양광 날개) ──
+  const HAB_GLASS = 0xa8e0f2;
+  let habGlassGeo = null, habRibGeo = null, habRingGeo = null, habGlowGeo = null;
+  function buildHabitat(zoneH) {
+    const g = group(zoneH, HAB[0], HAB[1], HAB[2], HAB_YAW);        // 로컬 +Z = 도킹 베이(발사대 방향)
+    const WH = 0xe6ecf1, WH2 = 0xd3dbe3, BLU = 0x4f9bc9, DEEP = 0x2b4a72, GRN = 0x7fbd55, HCOL = [0x4f9bc9, 0x1aa59a, 0xf28b5b, 0x9b8ce0, 0xec96b2, 0xf3c24e];
+    const seed = [11]; const rnd = () => { seed[0] = (seed[0] * 16807) % 2147483647; return seed[0] / 2147483647; };
+    // ① 중심 돔 기단 — 흰 링 + 파란 띠 · 돔 안 미니 공원
+    cyl(g, 49, 51.5, 4.2, WH, 0, -2.1, 0, { seg: 48 });
+    cyl(g, 46.6, 46.6, .5, WH2, 0, .25, 0, { seg: 48 });
+    const band = new T.Mesh(new T.TorusGeometry(49.4, .55, 6, 56), M.mat(BLU, { rough: .5 }));
+    band.rotation.x = Math.PI / 2; band.position.y = -.4; band.castShadow = false; g.add(band);
+    cyl(g, 45.6, 45.6, .3, GRN, 0, .5, 0, { seg: 44 });
+    const pond = cyl(g, 9.5, 9.5, .22, 0x5fc9e8, 7, .68, 5, { seg: 26 }); pond.scale.z = .8;
+    cyl(g, 3.2, 3.2, .22, 0x5fc9e8, -14, .68, -10, { seg: 16 });
+    // 미니 캡슐 하우스 6채
+    for (let i = 0; i < 6; i++) {
+      const a = i * tau / 6 + .3, r = 27 + (i % 2) * 6, hx = Math.sin(a) * r, hz = Math.cos(a) * r;
+      rbox(g, 7.2, 3.6, 5.4, 1.4, WH, hx, 2.4, hz, { ry: a });
+      box(g, 5.4, .5, 3.8, HCOL[i], hx, 4.4, hz, { ry: a });
+      box(g, 1.5, 1.8, .18, 0x1d3c58, hx + Math.sin(a) * 2.72, 1.9, hz + Math.cos(a) * 2.72, { ry: a });
+      M.sph(g, .9, HCOL[i], hx, 5.15, hz, { wseg: 8, hseg: 5 });
+    }
+    // 미니 나무 18 · 미니 로봇 12
+    for (let i = 0; i < 18; i++) {
+      const a = rnd() * tau, r = 12 + rnd() * 29, tx = Math.sin(a) * r, tz = Math.cos(a) * r;
+      if (Math.hypot(tx - 7, (tz - 5) * 1.25) < 11 || Math.hypot(tx + 14, tz + 10) < 5) continue;
+      cyl(g, .28, .4, 2.0, 0x7a5334, tx, 1.6, tz, { seg: 6 });
+      M.sph(g, 1.6 + rnd() * .8, i % 2 ? 0x5fae5a : 0x4f9c52, tx, 4.1 + rnd(), tz, { wseg: 7, hseg: 5 });
+    }
+    for (let i = 0; i < 12; i++) {
+      const a = i * tau / 12 + .5, r = 15 + (i % 3) * 9, rx = Math.sin(a) * r, rz = Math.cos(a) * r;
+      if (Math.hypot(rx - 7, (rz - 5) * 1.25) < 10.5) continue;
+      cyl(g, .55, .7, 1.5, WH, rx, 1.4, rz, { seg: 8 });
+      M.sph(g, .62, 0xe8eef2, rx, 2.5, rz, { wseg: 8, hseg: 6 });
+      M.sph(g, .2, HCOL[i % 6], rx, 2.62, rz + .5, { wseg: 6, hseg: 4, shadow: false });
+    }
+    // ② 중심 유리 돔 — 반투명 반구 + 흰 갈비 16 + 가로 고리 4 + 꼭대기 큐폴라
+    if (!habGlassGeo) {
+      habGlassGeo = new T.SphereGeometry(46, 30, 14, 0, tau, 0, Math.PI / 2);
+      habRibGeo = new T.TorusGeometry(46.25, .28, 5, 14, Math.PI / 2);
+      habRingGeo = new T.TorusGeometry(1, .045, 5, 56);
+    }
+    const glassMat = M.mat(HAB_GLASS, { rough: .14, metal: .1, transparent: true, opacity: .30, side: T.DoubleSide });
+    const domeGlass = new T.Mesh(habGlassGeo, glassMat);
+    domeGlass.position.y = .4; domeGlass.scale.y = .72; domeGlass.castShadow = false; domeGlass.receiveShadow = false; g.add(domeGlass);
+    for (let i = 0; i < 16; i++) {
+      const rib = new T.Mesh(habRibGeo, M.mat(0xedf1f5, { rough: .7 }));
+      rib.rotation.y = i * tau / 16; rib.position.y = .4; rib.scale.y = .72; rib.castShadow = false; g.add(rib);
+    }
+    for (const f of [.28, .52, .73, .90]) {
+      const rr = 46 * Math.cos(Math.asin(f)) + .25, ty = .4 + 46 * .72 * f;
+      const ring = new T.Mesh(habRingGeo, M.mat(0xedf1f5, { rough: .7 }));
+      ring.rotation.x = Math.PI / 2; ring.scale.set(rr, rr, 1); ring.position.y = ty; ring.castShadow = false; g.add(ring);
+    }
+    const topY = .4 + 46 * .72;
+    cyl(g, 4.6, 5.8, 1.7, WH, 0, topY + .55, 0, { seg: 18 });
+    const cupola = M.sph(g, 4.3, null, 0, topY + 1.2, 0, { wseg: 16, hseg: 8, material: M.mat(0x9fd8e8, { rough: .2, metal: .1, transparent: true, opacity: .55 }) });
+    cupola.scale.y = .72; cupola.castShadow = false;
+    cyl(g, .16, .24, 5.5, 0xf3c24e, 0, topY + 5.0, 0, { seg: 8 });
+    M.sph(g, .5, 0xf3c24e, 0, topY + 7.9, 0, { wseg: 8, hseg: 5 });
+    // ③ 헥사 유리 포드 6개 + 흰 유리 복도 6개 (유리는 한 메시로 합친다)
+    const podParts = [];
+    for (let p = 0; p < 6; p++) {
+      const a = Math.PI / 6 + p * tau / 6, dx = Math.sin(a), dz = Math.cos(a), px = dx * 73, pz = dz * 73;
+      cyl(g, 13.2, 14.2, 2.0, WH, px, -2.4, pz, { seg: 6 });
+      cyl(g, 12.2, 12.6, 1.2, WH2, px, -.7, pz, { seg: 6 });
+      cyl(g, 11.4, 11.4, .3, GRN, px, .02, pz, { seg: 6 });
+      for (let t = 0; t < 3; t++) {
+        const ta = a + t * 2.1 + 1.5, tx = px + Math.sin(ta) * 4.8, tz = pz + Math.cos(ta) * 4.8;
+        cyl(g, .22, .3, 1.5, 0x7a5334, tx, .55, tz, { seg: 5 });
+        M.sph(g, 1.25, t % 2 ? 0x5fae5a : 0x4f9c52, tx, 1.95, tz, { wseg: 6, hseg: 4 });
+      }
+      rbox(g, 3.8, 2.2, 2.8, .7, WH, px - dx * 3.6, 1.15, pz - dz * 3.6, { ry: a });
+      box(g, 2.5, .34, 1.8, HCOL[(p + 1) % 6], px - dx * 3.6, 2.45, pz - dz * 3.6, { ry: a });
+      cyl(g, .5, .6, 1.2, WH, px + dx * 3.2, 1.0, pz + dz * 3.2, { seg: 7 });
+      M.sph(g, .55, 0xe8eef2, px + dx * 3.2, 2.0, pz + dz * 3.2, { wseg: 7, hseg: 5 });
+      const gg = new T.SphereGeometry(11.4, 16, 8, 0, tau, 0, Math.PI / 2);
+      const m4 = new T.Matrix4().makeScale(1, .82, 1); m4.setPosition(px, .1, pz);
+      podParts.push([gg, m4]);
+      const pr = new T.Mesh(new T.TorusGeometry(11.55, .3, 5, 24), M.mat(0xf4f6f8, { rough: .7 }));
+      pr.rotation.x = Math.PI / 2; pr.position.set(px, .2, pz); pr.castShadow = false; g.add(pr);
+      const cx = dx * 55.4, cz = dz * 55.4, len = 13.6;
+      box(g, 3.6, .8, len, WH, cx, -1.8, cz, { ry: a });
+      box(g, .5, 2.5, len, WH, cx + Math.sin(a + Math.PI / 2) * 1.75, -.45, cz + Math.cos(a + Math.PI / 2) * 1.75, { ry: a });
+      box(g, .5, 2.5, len, WH, cx - Math.sin(a + Math.PI / 2) * 1.75, -.45, cz - Math.cos(a + Math.PI / 2) * 1.75, { ry: a });
+      const cg = new T.BoxGeometry(3.0, 2.1, len - .4);
+      const cm4 = new T.Matrix4().makeRotationY(a); cm4.setPosition(cx, -.45, cz);
+      podParts.push([cg, cm4]);
+    }
+    const podGlass = new T.Mesh(mergedNonIndexed(podParts), M.mat(HAB_GLASS, { rough: .16, metal: .1, transparent: true, opacity: .40, side: T.DoubleSide }));
+    podGlass.castShadow = false; podGlass.receiveShadow = false; g.add(podGlass);
+    // ④ 태양광 날개 2 (동·서) — 모듈 + 트러스 + 크게 기운 파란 패널 2장씩(위에서도 푸르게 보이게) + 끝 금빛 등
+    for (const s of [-1, 1]) {
+      cyl(g, 3.0, 3.4, 4.2, WH, s * 78, -3.6, 8, { seg: 14 });
+      box(g, 10, .8, 1.2, WH2, s * 82, -1.2, 8);
+      box(g, 1.2, .8, 14, WH2, s * 86, -1.2, 8);
+      for (const q of [-1, 1]) {
+        const pnl = group(g, s * 86, -1.2, 8 + q * 10.6, 0); pnl.rotation.x = q * -.86;
+        box(pnl, 26, .4, 12.4, DEEP, 0, 0, 0);
+        for (const gx of [-9, -3, 3, 9]) box(pnl, .3, .1, 12.2, 0x9fc9ea, gx, .22, 0, { shadow: false });
+        for (const gz of [-4.2, -1.4, 1.4, 4.2]) box(pnl, 25.6, .1, .28, 0x9fc9ea, 0, .22, gz, { shadow: false });
+      }
+      box(g, .9, .9, .9, 0xf3c24e, s * 99, -1.0, 8);
+    }
+    // ⑤ 레이더·통신 접시
+    (function radar() {
+      const a = 150 * Math.PI / 180, rx = Math.sin(a) * 76, rz = Math.cos(a) * 76;
+      cyl(g, 3.2, 3.8, 4.6, WH, rx, -3.0, rz, { seg: 12 });
+      cyl(g, .35, .5, 4.5, WH2, rx, .9, rz, { seg: 8 });
+      const dsh = M.sph(g, 4.4, 0xf6f8fa, rx + Math.sin(a) * .6, 3.9, rz + Math.cos(a) * .6, { wseg: 18, hseg: 10 });
+      dsh.scale.set(1, .42, 1); dsh.rotation.x = -.9; dsh.rotation.y = a;
+      cyl(g, .14, .2, 2.4, 0x8e9aa6, rx + Math.sin(a) * 2.0, 5.4, rz + Math.cos(a) * 2.0, { seg: 6 });
+    })();
+    // ⑥ 아래쪽 선체 + 은은한 추진 링 2개(발광 additive) — 아래에서 보면 푸른 빛이 도는 선체
+    const underM = M.mat(0x9fb9cc, { rough: .6, metal: .1, emissive: 0x3f6278, emissiveIntensity: .45 });
+    cyl(g, 30, 12, 10, null, 0, -9.2, 0, { seg: 32, material: underM });
+    cyl(g, 12, 5, 4, null, 0, -16.2, 0, { seg: 20, material: underM });
+    if (!habGlowGeo) habGlowGeo = new T.TorusGeometry(1, .085, 6, 36);
+    const glowMat = new T.MeshBasicMaterial({ color: 0x8fe9ff, transparent: true, opacity: .55, depthWrite: false, blending: T.AdditiveBlending });
+    for (const rr of [22, 12]) {
+      const gl = new T.Mesh(habGlowGeo, glowMat); gl.rotation.x = Math.PI / 2; gl.scale.set(rr, rr, rr * .8); gl.position.y = rr > 15 ? -14.6 : -17.4; gl.castShadow = false; g.add(gl);
+    }
+    // ⑦ 도킹 베이 — +Z(발사대 쪽)로 뻗은 흰 플랫폼 + 금빛 링 + 연결 다리 + 클램프 3
+    const dz = HAB_DOCK_R;
+    box(g, 6.4, 1.6, 8.5, WH2, 0, -15.2, 50.8);
+    cyl(g, 14.2, 15.4, 1.3, WH, 0, -18.65, dz, { seg: 18 });
+    for (const [rr, tube] of [[11.4, .38], [6.2, .26]]) {
+      const dr = new T.Mesh(new T.TorusGeometry(rr, tube, 6, 34), M.mat(0xf3c24e, { rough: .5, metal: .3 }));
+      dr.rotation.x = Math.PI / 2; dr.position.set(0, -17.92, dz); dr.castShadow = false; g.add(dr);
+    }
+    for (let i = 0; i < 3; i++) {
+      const ca = i * tau / 3 + .5, cx = Math.sin(ca) * 10.2, cz = dz + Math.cos(ca) * 10.2;
+      box(g, 1.5, 4.6, 1.5, WH2, cx, -15.4, cz, { ry: ca });
+      box(g, 1.9, .7, 1.9, 0xf3c24e, cx, -13.0, cz, { ry: ca });
+    }
+    for (const s of [-1, 1]) strut(g, [s * 4.2, -13.4, 42], [s * 7.5, -17.8, 52], .7, WH2);
+    // 간판 — 도킹 베이 쪽 기단
+    M.textPlane(g, ['🛸 에코 헥사 궤도 거주지'], 22, 0, -1.5, 51.55, { color: '#fff', bg: '#123248', px: 84 });
+  }
+  // ── v5.9.9 ✨ 궤도 별무리(별밤 배경) + 돔 둘레 은은한 대기 후광 — 거주지 근처 높이일 때만 보인다 ──
+  function buildStars() {
+    const n = 540, pos = new Float32Array(n * 3), seed = [97];
+    const rnd = () => { seed[0] = (seed[0] * 16807) % 2147483647; return seed[0] / 2147483647; };
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * tau, el = .08 + rnd() * 1.32, r = 520 + rnd() * 760;
+      pos[i * 3] = HAB[0] + Math.cos(el) * Math.sin(a) * r;
+      pos[i * 3 + 1] = HAB[1] + Math.sin(el) * r;
+      pos[i * 3 + 2] = HAB[2] + Math.cos(el) * Math.cos(a) * r;
+    }
+    const geo = new T.BufferGeometry();
+    geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+    const mat = new T.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: .9, depthWrite: false, fog: false });
+    const pts = new T.Points(geo, mat);
+    pts.visible = false; pts.castShadow = false; pts.renderOrder = 1;
+    M.actors.add(pts);
+    starsHalo = new T.Mesh(new T.TorusGeometry(57, .85, 6, 60), new T.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: .22, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+    starsHalo.rotation.x = Math.PI / 2; starsHalo.position.set(HAB[0], HAB[1] + 2, HAB[2]);
+    starsHalo.visible = false; starsHalo.castShadow = false; M.actors.add(starsHalo);
+    return pts;
   }
 
   function buildSmoke() {
@@ -1500,32 +1905,8 @@
       // 화염 도랑 — 남쪽으로 뻗은 배기로
       box(zoneA, 8.5, .28, 22, 0x39424d, lx, .16, lz + 24);
       for (const s of [-1, 1]) box(zoneA, .5, 1.1, 22, 0xb7b0a2, lx + s * 4.4, .7, lz + 24);
-      // 타워 (빨강·흰색 격자) — TOWER
-      const [tx, tz] = R.TOWER;
-      const TH = 48;
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) cyl(zoneA, .34, .42, TH, RED, tx + sx * 2.3, TH / 2, tz + sz * 2.3, { seg: 8 });
-      for (let y = 3; y <= TH; y += 4.5) {
-        box(zoneA, 5.0, .24, .3, WHITE, tx, y, tz - 2.3);
-        box(zoneA, 5.0, .24, .3, WHITE, tx, y, tz + 2.3);
-        box(zoneA, .3, .24, 5.0, WHITE, tx - 2.3, y, tz);
-        box(zoneA, .3, .24, 5.0, WHITE, tx + 2.3, y, tz);
-        if (y + 4.5 <= TH) {
-          const sweep = Math.atan2(4.5, 4.6);
-          box(zoneA, 6.4, .2, .22, 0xf0ece0, tx, y + 2.25, tz - 2.3, { rz: sweep });
-          box(zoneA, 6.4, .2, .22, 0xf0ece0, tx, y + 2.25, tz + 2.3, { rz: -sweep });
-          box(zoneA, .22, .2, 6.4, 0xf0ece0, tx - 2.3, y + 2.25, tz, { rx: sweep });
-          box(zoneA, .22, .2, 6.4, 0xf0ece0, tx + 2.3, y + 2.25, tz, { rx: -sweep });
-        }
-      }
-      // 타워 상단 크레인 팔(발사대 쪽) · 피뢰침 · 작업 발코니
-      box(zoneA, 12.5, .5, .8, RED, tx - 5.0, TH + .4, tz);
-      box(zoneA, .5, .5, .5, DARK, tx - 11, TH - .2, tz);
-      cyl(zoneA, .08, .1, 6, WHITE, tx + 2.4, TH + 3, tz + 2.4, { seg: 6 });
-      box(zoneA, 6.0, .28, 6.0, WHITE, tx, TH + .2, tz);
-      for (let y = 14; y <= 42; y += 14) {
-        box(zoneA, 6.6, .22, 6.6, 0x7d8792, tx, y, tz);
-        for (const s of [-1, 1]) box(zoneA, 6.6, .9, .12, 0xc7cdd4, tx, y + .55, tz + s * 3.2);
-      }
+      // v5.9.9 — 🏗️ 메카질라 캐치 타워(강철 격자 · 크레인 · 피뢰침) — 옛 빨강·흰 타워 자리 그대로
+      buildMechazillaTower(zoneA);
       // 발사대 조명탑 4
       for (const [ox, oz] of [[-20, 12], [20, 12], [-20, -14], [20, -14]]) {
         cyl(zoneA, .24, .34, 9, 0x6f7b88, lx + ox, 4.5, lz + oz, { seg: 6 });
@@ -1918,24 +2299,21 @@
     buildMoonlightDistrict(zoneG);
     M.bakeStatic(zoneG, []);
 
-    // 6) 움직이는 것들 — 재사용 부스터 · 불꽃 · 연기 · 빔 · 곤돌라 캐빈
-    booster = makeBooster();
-    const f = buildFlame(); flame = f.fg; flameCore = f.core;
+    // 10) v5.9.9 — 🛸 에코 헥사 궤도 거주지(중심 유리 돔 + 헥사 포드 6 + 태양광 날개 + 도킹 베이) → 정적 1덩어리
+    const zoneH = group(far, 0, 0, 0, 0);
+    buildHabitat(zoneH);
+    M.bakeStatic(zoneH, []);
+
+    // 6) 움직이는 것들 — 스타쉽 2기(부스터+상단+불꽃) · 메카질라 젓가락 · 연기 · 별무리 · 곤돌라 캐빈
+    for (let k = 0; k < 2; k++) {
+      const b = makeBooster(), s = makeShip();
+      const bf = buildFlame(b), sf = buildFlame(s);
+      bf.fg.position.y = 1.1; sf.fg.position.y = 1.6;
+      rockets.push({ booster: b, ship: s, bFlame: bf, sFlame: sf });
+    }
+    makeMechazilla();
     smoke = buildSmoke();
-    // 우주 연결 빔(발사대 → 하늘) — additive 투명
-    const beamMat = new T.MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0, depthWrite: false, blending: T.AdditiveBlending });
-    beam = new T.Mesh(new T.CylinderGeometry(1.4, 2.4, 1250, 10, 1, true), beamMat);
-    beam.position.set(R.LAUNCH[0], 625, R.LAUNCH[1]); beam.visible = false; beam.renderOrder = 4;
-    M.actors.add(beam);
-    // 상공 우주 연결 고리(halo)
-    halo = group(M.actors, R.LAUNCH[0], R.SPACE_TOP, R.LAUNCH[1], 0);
-    const hring = new T.Mesh(new T.TorusGeometry(9, .55, 8, 36), new T.MeshBasicMaterial({ color: 0x8ff3ff, transparent: true, opacity: .85, depthWrite: false, blending: T.AdditiveBlending }));
-    hring.rotation.x = Math.PI / 2; halo.add(hring);
-    const hring2 = new T.Mesh(new T.TorusGeometry(5.5, .35, 8, 28), new T.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: .8, depthWrite: false, blending: T.AdditiveBlending }));
-    hring2.rotation.x = Math.PI / 2; halo.add(hring2);
-    glowBall = new T.Mesh(new T.SphereGeometry(3.2, 14, 10), new T.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: .5, depthWrite: false, blending: T.AdditiveBlending }));
-    halo.add(glowBall);
-    halo.visible = false;
+    stars = buildStars();
     // 발사대·착륙장 지면 화염 섬광(점화·역추진 순간에 패드 위로 퍼지는 주황 빛)
     burst = new T.Mesh(new T.SphereGeometry(1, 14, 10), new T.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: .45, depthWrite: false }));
     burst.visible = false; burst.renderOrder = 7;   // 연기(3) 위에 그려 불빛이 뭉개지지 않게
@@ -1946,9 +2324,12 @@
     buildAirliners();
 
     rocketRoot = group(M.actors, 0, 0, 0, 0); // (검사용 빈 그룹)
-    M.rocketBooster = booster;
+    M.rocketBooster = rockets[0].booster;
+    M.rocketBoosters = rockets.map(function (r) { return r.booster; });
+    M.rocketShips = rockets.map(function (r) { return r.ship; });
     M.rocketGondola = cabins;
-    updateRocket(R.COUNTDOWN + 1, 0);
+    M.habitat = { center: HAB, dock: DOCK, dockY: HAB_DOCK_Y, radius: 46, yaw: HAB_YAW };
+    updateRocket(0, 0);
     updateGondola(0);
     return M.rocket;
   }
@@ -1960,83 +2341,87 @@
     return Math.hypot(x - cx, z - cz) <= r;
   }
 
-  // ── 발사 순간 애니메이션 — 시각 식으로만 정해진다(프레임률 무관) ────────────────
+  /** 불꽃 크기·밝기 — throttle 0..1, scale 은 기종 배율(부스터 1 · 스타쉽 0.72). */
+  function setFlame(fl, throttle, flick, scale) {
+    const on = throttle > .02;
+    fl.fg.visible = on;
+    if (!on) return;
+    const t = Math.max(0, Math.min(1.15, throttle));
+    fl.fg.scale.set((.62 + t * .34) * scale, t * flick * 1.05 * scale, (.62 + t * .34) * scale);
+    fl.fg.rotation.z = 0;
+  }
+
+  // ── v5.9.9 스타쉽 2기 연속 사이클 — 시각 식으로만 정해진다(프레임률 무관) ─────────────
   function updateRocket(clk, dt) {
-    if (!booster) return;
-    const l = launchState(clk), p = rocketPose(clk), tilt = rocketTilt(clk);
-    cur.clk = clk; cur.phase = l.phase; cur.progress = l.progress; cur.x = p[0]; cur.y = p[1]; cur.z = p[2];
-    booster.position.set(p[0], p[1] + .46, p[2]);   // 비행 전에는 받침대(1.05 높이 위 .46)에 자리
-    booster.rotation.z = tilt;
-    // 불꽃 세기
-    let throttle = 0;
-    if (l.phase === 'ignition') throttle = .35 + .65 * l.progress;
-    else if (l.phase === 'ascent') throttle = 1.0;
-    else if (l.phase === 'space') throttle = Math.max(0, .55 * (1 - l.progress * 1.4));
-    else if (l.phase === 'landing') throttle = (.5 + .8 * l.progress) * (l.progress > .93 ? Math.max(0, (1 - l.progress) / .07) : 1);
-    cur.throttle = throttle;
-    flame.visible = throttle > .02;
-    // 땅(발사대 받침대·착륙 패드)에 닿아 있으면 불꽃이 지면 아래로 묻히지 않게 짧고 밝게 압축한다.
-    const onPad = l.phase === 'ignition' || (l.phase === 'landing' && l.progress > .72) || (l.phase === 'done' && l.progress < .2);
-    if (flame.visible) {
-      const flick = .92 + .08 * Math.sin(clk * 41) + .05 * Math.sin(clk * 67);
-      if (onPad) {
-        // 패드 받침대(높이 1.6m) 위로 불길이 둥글게 퍼진 모습 — 부스터 반지름(2.2m)보다 넓게.
-        flame.scale.set(2.5 + throttle * .5, .16 + throttle * .08, 2.5 + throttle * .5);
-        flameCore.scale.set(throttle * flick * 1.5, .12 + throttle * .07, throttle * flick * 1.5);
-        flame.position.y = 3.4;
-      } else {
-        flame.scale.set(.75 + throttle * .4, throttle * flick * (l.phase === 'landing' ? .7 : 1.15), .75 + throttle * .4);
-        flameCore.scale.set(throttle * flick, throttle * flick * 1.1, throttle * flick);
-        flame.position.y = 1.1;
+    if (!rockets.length) return;
+    const tau = [rocketTau(clk, 0), rocketTau(clk, 1)];
+    let smokePower = 0, sx = R.LAUNCH[0], sz = R.LAUNCH[1];
+    let burstOn = false, bth = 0, bx = R.LAUNCH[0], bz = R.LAUNCH[1];
+    for (let k = 0; k < 2; k++) {
+      const rk = rockets[k], t = tau[k];
+      const bp = boosterPose(t), sp = shipPose(t, k);
+      rk.booster.position.set(bp.x, bp.y, bp.z);
+      rk.booster.rotation.z = bp.flip;
+      const fins = rk.booster.userData.fins;
+      for (let i = 0; i < fins.length; i++) {
+        const fg = fins[i], a = fg.userData.rest;
+        fg.scale.setScalar(.35 + .65 * bp.fins);
+        fg.position.set(Math.sin(a) * (2.02 + .42 * bp.fins), 33.1, Math.cos(a) * (2.02 + .42 * bp.fins));
       }
+      rk.ship.position.set(sp.x, sp.y, sp.z);
+      rk.ship.rotation.x = sp.tilt;
+      const flick = .92 + .08 * Math.sin(clk * 41 + k) + .05 * Math.sin(clk * 67);
+      setFlame(rk.bFlame, bp.flame, flick, 1.0);
+      setFlame(rk.sFlame, sp.flame, flick, 0.72);
+      rk.booster.userData.blob.visible = bp.y < 5;
+      rk.ship.userData.blob.visible = sp.y < 5;
+      // 연기·섬광 기회 — 점화·이륙 초반(발사대) · 착륙 직전(착륙장)
+      if (t >= 2.5 && t < 11) {
+        const p = t < 5 ? .5 + .5 * (t - 2.5) / 2.5 : Math.max(0, 1 - (t - 5) / 6);
+        if (p > smokePower) { smokePower = p; sx = R.LAUNCH[0]; sz = R.LAUNCH[1]; }
+      }
+      if (t >= 113.5 && t < 119) {
+        const p = t < 117 ? .5 + .5 * (t - 113.5) / 3.5 : Math.max(0, 1 - (t - 117) / 2) * .6;
+        if (p > smokePower) { smokePower = p; sx = R.LANDING[0]; sz = R.LANDING[1]; }
+      }
+      if (t >= 2.5 && t < 7) { bth = Math.max(bth, t < 5 ? .35 + .65 * (t - 2.5) / 2.5 : 1 - (t - 5) / 2); burstOn = true; bx = R.LAUNCH[0]; bz = R.LAUNCH[1]; }
+      if (t >= 114 && t < 117.6) { bth = Math.max(bth, .5 + .5 * (t - 114) / 3.6); burstOn = true; bx = R.LANDING[0]; bz = R.LANDING[1]; }
     }
-    // 지면 화염 섬광 — 점화(발사대) · 역추진 착륙(착륙장)
-    const burstOn = onPad && throttle > .05;
+    // ② 메카질라 젓가락 팔 · 캐리지
+    const ka = armRocket(clk), ap = armPose(tau[ka]);
+    for (let i = 0; i < arms.length; i++) {
+      const a = arms[i];
+      a.piv.position.set(a.tx + a.nx * 3.25 + a.px * a.sgn * 2.8, ap.y, a.tz + a.nz * 3.25 + a.pz * a.sgn * 2.8);
+      a.arm.rotation.y = a.sgn * ap.open;
+    }
+    carriage.position.set(arms[0].tx + arms[0].nx * 3.45, ap.y, arms[0].tz + arms[0].nz * 3.45);
+    // ③ 지면 화염 섬광
     burst.visible = burstOn;
     if (burstOn) {
-      const at = l.phase === 'ignition' ? R.LAUNCH : R.LANDING;
-      const bs = 4.2 + throttle * 3.0 + .35 * Math.sin(clk * 37);
-      burst.position.set(at[0], 1.1, at[1]);
+      const bs = 4.2 + bth * 3.0 + .35 * Math.sin(clk * 37);
+      burst.position.set(bx, 1.1, bz);
       burst.scale.set(bs, bs * .5, bs);
-      burst.material.opacity = .38 + throttle * .34;
+      burst.material.opacity = .34 + bth * .32;
     }
-    // 연기 — 점화·상승 초반(발사대) · 착륙 직전(착륙장)
-    let smokePower = 0, sx = p[0], sz = p[2], baseY = p[1];
-    if (l.phase === 'ignition') { smokePower = .4 + .6 * l.progress; sx = R.LAUNCH[0]; sz = R.LAUNCH[1]; baseY = 0; }
-    else if (l.phase === 'ascent' && l.progress < .5) { smokePower = 1 - l.progress * 2; sx = R.LAUNCH[0]; sz = R.LAUNCH[1]; baseY = 0; }
-    else if (l.phase === 'landing') { smokePower = .4 + .6 * l.progress; sx = R.LANDING[0]; sz = R.LANDING[1]; baseY = 0; }
-    else if (l.phase === 'done' && l.progress < .6) { smokePower = .5 * (1 - l.progress / .6); sx = R.LANDING[0]; sz = R.LANDING[1]; baseY = 0; }
+    // ④ 연기 — 점화·상승 초반(발사대) · 착륙 직전(착륙장)
     smoke.visible = smokePower > .02;
     if (smoke.visible) {
       for (let i = 0; i < smokePuffs.length; i++) {
         const pf = smokePuffs[i];
         const prog = (clk * .22 + pf.ph) % 1;
         const rad = pf.r0 * (0.6 + prog * 1.5) * (0.5 + smokePower * .8);
-        pf.m.position.set(sx + Math.sin(pf.a) * rad, baseY + 1.2 + prog * (5 + pf.up) * smokePower + pf.up * .4, sz + Math.cos(pf.a) * rad);
+        pf.m.position.set(sx + Math.sin(pf.a) * rad, 1.2 + prog * (5 + pf.up) * smokePower + pf.up * .4, sz + Math.cos(pf.a) * rad);
         const sc = (1.6 + prog * 4.2) * (0.5 + smokePower * .8);
         pf.m.scale.set(sc, sc * .82, sc);
         pf.m.visible = prog < .92;
         pf.m.material.opacity = (pf.m.material === smokePuffs[0].m.material ? .46 : .34) * (1 - prog) * smokePower;
       }
-      smoke.position.set(0, 0, 0);
     }
-    // 빔(점화~상공) · 우주 연결 고리(space)
-    const beamOn = l.phase === 'ignition' || l.phase === 'ascent' || l.phase === 'space';
-    beam.visible = beamOn;
-    if (beamOn) {
-      const k = l.phase === 'ignition' ? l.progress : (l.phase === 'ascent' ? 1 : 1 - l.progress);
-      beam.material.opacity = .12 + .16 * k;
-      beam.position.x = R.LAUNCH[0]; beam.position.z = R.LAUNCH[1];
-    }
-    halo.visible = l.phase === 'space' || (l.phase === 'descent' && l.progress < .25);
-    if (halo.visible) {
-      halo.position.set(p[0], Math.max(p[1] + 26, 620), p[2]);
-      halo.rotation.y = clk * .8;
-      const pulse = 1 + .08 * Math.sin(clk * 6);
-      halo.scale.setScalar(pulse);
-      halo.children[0].rotation.z = clk * 1.1;
-      halo.children[1].rotation.z = -clk * 1.7;
-    }
+    cur.clk = clk;
+    const wk = watchRocket(clk), bp0 = boosterPose(tau[wk]), sp0 = shipPose(tau[wk], wk);
+    cur.phase = (bp0.phase === 'caught' || bp0.phase === 'lowered' || bp0.phase === 'boostback' || bp0.phase === 'descent' || bp0.phase === 'pad') ? bp0.phase : sp0.phase;
+    cur.throttle = bp0.flame; cur.x = bp0.x; cur.y = bp0.y; cur.z = bp0.z;
+    if (M.updateMonks) M.updateMonks(clk);
   }
   function updateGondola(clk) {
     for (let k = 0; k < cabins.length; k++) {
@@ -2051,24 +2436,59 @@
     if (!w) return;
     if (lastClock !== w.clock) { elapsed = 0; lastClock = w.clock; }
     elapsed = Math.min(.6, elapsed + Math.min(Math.max(dt || 0, 0), .1));
-    const clk = lastClock + elapsed;
+    const clk = timeOverride !== null ? timeOverride : lastClock + elapsed;
     updateRocket(clk, dt);
     updateGondola(clk);
     updateAirplanes(clk, dt);
+    // v5.9.9 — 궤도 별무리·후광: 카메라가 거주지 근처 높이(로켓 탑승 상승~우주 시점)일 때만 켠다
+    const cam = M.camera;
+    if (stars && cam) {
+      const near = Math.hypot(cam.position.x - HAB[0], cam.position.y - HAB[1], cam.position.z - HAB[2]) < 780;
+      const on = cam.position.y > 230 && near;
+      stars.visible = on;
+      if (starsHalo) { starsHalo.visible = on; if (on) starsHalo.scale.setScalar(1 + .02 * Math.sin(clk * 1.6)); }
+    }
   }
 
-  /** 검사용 — 지금 로켓 상태(발사 단계·위치·불꽃). */
+  /** 검사·탑승용 — 지금 스타쉽 사이클 상태(관람 로켓·탑승 로켓·도킹 중 상단·젓가락). */
   M.rocketState = function () {
-    return { clk: cur.clk, phase: cur.phase, progress: cur.progress, throttle: cur.throttle, x: cur.x, y: cur.y, z: cur.z };
+    const clk = cur.clk;
+    const t = [rocketTau(clk, 0), rocketTau(clk, 1)];
+    const wk = watchRocket(clk), rk = rideRocket(clk);
+    const bp = boosterPose(t[wk]), sp = shipPose(t[wk], wk);
+    const rsp = shipPose(t[rk], rk), rbp = boosterPose(t[rk]);
+    let docked = -1;
+    for (let k = 0; k < 2; k++) { if (shipPose(t[k], k).phase === 'docked') docked = k; }
+    const phase = (bp.phase === 'caught' || bp.phase === 'lowered' || bp.phase === 'boostback' || bp.phase === 'descent' || bp.phase === 'pad') ? bp.phase : sp.phase;
+    return {
+      clk: clk, tau: t, watchK: wk, rideK: rk, phase: phase, label: PHASE_LABEL[phase] || phase, progress: 0, throttle: rbp.flame,
+      x: bp.x, y: bp.y, z: bp.z,
+      ship: { x: rsp.x, y: rsp.y, z: rsp.z, tilt: rsp.tilt, flame: rsp.flame, phase: rsp.phase, k: rk },
+      booster: { x: bp.x, y: bp.y, z: bp.z, flip: bp.flip, flame: bp.flame, fins: bp.fins, phase: bp.phase, k: wk },
+      watchShip: { x: sp.x, y: sp.y, z: sp.z, tilt: sp.tilt, flame: sp.flame, phase: sp.phase, k: wk },
+      arms: armPose(t[armRocket(clk)]), docked: docked, untilNext: untilNextLaunch(clk)
+    };
   };
-  M.rocketPoseAt = function (clk) { const p = rocketPose(clk); return { x: p[0], y: p[1], z: p[2], phase: launchState(clk).phase, tilt: rocketTilt(clk) }; };
+  M.rocketPoseAt = function (clk) {
+    const k = watchRocket(clk), bp = boosterPose(rocketTau(clk, k)), sp = shipPose(rocketTau(clk, k), k);
+    return { x: bp.x, y: bp.y, z: bp.z, phase: sp.phase, tilt: bp.flip, ship: sp, booster: bp };
+  };
+  M.rocketSetTime = function (t) { timeOverride = (t === null || t === undefined) ? null : t; if (timeOverride !== null) updateRocket(timeOverride, 0); return timeOverride; };
   M.rocket = R;
-  R.launchState = launchState; R.rocketPose = rocketPose; R.gondolaPose = gondolaPose; R.gondolaY = gondolaY; R.rocketHome = rocketHome; R.isLand = isLand;
+  R.rocketTau = rocketTau; R.shipPose = shipPose; R.boosterPose = boosterPose; R.armPose = armPose; R.armRocket = armRocket;
+  R.rideRocket = rideRocket; R.watchRocket = watchRocket; R.untilNextLaunch = untilNextLaunch; R.lanePoint = lanePoint;
+  R.gondolaPose = gondolaPose; R.gondolaY = gondolaY; R.rocketHome = rocketHome; R.isLand = isLand;
   // v5.8.2 — 에코 헥사 콜로니 검사용 접근점(화면 동작에는 쓰지 않는다)
   R.rocketDoor = rocketDoor; R.homeAngle = homeAngle; R.podAngle = podAngle; R.podCenter = podCenter;
   R.greenhouseCenter = greenhouseCenter; R.hubHouseCenter = hubHouseCenter; R.hubHouseAngle = hubHouseAngle;
   R.flankRocketPos = flankRocketPos; R.fountainPos = fountainPos; R.colonyBlocked = colonyBlocked; R.hexPoints = hexPoints;
-  M.rocketParts = { booster: function () { return booster; }, flame: function () { return flame; }, smoke: function () { return smoke; }, beam: function () { return beam; }, halo: function () { return halo; } };
+  M.rocketParts = {
+    booster: function () { return rockets[0] && rockets[0].booster; },
+    boosterAt: function (k) { return rockets[k] && rockets[k].booster; },
+    shipAt: function (k) { return rockets[k] && rockets[k].ship; },
+    ships: function () { return rockets.map(function (r) { return r.ship; }); },
+    smoke: function () { return smoke; }, stars: function () { return stars; }, arms: function () { return arms; }
+  };
   M.buildRocket = buildRocket;
   M.rocketFrame = rocketFrame;
   // v5.9.7 — ✈️ 하늘공항 검사용 접근점(화면 동작에는 쓰지 않는다)

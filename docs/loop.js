@@ -80,23 +80,30 @@
       ['하차',()=>{busRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
     ],busNote(k));
   }
-  // v5.8.0 — 🚀 로켓 탑승 시점: '발사대'(지상에서 올려다보기) / '상공'(로켓과 함께 하늘로)
-  function rocketPhaseLabel(p){
-    return {idle:'대기',countdown:'카운트다운',ignition:'점화',ascent:'상승',space:'상공·우주',descent:'하강',landing:'역추진 착륙',done:'착륙 완료'}[p]||p;
-  }
+  // v5.8.0 — 🚀 스타쉽 탑승 시점 · v5.9.9 — 3시점: 발사대·캐치 관람 / 로켓 1인칭 탑승(상승→우주 도킹) / 우주 거주지 전망
+  const ROCKET_VIEWS=['발사대','탑승','우주'];
+  const ROCKET_PHASES={countdown:'카운트다운',ignition:'점화',ascent:'상승',boostback:'2단 분리·역추진',descent:'하강',caught:'젓가락 캐치',lowered:'발사대 하강',pad:'발사대 대기',docking:'우주 도킹 상승',docked:'우주 거주지 도킹',departure:'도킹 출발',landing:'역추진 착륙',landed:'착륙 완료'};
   function rocketNote(){
     const s=M.rocketState?M.rocketState():null; if(!s) return '';
+    let head='🚀 '+(ROCKET_PHASES[s.phase]||s.phase);
+    if(rocketRide===1 && s.ship) head='🚀 '+(ROCKET_PHASES[s.ship.phase]||s.ship.phase);
+    else if(rocketRide===2) head='🛸 우주 거주지 · '+(s.docked>=0?(s.docked+1)+'호 스타쉽 도킹 중':'스타쉽 접근 중');
     let t='';
-    const l=M.rocket&&M.rocket.launchState?M.rocket.launchState(s.clk):null;
-    if(s.phase==='countdown'&&l) t=' · T−'+Math.ceil(l.untilIgnition)+'초';
-    else if(s.phase==='idle'&&l) t=' · 다음 발사까지 '+Math.floor(l.untilIgnition/60)+'분 '+Math.floor(l.untilIgnition%60)+'초';
-    return '🚀 '+rocketPhaseLabel(s.phase)+t+' · 하루 1회 재사용 로켓 · 수익 1억 원 → 250명 균등 배당(1인당 40만 원)';
+    if(s.untilNext!==undefined) t=' · 다음 발사 '+Math.ceil(s.untilNext)+'초';
+    const dk=(rocketRide!==2 && s.docked>=0)?' · '+(s.docked+1)+'호 도킹 중':'';
+    return head+t+dk+' · 스타쉽 2기 120초 연속 사이클 · 하루 1억 원 → 300명 균등 배당(1인당 333,333원)';
   }
   function boardRocket(mode,cam){
-    if(rocketRide<0){ remember(cam); yaw=0; pitch=0; }
-    ride=-1;busRide=-1;gondolaRide=-1;planeRide=-1;rocketRide=(mode===1?1:0);
-    controls('🚀 재사용 로켓 · '+(rocketRide===0?'발사대':'상공')+' 시점',[
-      ['발사대',()=>boardRocket(0)],['상공',()=>boardRocket(1)],
+    const m=Math.max(0,Math.min(2,mode|0));
+    if(rocketRide<0){ remember(cam); }
+    if(rocketRide!==m){
+      if(m===2){ yaw=-2.05; pitch=-.02; }   // 우주 거주지 — 도킹 베이 쪽에서 돔을 바라본다
+      else if(m===1){ yaw=.42; pitch=.02; }  // 로켓 탑승 — 뒤·옆에서 스타쉽을 따라간다
+      else { yaw=0; pitch=0; }
+    }
+    ride=-1;busRide=-1;gondolaRide=-1;planeRide=-1;rocketRide=m;
+    controls('🚀 스타쉽 · '+ROCKET_VIEWS[m]+' 시점',[
+      ['발사대',()=>boardRocket(0,cam)],['탑승',()=>boardRocket(1,cam)],['우주',()=>boardRocket(2,cam)],
       ['하차',()=>{rocketRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
     ],rocketNote());
   }
@@ -145,7 +152,7 @@
     if(choice===undefined)for(const p of platforms)test(p.g,p.w,p.h,p.l,p);
     if(choice===undefined){if(panel)panel.style.display='none';return false;}
     if(choice===200){
-      controls('🚀 재사용 로켓',[['탑승',()=>boardRocket(0,cam)],['닫기',()=>panel.style.display='none']],rocketNote());
+      controls('🚀 스타쉽 · 메카질라',[['관람',()=>boardRocket(0,cam)],['탑승',()=>boardRocket(1,cam)],['우주 거주지',()=>boardRocket(2,cam)],['닫기',()=>panel.style.display='none']],rocketNote());
       return true;
     }
     // v5.9.8 — ✈️ 하늘공항 여객기 탑승
@@ -369,6 +376,10 @@
       if(name==='hub'){Object.assign(cam,{tx:890,tz:590,ty:6,dist:270,az:-0.62,el:.6});return true;}
       if(name==='airport'){Object.assign(cam,{tx:1490,tz:-88,ty:8,dist:290,az:-0.62,el:.58});return true;}
       if(name==='district'){Object.assign(cam,{tx:1200,tz:600,ty:4,dist:235,az:-0.52,el:.58});return true;}
+      // v5.9.9 — 🚀 스타쉽 3시점 · 🛸 우주 거주지
+      if(name==='rocketWatch'||name==='starship'){boardRocket(0,cam);return true;}
+      if(name==='rocketRide'||name==='starshipRide'){boardRocket(1,cam);return true;}
+      if(name==='spaceHab'||name==='orbitHab'){boardRocket(2,cam);return true;}
       // v5.8.0 — 🚀 로켓 마을 시점들
       if(name==='rocket'){Object.assign(cam,{tx:1186,tz:-45,ty:6,dist:255,az:-0.55,el:.62});return true;}
       if(name==='rocketVillage'){Object.assign(cam,{tx:1128,tz:36,ty:4,dist:215,az:-0.42,el:.56});return true;}
@@ -381,7 +392,7 @@
     active:()=>ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0,
     vehicleGroups:()=>[].concat.apply([], trains.concat(typeof express!=='undefined'?express:[])),
     // v5.7.2 — 버스 실내 탑승은 좌우로 더 넓게(세로 78°) — 대시보드·핸들·양쪽 기둥이 한 화면에 들어온다.
-    fov:()=>busRide>=0?78:(rocketRide===1?70:(planeRide>=0?72:68)),
+    fov:()=>busRide>=0?78:(rocketRide===1?70:(rocketRide===2?66:(planeRide>=0?72:68))),
     // v5.8.0 — 1인칭 탑승(버스·열차·곤돌라·로켓)은 좌우(dx)·상하(dy) 드래그가 모두 반전이다.
     //  (손가락으로 화면을 직접 잡고 미는 방향대로 둘러본다 — 3인칭 오빗은 pet3d.js 에서 그대로 유지)
     drag(dx,dy){yaw+=dx*.007;pitch=Math.max(-.54,Math.min(.38,pitch-dy*.004));},
@@ -415,19 +426,36 @@
         camera.lookAt(camera.position.clone().add(new V(Math.sin(a),Math.tan(pitch),Math.cos(a))));
         return;
       }
-      // v5.8.0 — 🚀 로켓 1인칭 시점: 발사대(지상에서 올려다보기) · 상공(로켓과 함께 하늘로)
+      // v5.9.9 — 🚀 스타쉽 3시점: 0 발사대·캐치 관람 · 1 로켓 1인칭 탑승(상승→도킹) · 2 우주 거주지 전망
+      //  모두 좌우(dx)·상하(dy) 드래그 반전으로 둘러본다(손가락으로 화면을 잡고 미는 방향대로).
       if(rocketRide>=0 && M.rocket && M.rocketState){
         const s=M.rocketState(), R=M.rocket;
         if(rocketRide===0){
-          const px=R.LAUNCH[0]-27, py=6.5, pz=R.LAUNCH[1]+25;
+          // 발사대 남서쪽 관람석 — 패드·메카질라 타워·스타쉽을 함께 올려다본다
+          const px=R.LAUNCH[0]-47, py=10, pz=R.LAUNCH[1]+62;
+          const w=s.watchShip, b=s.booster;
+          const launch=b.phase==='countdown'||b.phase==='ignition'||b.phase==='ascent';
+          const tx=launch?R.LAUNCH[0]:b.x;
+          const ty=launch?Math.min(118, 26+b.y*.60+w.y*.10):b.y+10;
+          const tz=launch?R.LAUNCH[1]:b.z;
+          const dx=tx-px, dy=ty-py, dz=tz-pz;
+          const a0=Math.atan2(dx,dz)+yaw, d=Math.hypot(dx,dz), p0=Math.atan2(dy,d)+pitch;
           camera.position.set(px,py,pz);
-          const tx=s.x-px, ty=(s.y+16)-py, tz=s.z-pz;
-          const a0=Math.atan2(tx,tz)+yaw, d=Math.hypot(tx,tz), p0=Math.atan2(ty,d)+pitch;
           camera.lookAt(px+Math.sin(a0)*Math.cos(p0)*10, py+Math.sin(p0)*10, pz+Math.cos(a0)*Math.cos(p0)*10);
+        }else if(rocketRide===1){
+          // 로켓 1인칭 탑승 — 스타쉽 상단을 뒤·위에서 따라가며 시선을 둘러본다
+          const sh=s.ship, cy=sh.y+17, dist=44;
+          const el=Math.max(-.5,Math.min(1.15,.30-pitch));
+          const az=yaw+Math.PI;
+          camera.position.set(sh.x+Math.sin(az)*Math.cos(el)*dist, cy+Math.sin(el)*dist, sh.z+Math.cos(az)*Math.cos(el)*dist);
+          camera.lookAt(sh.x, cy+2, sh.z);
         }else{
-          camera.position.set(s.x, s.y+34, s.z);
-          const p=-0.40+pitch, a=yaw;
-          camera.lookAt(s.x+Math.sin(a)*Math.cos(p)*10, s.y+34+Math.sin(p)*10, s.z+Math.cos(a)*Math.cos(p)*10);
+          // 우주 거주지 전망 — 유리 돔 콜로니·도킹한 스타쉽·저 아래 마을을 내려다본다
+          const H=R.HAB, cx=H[0], cy=H[1]+4, cz=H[2], dist=190;
+          const el=Math.max(-.12,Math.min(1.15,.24-pitch));
+          const az=-yaw;
+          camera.position.set(cx+Math.sin(az)*Math.cos(el)*dist, cy+Math.sin(el)*dist, cz+Math.cos(az)*Math.cos(el)*dist);
+          camera.lookAt(cx, cy-10, cz);
         }
         return;
       }

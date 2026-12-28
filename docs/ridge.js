@@ -687,6 +687,102 @@
       if(t>=1){const ids=trip.ids;trip=null;finish(ids[0]);}
     };
   }
+  // ──────────────── v5.9.9 — 🙏 수덕사 지킴이 스님 로봇 3기 ────────────────
+  //  · 주지 스님 1기(금빛 가사) — 대웅전 앞 삼층석탑 마당을 조용히 돈다.
+  //  · 수행 로봇 2기(회색 승복) — 금강보탑 마당 · 사천왕문 앞에서 방문객을 맞이한다.
+  //  · 수덕사 로컬 좌표(x_t, y_t, z_t) → 세계: x = 80 + 150√5 − z_t, z = 380 + x_t, y = y_t.
+  //  · 가벼운 리그(하체 1메시 · 상체 1메시 · 공유 blobShadow) · castShadow=false · 300마리 경제/저장과 무관.
+  const templeOriginX = 80 + 150 * span, templeOriginZ = centerZ;
+  const monks = [];
+  const MONK_LINES = ['어서 오세요, 평안한 하루 되세요', '산사 바람이 맑네요', '잠시 쉬었다 가세요'];
+  function makeMonk(kind) {
+    // kind 0 = 주지(금빛 가사) · 1·2 = 수행(회색 승복)
+    const g = group(M.actors, 0, 0, 0, 0);
+    const ROBE = kind === 0 ? 0x8d9199 : 0x9a9fa6, ROBE2 = kind === 0 ? 0x7b8088 : 0x878c93, SKIN = 0xdfe4e8, DARKM = 0x39434d;
+    // 하체 — 승복 치마(아래가 넓은 원뿐대) + 고무발
+    cyl(g, .36, .66, 1.18, ROBE2, 0, .59, 0, { seg: 12 });
+    cyl(g, .67, .68, .12, DARKM, 0, .06, 0, { seg: 12, shadow: false });
+    box(g, .26, .12, .44, DARKM, -.18, .05, .16, { shadow: false });
+    box(g, .26, .12, .44, DARKM, .18, .05, .16, { shadow: false });
+    M.bakeRig(g, []);
+    // 상체(허리 피봇) — 합장·절하기용
+    const up = group(g, 0, 1.12, 0, 0);
+    M.rbox(up, .78, .66, .52, .16, ROBE, 0, .3, 0);
+    if (kind === 0) {
+      // 주지 — 주황·금빛 가사 띠를 왼쪽 어깨에서 오른쪽 허리로 + 합장한 손 + 염주
+      box(up, .22, .86, .06, 0xe8a23a, .1, .28, .29, { rz: .62, shadow: false });
+      box(up, .44, .26, .54, 0xf0b24a, -.2, .5, 0, { rz: .12, shadow: false });
+      box(up, .18, .3, .58, 0xf6c65c, -.35, .45, 0, { shadow: false });
+      M.sph(up, .14, SKIN, -.08, .22, .42, { wseg: 8, hseg: 6, shadow: false });
+      M.sph(up, .14, SKIN, .08, .22, .42, { wseg: 8, hseg: 6, shadow: false });
+      const bd = new T.Mesh(new T.TorusGeometry(.19, .05, 5, 12), M.mat(0x7a4a26, { rough: .7 }));
+      bd.position.set(0, .06, .44); bd.rotation.x = 1.15; bd.castShadow = false; up.add(bd);
+    } else {
+      // 수행 — 회색 승복 + 허리띠 + 갈색 염주
+      box(up, .8, .14, .54, 0x6a7078, 0, .02, 0, { shadow: false });
+      const bd = new T.Mesh(new T.TorusGeometry(.24, .05, 5, 14), M.mat(0x8a5a33, { rough: .7 }));
+      bd.position.set(0, .33, .30); bd.rotation.x = 1.2; bd.castShadow = false; up.add(bd);
+      M.sph(up, .13, SKIN, -.1, .24, .34, { wseg: 8, hseg: 6, shadow: false });
+      M.sph(up, .13, SKIN, .1, .24, .34, { wseg: 8, hseg: 6, shadow: false });
+    }
+    // 소매 2 + 매끈한 회색 로봇 머리 + 얼굴 창· 반짝이는 눈 + 이마 붉은 점
+    for (const sx of [-1, 1]) box(up, .2, .6, .24, ROBE, sx * .48, .24, .04, { rz: sx * .16, shadow: false });
+    M.sph(up, .34, SKIN, 0, .94, 0, { wseg: 14, hseg: 10 });
+    box(up, .42, .16, .08, DARKM, 0, .96, .31, { shadow: false });
+    for (const sx of [-1, 1]) M.sph(up, .055, 0x7fe8ff, sx * .11, .97, .35, { wseg: 6, hseg: 4, shadow: false });
+    M.sph(up, .045, 0xb23a2e, 0, 1.13, .29, { wseg: 6, hseg: 4, shadow: false });
+    M.bakeRig(up, []);
+    M.noShadowCast(g); M.noShadowCast(up);
+    M.blobShadow(g, 1.7, 1.7, .05);
+    // 인사 말풍선 — 평소에 감춰 두고 가끔 띄운다
+    const bubble = M.labelSprite(MONK_LINES[kind], 5.2, { bg: 'rgba(255,250,236,0.94)', color: '#4a3a20', border: 'rgba(190,150,80,0.6)', px: 92 });
+    bubble.position.set(0, 3.5, 0); bubble.visible = false;
+    g.add(bubble);
+    g.userData = { up: up, bubble: bubble, kind: kind, phase: kind * 0.42 };
+    M.actors.add(g);
+    monks.push(g);
+    return g;
+  }
+  function buildMonks() {
+    monks.length = 0; M.monks = monks;
+    // 0) 주지 — 삼층석탑 마당(상단 · T_L3 = 2.85) 타원 산책: 로컬 중심(0, −5.6) rx 3.7 · rz 3.5
+    makeMonk(0).userData.path = { type: 'ellipse', cx: 0, cz: -5.6, rx: 3.7, rz: 3.5, y: T_L3, w: 0.16 };
+    // 1) 수행 — 금강보탑 마당(중단 · T_L2 = 1.40): 로컬 중심(0, 12.6) rx 3.1 · rz 2.7
+    makeMonk(1).userData.path = { type: 'ellipse', cx: 0, cz: 12.6, rx: 3.1, rz: 2.7, y: T_L2, w: -0.20 };
+    // 2) 수행 — 사천왕문 앞(하단 · BASE = 0.375): 로컬 z 39.4 · x −3.3..3.3 왕복
+    makeMonk(2).userData.path = { type: 'line', z: 39.4, x0: -3.3, x1: 3.3, y: 0.375, w: 0.30 };
+  }
+  /** 스님 로봇 3기 — 걷기 · 가끔 합장 절 · 가끔 한국어 인사 말풍선 (매 프레임 · 시계 식) */
+  M.updateMonks = function (clk) {
+    if (!monks.length) return;
+    for (let i = 0; i < monks.length; i++) {
+      const g = monks[i], u = g.userData, p = u.path, ph = u.phase;
+      let xt, zt, vx, vz;
+      if (p.type === 'ellipse') {
+        const a = clk * p.w + ph;
+        xt = p.cx + Math.sin(a) * p.rx; zt = p.cz + Math.cos(a) * p.rz;
+        vx = Math.cos(a) * p.rx * (p.w < 0 ? -1 : 1); vz = -Math.sin(a) * p.rz * (p.w < 0 ? -1 : 1);
+      } else {
+        const tt = ((clk * Math.abs(p.w) + ph) % 2 + 2) % 2;
+        const s = tt < 1 ? tt : 2 - tt;
+        xt = p.x0 + (p.x1 - p.x0) * s; zt = p.z;
+        vx = (tt < 1 ? 1 : -1) * (p.w < 0 ? -1 : 1); vz = 0;
+      }
+      // 수덕사 로컬 → 세계(수덕사 그룹은 y=0 바닥 · 축척 상쇠)
+      const wx = templeOriginX - zt, wz = templeOriginZ + xt;
+      const bob = Math.abs(Math.sin(clk * 3.4 + ph)) * .06;
+      g.position.set(wx, p.y + bob, wz);
+      // 로컬 속도(vx, vz) → 세계 방향(−vz, vx)
+      g.rotation.y = Math.atan2(-vz, vx);
+      // 합장 절 — 가끔 상체를 숙인다
+      const bow = Math.max(0, Math.sin((clk + ph * 3) * 0.9));
+      u.up.rotation.x = bow > .86 ? (bow - .86) / .14 * .42 : 0;
+      // 인사 말풍선 — 15초마다 5.5초 동안
+      const bt = ((clk + ph * 4.7) % 15 + 15) % 15;
+      u.bubble.visible = bt < 5.5;
+      u.bubble.position.y = 3.5 + bob + .35 * Math.sin(clk * 2.1);
+    }
+  };
   M.buildRidge=function(){
     root=group(M.far,80,0,centerZ,pi);
     root.scale.set(span,rise,span);
@@ -697,6 +793,7 @@
     trail([[-65,81],[-103,79],[-119,51],[-115,15],[-122,1],[-127,0]],1.35);
 
     cathedral();chapel();temple();cable();
+    buildMonks();
     const top=group(root,0,61,0,0);
     naturalScale(top);
     cyl(top,4.2,4.5,.58,0xb88858,0,.33,0,{seg:12});

@@ -1649,6 +1649,367 @@
     M.textPlane(parent, ['🏦 금융허브', 'Financial Hub'], 7.4, 964, 4.1, 462, { color: '#fff', bg: '#123248', px: 84 });
   }
 
+  // ════════════════════════════════════════════════════════════════════════════════════════
+  // v5.9.13 — 🗽 맨해튼 100동: 금융허브 순환도로 둘레 「바둑판 애비뉴」 스카이라인 (InstancedMesh)
+  //  · 기존 금융허브 마천루 6동(센트럴파크 안)은 그대로 두고, 그 바깥 빈 들판에 마천루 96동을 더 세운다
+  //    (합계 102동 · 높이 22~174m): ① 북동 애비뉴(주 무대 — 맨해튼 미드타운, 46동) ② 북서 들판·외곽 철도 밖(24동)
+  //    ③ 달빛 정원 마을 동쪽 강변(10동) ④ 서쪽 강 건너 강변 반도(16동).
+  //  · 겹침 0: 순환도로 바깥(r 146+α) · 금융허브 중앙역 호(r 130~190 · 각 ±0.46rad) · 외곽 철도(중심선 11.5m+α) ·
+  //    달빛 정원 마을(r 106+α) · 하늘공항·로켓 마을 부지 · 강/호수(MV.inWater 4m+α) · 허브 연결 도로 3개 ·
+  //    4차선 대순환 버스길 · 바깥 언덕(타원 1+α) · 입구 카페 대로(x 1022~1124 · z 550~618) 를 모두 피해 판정한다.
+  //  · 공용 창문 격자 캔버스 텍스처(6칸×6층 타일): 낮에는 청회색 유리 커튼월(map)이 반짝이고, 밤(🌙 야경 모드 —
+  //    PetApp.setNightMode)에는 emissiveMap 이 켜져 따뜻한 노랑·시안 창문 불빛 + 청록/하양 네온 첨탑·옥상 조명이 빛난다.
+  //  · 드로우콜: 창문 커튼월 상자 + 사선 유리 왕관(그림자 포함 +4) · 처마·기단·옥상(trim 상자) 1 · 첨탑·안테나(cone) 1 ·
+  //    네온 띠(상자) 1 · 네온 첨탑 소매(cone) 1 · 빨간 항공 장애등(구) 1 · 대로 바닥(평면) 1 = 10콜 이하
+  //    (모두 map 이 있는 재질이라 bakeStatic 이 합치지 않고 InstancedMesh 그대로 남는다 — 밤 조명을 직접 끄고 켠다).
+  // ════════════════════════════════════════════════════════════════════════════════════════
+  function buildManhattan(parent) {
+    const HUX = HUB.x, HUZ = HUB.z;                 // 금융허브 중심 (890,590)
+    const rnd = seededRnd(20270113);
+    // ── 1) 기존 시설 장애물 표본 ────────────────────────────────────────────────────────────
+    const rail = M.loop.pathSamples(1600);
+    const bus = M.busRouteInfo, busPts = [];
+    for (let i = 0; i < 600; i++) { const bp = bus.at(i / 600 * bus.len); busPts.push([bp[0], bp[2]]); }
+    const hills = M.buildHills ? M.buildHills() : [];
+    const hRoads = HUB_ROADS || [];
+    function dSeg(px, pz, ax, az, bx, bz) {
+      const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1e-9;
+      let t = ((px - ax) * dx + (pz - az) * dz) / L2; t = t < 0 ? 0 : (t > 1 ? 1 : t);
+      return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+    }
+    function nearPts(pts, x, z) {
+      let m = 1e18;
+      for (let i = 0; i < pts.length; i++) { const dx = x - pts[i][0], dz = z - pts[i][1], d = dx * dx + dz * dz; if (d < m) m = d; }
+      return Math.sqrt(m);
+    }
+    function hillD(h, x, z) {
+      const dx = x - h.x, dz = z - h.z, c = Math.cos(-h.ang), s = Math.sin(-h.ang);
+      const lx = dx * c - dz * s, lz = dx * s + dz * c;
+      const nx = lx / h.R, nz = lz / h.r2;
+      return Math.sqrt(nx * nx + nz * nz);
+    }
+    const ST_TH = Math.atan2(817.65 - HUX, 460.57 - HUZ);   // 금융허브 중앙역 호의 중심 방위
+    function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= tau; while (d < -Math.PI) d += tau; return d; }
+    // 막힌 이유(문자열) 또는 null. rad = 건물 반지름(반대각) + 여유.
+    function blocked(x, z, rad) {
+      const dx = x - HUX, dz = z - HUZ, r = Math.hypot(dx, dz);
+      if (r < 146 + rad) return 'hub';                                      // 순환도로 바깥 가장자리(138.6) + 보도
+      if (r < 190 + rad && Math.abs(angDiff(Math.atan2(dx, dz), ST_TH)) < 0.46 + rad / 150) return 'station';
+      if (nearPts(rail, x, z) < 11.5 + rad) return 'rail';
+      if (Math.hypot(x - 1200, z - 600) < 106 + rad) return 'moon';
+      if (x > 1336 - rad && x < 1634 + rad && z > -299 - rad && z < 119 + rad) return 'airport';
+      if (x > 1014 - rad && x < 1354 + rad && z > -304 - rad && z < 214 + rad) return 'rocket';
+      if (x > 1022 - rad && x < 1124 + rad && z > 550 - rad && z < 618 + rad) return 'street';
+      if (M.inWater(x, z, 4 + rad)) return 'water';
+      for (let q = 0; q < hRoads.length; q++) {
+        const rd = hRoads[q];
+        for (let k = 0; k + 1 < rd.length; k++) if (dSeg(x, z, rd[k][0], rd[k][1], rd[k + 1][0], rd[k + 1][1]) < 6.5 + rad) return 'road';
+      }
+      if (nearPts(busPts, x, z) < 10 + rad) return 'bus';
+      for (let q = 0; q < hills.length; q++) {
+        const h = hills[q], mn = Math.min(h.R, h.r2);
+        if (hillD(h, x, z) < 1 + (rad + 12) / mn) return 'hill';
+      }
+      return null;
+    }
+
+    // ── 2) 바둑판 격자 — 30m(거리) × 42m(대로 간격). 후보 자리마다 장애물 판정 ───────────────
+    const PU = 30, PV = 42, FW = 21, FD = 24, RAD = Math.hypot(FW / 2, FD / 2) + 0.5;   // RAD ≈ 16.4
+    const cand = [];
+    for (let i = -16; i <= 18; i++) for (let j = -10; j <= 8; j++) {
+      const x = HUX + i * PU, z = HUZ + j * PV;
+      if (x < 400 || x > 1480 || z < 190 || z > 860) continue;
+      if (blocked(x, z, RAD)) continue;
+      const grp = (x < 660 ? 'W' : (x < 965 && z < 480 ? 'N' : (x >= 1300 ? 'E' : 'C')));
+      cand.push({ i: i, j: j, x: x, z: z, grp: grp });
+    }
+    // 구역별 정원과 「맨해튼 중심(마천루 피크)」 — 피크에 가까운 자리부터 고른다.
+    const QUOTA = { C: 48, N: 24, E: 8, W: 16 };
+    const PEAK = { C: [1165, 420], N: [830, 355], E: [1355, 500], W: [540, 620] };
+    const pick = [];
+    ['C', 'N', 'E', 'W'].forEach(function (g) {
+      const arr = cand.filter(function (c) { return c.grp === g; });
+      const pk = PEAK[g];
+      arr.forEach(function (c) { c.score = Math.hypot(c.x - pk[0], c.z - pk[1]) + rnd() * 30; });
+      arr.sort(function (a, b) { return a.score - b.score; });
+      arr.slice(0, QUOTA[g]).forEach(function (c, r) { c.rank = r; pick.push(c); });
+    });
+    // 높이 — 피크에서 가장 높고 바깥으로 갈수록 낮아지는 계단식 스카이라인 (20m~175m)
+    const HC = [174, 163, 153, 146, 138, 130, 122, 115, 109, 103, 98, 93, 89, 85, 81, 77, 73, 70, 67, 64, 61, 58, 55, 52, 50, 48, 46, 44, 42, 40, 38, 36, 35, 34, 33, 32, 31, 30, 29, 28, 27, 26, 26, 25, 24, 24, 23, 22];
+    const HN = [106, 98, 90, 83, 77, 71, 66, 61, 57, 53, 49, 46, 43, 40, 38, 36, 34, 32, 30, 28, 27, 26, 25, 24];
+    const HE = [72, 64, 57, 51, 46, 41, 37, 33];
+    const HW = [88, 80, 73, 67, 61, 56, 51, 47, 43, 40, 37, 34, 32, 30, 28, 26];
+    const HTAB = { C: HC, N: HN, E: HE, W: HW };
+    pick.forEach(function (t) { const tb = HTAB[t.grp]; t.h = tb[Math.min(t.rank, tb.length - 1)]; });
+
+    // ── 3) 공용 캔버스 텍스처 — 6칸 × 6층 창문 격자 타일 (1타일 = 19.8m × 22.2m) ────────────
+    const TW = 6, TH = 6, TILE_W = 19.8, TILE_H = 22.2, CX = 64, CS = TW * CX;
+    const dayTex = (function () {
+      const c = document.createElement('canvas'); c.width = c.height = CS;
+      const g = c.getContext('2d'), r2 = seededRnd(4411);
+      g.fillStyle = '#c3d6e3'; g.fillRect(0, 0, CS, CS);
+      for (let cy = 0; cy < TH; cy++) for (let cx = 0; cx < TW; cx++) {
+        const x0 = cx * CX, y0 = cy * CX, l = 0.86 + r2() * 0.14;
+        g.fillStyle = '#a8c0d2'; g.fillRect(x0, y0 + 53, CX, 11);                     // 층 사이 스팬드럴 띠
+        const gr = g.createLinearGradient(x0, y0 + 2, x0 + CX, y0 + 53);             // 유리 판 — 하늘빛 반사
+        gr.addColorStop(0, 'rgb(' + Math.round(242 * l) + ',' + Math.round(250 * l) + ',' + Math.round(255 * l) + ')');
+        gr.addColorStop(0.55, 'rgb(' + Math.round(206 * l) + ',' + Math.round(231 * l) + ',' + Math.round(246 * l) + ')');
+        gr.addColorStop(1, 'rgb(' + Math.round(165 * l) + ',' + Math.round(203 * l) + ',' + Math.round(228 * l) + ')');
+        g.fillStyle = gr; g.fillRect(x0 + 2, y0 + 2, CX - 4, 49);
+        g.fillStyle = 'rgba(142,168,188,.95)';                                        // 세로 창틀(멀리언)
+        g.fillRect(x0, y0, 2, 53); g.fillRect(x0 + 32, y0, 2, 53);
+        if (r2() < 0.34) { g.fillStyle = 'rgba(255,255,255,.62)'; g.fillRect(x0 + 5 + r2() * 18, y0 + 6, 12 + r2() * 12, 16 + r2() * 6); }
+      }
+      const t = new T.CanvasTexture(c);
+      t.wrapS = t.wrapT = T.RepeatWrapping;
+      const an = (M.renderer && M.renderer.capabilities) ? M.renderer.capabilities.getMaxAnisotropy() : 0;
+      if (an) t.anisotropy = Math.min(4, an);
+      return t;
+    })();
+    const nightTex = (function () {
+      const c = document.createElement('canvas'); c.width = c.height = CS;
+      const g = c.getContext('2d'), r2 = seededRnd(8823);
+      g.fillStyle = '#000000'; g.fillRect(0, 0, CS, CS);
+      for (let cy = 0; cy < TH; cy++) for (let cx = 0; cx < TW; cx++) {
+        if (r2() < 0.40) continue;                                                    // 꺼진 창
+        const x0 = cx * CX, y0 = cy * CX, t = r2(), v = 0.72 + r2() * 0.28;
+        if (t < 0.50) g.fillStyle = 'rgb(' + Math.round(255 * v) + ',' + Math.round(205 * v) + ',' + Math.round(118 * v) + ')';           // 따뜻한 노랑
+        else if (t < 0.76) g.fillStyle = 'rgb(' + Math.round(255 * v) + ',' + Math.round(242 * v) + ',' + Math.round(212 * v) + ')';       // 전구색 흰빛
+        else g.fillStyle = 'rgb(' + Math.round(96 * v) + ',' + Math.round(222 * v) + ',' + Math.round(255 * v) + ')';                     // 시안 사무실
+        if (r2() < 0.24) g.fillRect(x0 + 4, y0 + 4, CX - 8, 23);                      // 블라인드 반쯤 내린 창
+        else { g.fillRect(x0 + 4, y0 + 4, 25, 46); g.fillRect(x0 + 35, y0 + 4, 25, 46); }
+      }
+      const t = new T.CanvasTexture(c);
+      t.wrapS = t.wrapT = T.RepeatWrapping;
+      return t;
+    })();
+    const whiteTex = (function () {
+      const c = document.createElement('canvas'); c.width = c.height = 4;
+      const g = c.getContext('2d');
+      g.fillStyle = '#ffffff'; g.fillRect(0, 0, 4, 4);
+      return new T.CanvasTexture(c);
+    })();
+    const asphaltTex = (function () {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const g = c.getContext('2d'), r2 = seededRnd(7711);
+      g.fillStyle = '#c8ccd2'; g.fillRect(0, 0, 64, 64);
+      for (let k = 0; k < 420; k++) { const v = 170 + Math.floor(r2() * 60); g.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 6) + ',.55)'; g.fillRect(Math.floor(r2() * 64), Math.floor(r2() * 64), 1 + Math.floor(r2() * 2), 1 + Math.floor(r2() * 2)); }
+      const t = new T.CanvasTexture(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t;
+    })();
+
+    // 공용 재질 — map 이 있는 재질은 bakeStatic 이 합치지 않고 InstancedMesh 그대로 남긴다.
+    const matGlass = new T.MeshStandardMaterial({ color: 0xffffff, map: dayTex, emissive: 0xffffff, emissiveMap: nightTex, emissiveIntensity: 0, roughness: 0.38, metalness: 0.04 });
+    matGlass.onBeforeCompile = function (sh) {
+      // 인스턴스마다 창문 격자가 늘어나지 않게 — aWin = (가로 타일 수, 세로 타일 수, 가로 어긋남, 세로 어긋남)
+      sh.vertexShader = 'attribute vec4 aWin;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\n#ifdef USE_UV\n  vUv = vUv * aWin.xy + aWin.zw;\n#endif');
+    };
+    matGlass.customProgramCacheKey = function () { return 'mhGlass1'; };
+    const matTrim = new T.MeshStandardMaterial({ color: 0xffffff, map: whiteTex, roughness: 0.62, metalness: 0.18 });
+    const matNeon = new T.MeshBasicMaterial({ color: new T.Color(0.56, 0.62, 0.66), map: whiteTex });   // 낮엔 연한 회청 · 밤엔 밝게
+    const matGround = new T.MeshStandardMaterial({ color: 0xffffff, map: asphaltTex, roughness: 0.95, metalness: 0.0 });
+
+    // ── 4) 단위 지오메트리 (아래가 y=0) ─────────────────────────────────────────────────────
+    function unitBox() { const g = new T.BoxGeometry(1, 1, 1); g.translate(0, 0.5, 0); return g; }
+    function unitCone() { const g = new T.ConeGeometry(1, 1, 4); g.translate(0, 0.5, 0); g.rotateY(Math.PI / 4); return g; }   // 4각 첨탑(밑변 반지름 1)
+    function unitSphere() { return new T.SphereGeometry(1, 8, 6); }
+    function unitPlane() { const g = new T.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; }
+    function unitWedge() {
+      // 사선 유리 왕관(BoA형) — 밑면 y=0, 북쪽(z=-.5) 꼭대기 y=1 → 남쪽(z=+.5) y=.45 로 기운다.
+      const A = [-.5, 0, -.5], B = [.5, 0, -.5], C = [.5, 0, .5], Dv = [-.5, 0, .5];
+      const E = [-.5, 1, -.5], F = [.5, 1, -.5], G = [.5, .45, .5], Hh = [-.5, .45, .5];
+      const quads = [[A, B, C, Dv, 0], [E, Hh, G, F, 0], [A, E, F, B, 1], [Dv, C, G, Hh, 1], [B, F, G, C, 2], [A, Dv, Hh, E, 2]];
+      const pos = [], uv = [];
+      quads.forEach(function (q) {
+        [q[0], q[1], q[2], q[0], q[2], q[3]].forEach(function (v) {
+          pos.push(v[0], v[1], v[2]);
+          if (q[4] === 0) uv.push(v[0] + .5, v[2] + .5); else if (q[4] === 1) uv.push(v[0] + .5, v[1]); else uv.push(v[2] + .5, v[1]);
+        });
+      });
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+      g.computeVertexNormals();
+      return g;
+    }
+
+    // 인스턴스 목록 — 상자: {x,y,z,w,h,d,col} / 콘·구: {x,y,z,r,h,col} / 지면: {x,y,z,len,wid,col}
+    const glass = [], slant = [], trim = [], spire = [], neonBox = [], neonCone = [], beacon = [], ground = [];
+    const TINTS = [0xd2e4f0, 0xc4dbeb, 0xdcebf4, 0xbcd4e4, 0xe4eef5, 0xcbdce8, 0xc0d6e2, 0xe0dccf, 0xe6e9e4, 0xb2cfe2, 0xcee2ef, 0xa9c9dd];
+    const BASE_TINTS = [0xb3c9d8, 0xc0d2de, 0xcfc6b2, 0xadc3d3, 0xc6d5df, 0xb8ccd9];
+    const TRIMS = [0xd2dbe2, 0xc3cfd8, 0xb6c3cd, 0xe0d8c4, 0xa9b7c2, 0x9aa9b6];
+    const NEONS = [0x7ff0ff, 0xa8f6ff, 0xeaffff, 0x9bffe6, 0xcfe9ff];
+    function pickOf(arr) { return arr[Math.floor(rnd() * arr.length) % arr.length]; }
+    function winTiles(w, h) {
+      return [Math.max(1, Math.round(w / TILE_W)), Math.max(1, Math.round(h / TILE_H)), Math.floor(rnd() * 64) / 64, Math.floor(rnd() * 64) / 64];
+    }
+    function pushGlass(x, y0, z, w, h, d, col) { glass.push({ x: x, y0: y0, z: z, w: w, h: h, d: d, col: col, win: winTiles(w, h) }); }
+    function pushSlant(x, y0, z, w, h, d, col) { slant.push({ x: x, y0: y0, z: z, w: w, h: h, d: d, col: col, win: winTiles(w, h) }); }
+    function tBox(x, y0, z, w, h, d, col) { trim.push({ x: x, y0: y0, z: z, w: w, h: h, d: d, col: col }); }
+    function sCone(x, y0, z, r, h, col) { spire.push({ x: x, y0: y0, z: z, r: r, h: h, col: col }); }
+    function nBox(x, y0, z, w, h, d, col) { neonBox.push({ x: x, y0: y0, z: z, w: w, h: h, d: d, col: col }); }
+    function nCone(x, y0, z, r, h, col) { neonCone.push({ x: x, y0: y0, z: z, r: r, h: h, col: col }); }
+    function bLight(x, y, z, r) { beacon.push({ x: x, y: y, z: z, r: r, col: 0xff2418 }); }
+
+    // ── 5) 마천루 96동 — 복제품 없이 높이·양식·색을 하나씩 정한다 ─────────────────────────────
+    const styles = { deco: 0, slant: 0, box: 0, low: 0 };
+    pick.forEach(function (t) {
+      const w = Math.round((20.4 + rnd() * 2.8) * 2) / 2, d = Math.round((21.4 + rnd() * 3.2) * 2) / 2;
+      const x = t.x, z = t.z, h = t.h, tint = pickOf(TINTS);
+      t.w = w; t.d = d;
+      // 1층 상가 기단(높은 건물만) — 넓은 유리 기단 + 흰 처마
+      if (h >= 34) {
+        pushGlass(x, 0, z, w + 2.6, 6.2, d + 2.6, pickOf(BASE_TINTS));
+        tBox(x, 6.2, z, w + 3.4, 0.55, d + 3.4, 0xc9d5de);
+      }
+      let style;
+      if (h >= 100) style = rnd() < 0.55 ? 'deco' : 'slant';
+      else if (h >= 66) { const q = rnd(); style = q < 0.28 ? 'deco' : (q < 0.50 ? 'slant' : 'box'); }
+      else if (h >= 34) { const q = rnd(); style = q < 0.16 ? 'deco' : (q < 0.27 ? 'slant' : 'box'); }
+      else style = 'low';
+      styles[style]++;
+      t.style = style;
+      const neonCol = pickOf(NEONS);
+      if (style === 'deco') {
+        // ── 계단식 아르데코 타워(엠파이어형): 4단 셋백 + 금/은 첨탑 + 네온 소매 + 장애등 ──
+        const t1 = h * 0.60, t2 = h * 0.80, t3 = h * 0.93;
+        pushGlass(x, 0, z, w, t1, d, tint);
+        tBox(x, t1, z, w + 1.0, 0.7, d + 1.0, 0xc9d5de);
+        pushGlass(x, t1, z, w * 0.78, t2 - t1, d * 0.78, tint);
+        tBox(x, t2, z, w * 0.78 + 0.9, 0.6, d * 0.78 + 0.9, 0xc9d5de);
+        pushGlass(x, t2, z, w * 0.58, t3 - t2, d * 0.58, tint);
+        tBox(x, t3, z, w * 0.58 + 0.8, 0.55, d * 0.58 + 0.8, pickOf(TRIMS));
+        pushGlass(x, t3, z, w * 0.42, h - t3, d * 0.42, tint);
+        tBox(x, h, z, w * 0.42 + 0.7, 0.75, d * 0.42 + 0.7, rnd() < 0.5 ? 0xf3c24e : 0xe2e9ef);
+        const sp = Math.max(9, h * 0.26 + rnd() * 6);
+        sCone(x, h + 0.4, z, w * 0.42 * 0.30, sp, rnd() < 0.5 ? 0xf3c24e : 0xdfe7ee);
+        if (h >= 58) nCone(x, h + 0.5, z, w * 0.42 * 0.42, sp * 0.70, neonCol);
+        bLight(x, h + 0.4 + sp + 0.8, z, 1.05);
+        nBox(x, t3 - 0.2, z, w * 0.58 + 1.3, 0.5, d * 0.58 + 1.3, neonCol);
+      } else if (style === 'slant') {
+        // ── 사선 유리 커튼월 왕관(BoA형): 상부가 북쪽으로 솟은 사선 지붕 + 꼭대기 네온 라인 ──
+        const sh = h * 0.85;
+        pushGlass(x, 0, z, w, sh, d, tint);
+        tBox(x, sh - 0.35, z, w + 0.9, 0.7, d + 0.9, pickOf(TRIMS));
+        pushSlant(x, sh, z, w, h - sh + 0.05, d, tint);
+        nBox(x, h - 0.3, z - d * 0.44, w + 0.3, 0.5, 0.8, neonCol);
+        bLight(x, h + 0.6, z - d * 0.44, 0.95);
+      } else {
+        // ── 박스형 유리 오피스: 처마 + 옥상 기계실 + 안테나 + 네온 옥상 띠 ──
+        const capH = style === 'low' ? Math.max(1.2, h * 0.06) : 1.0;
+        pushGlass(x, 0, z, w, h - capH, d, tint);
+        tBox(x, h - capH, z, w + 1.2, 0.9, d + 1.2, pickOf(TRIMS));
+        tBox(x + (rnd() - 0.5) * w * 0.24, h - 0.15, z + (rnd() - 0.5) * d * 0.24, w * (style === 'low' ? 0.38 : 0.5), style === 'low' ? 1.5 + rnd() * 1.4 : 2.6 + rnd() * 1.8, d * (style === 'low' ? 0.38 : 0.5), pickOf(TRIMS));
+        if (h >= 64) {
+          const antH = h * 0.10 + 5 + rnd() * 7;
+          sCone(x, h + 3.2, z, 0.55, antH, 0xd7dee5);
+          bLight(x, h + 3.2 + antH + 0.6, z, 0.95);
+        } else if (h >= 22 && rnd() < (style === 'low' ? 0.35 : 0.45)) {
+          sCone(x, h + 1.2, z, 0.3, 4.5 + rnd() * 3.5, 0xcbd5dd);
+          if (h >= 40) bLight(x, h + 1.2 + 7.4, z, 0.55);
+          else if (rnd() < 0.4) bLight(x + w * 0.26, h + 2.6, z - d * 0.26, 0.55);
+        } else if (h >= 38) bLight(x + w * 0.26, h + 2.7, z - d * 0.26, 0.6);
+        if (h >= 74 || (h >= 52 && rnd() < 0.42)) nBox(x, h - 2.4, z, w + 1.7, 0.6, d + 1.7, neonCol);
+      }
+    });
+
+    // ── 6) 기존 금융허브 마천루 6동 — 옥상 조명 띠 · 네온 첨탑 소매 · 빨간 장애등 ────────────
+    //  (칸막이 상자는 새 인스턴스일 뿐 — 새 그리기 호출은 늘지 않는다)
+    nBox(HUB.x, 111.4, 538, 12.2, 0.6, 12.2, 0x9ff4ff);          // 중앙 랜드마크(144m) — 최상단 유리 셋백 띠
+    nCone(HUB.x, 127.2, 538, 1.35, 13.6, 0xeaffff);              //   금빛 첨탑을 감싸는 하얀 네온 소매
+    bLight(HUB.x, 145.2, 538, 1.1);
+    nBox(800, 81.4, 600, 10.3, 0.55, 9.3, 0x7ff0ff);             // 은행 타워
+    bLight(800, 94.7, 600, 0.95);
+    nBox(975, 74.6, 560, 14.8, 0.5, 14.8, 0x9bffe6);             // 거래소 타워(돔 아래)
+    bLight(975, 95.5, 560, 0.9);
+    nBox(940, 53.7, 665, 15.3, 0.5, 15.3, 0xeaffff);             // 증권 타워(헬리패드 테)
+    bLight(945.2, 57.4, 659.8, 0.8);
+    nBox(820, 75.7, 680, 9.8, 0.5, 8.8, 0x7ff0ff);               // 오피스 타워
+    bLight(820, 87.6, 680, 0.9);
+    nBox(890, 68.1, 690, 8.3, 0.5, 8.3, 0xa8f6ff);               // 핀테크 타워
+    bLight(890, 78.8, 690, 0.9);
+
+    // ── 7) 대로 바닥 — 줄(j)마다 바로 남쪽 경계에 아스팔트 대로 + 가장자리 흰 선 + 중앙 노란 점선 ──
+    const rows = {};
+    pick.forEach(function (t) { (rows[t.j] = rows[t.j] || []).push(t); });
+    Object.keys(rows).forEach(function (jk) {
+      const j = +jk, arr = rows[jk].slice().sort(function (a, b) { return a.i - b.i; });
+      let a = 0;
+      while (a < arr.length) {
+        let b = a;
+        while (b + 1 < arr.length && arr[b + 1].i === arr[b].i + 1) b++;
+        if (b > a) {
+          const x0 = arr[a].x - 12.5, x1 = arr[b].x + 12.5, cz = HUZ + (j + 0.5) * PV, len = x1 - x0, cx = (x0 + x1) / 2;
+          ground.push({ x: cx, y: 0.04, z: cz, len: len, wid: 14, col: 0x6e7a88 });
+          for (const s of [-1, 1]) tBox(cx, 0.04, cz + s * 6.0, len - 1.6, 0.09, 0.45, 0xeef0ea);
+          for (let dx = -len / 2 + 3.4; dx < len / 2 - 3.4; dx += 7.2) tBox(cx + dx, 0.04, cz, 2.6, 0.1, 0.34, 0xf5c93f);
+        }
+        a = b + 1;
+      }
+    });
+    // 건물마다 보도 슬래브(아스팔트 위 0.18m)
+    pick.forEach(function (t) {
+      tBox(t.x, 0, t.z, t.w + 3.2, 0.18, t.d + 3.0, (Math.abs(Math.round(t.x + t.z)) % 3 === 0) ? 0xb0aca2 : 0xbab4a8);
+    });
+
+    // ── 8) InstancedMesh 굽기 ────────────────────────────────────────────────────────────────
+    function makeIM(geo, mat, items, opt) {
+      opt = opt || {};
+      const m = new T.InstancedMesh(geo, mat, items.length);
+      const mtx = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), sc = new T.Vector3(), c = new T.Color();
+      for (let i = 0; i < items.length; i++) {
+        const it = items[i];
+        let sx, sy, sz;
+        if (opt.kind === 'cone') { sx = it.r / 0.7071; sz = sx; sy = it.h; v.set(it.x, it.y0, it.z); }
+        else if (opt.kind === 'sphere') { sx = sy = sz = it.r; v.set(it.x, it.y, it.z); }
+        else if (opt.kind === 'plane') { sx = it.len; sy = 1; sz = it.wid; v.set(it.x, it.y, it.z); }
+        else { sx = it.w; sy = it.h; sz = it.d; v.set(it.x, it.y0, it.z); }
+        e.set(0, 0, 0); q.setFromEuler(e);
+        sc.set(sx, sy, sz);
+        mtx.compose(v, q, sc); m.setMatrixAt(i, mtx);
+        if (it.col !== undefined) { c.setHex(it.col); m.setColorAt(i, c); }
+      }
+      m.instanceMatrix.needsUpdate = true;
+      if (m.instanceColor) m.instanceColor.needsUpdate = true;
+      m.castShadow = opt.shadow !== false; m.receiveShadow = opt.receive !== false;
+      m.userData.skyline = true;
+      parent.add(m);
+      return m;
+    }
+    function attachWin(geo, items) {
+      const arr = new Float32Array(items.length * 4);
+      for (let i = 0; i < items.length; i++) { const q = items[i].win; arr[i * 4] = q[0]; arr[i * 4 + 1] = q[1]; arr[i * 4 + 2] = q[2]; arr[i * 4 + 3] = q[3]; }
+      geo.setAttribute('aWin', new T.InstancedBufferAttribute(arr, 4));
+    }
+    const gBox = unitBox();
+    attachWin(gBox, glass);
+    makeIM(gBox, matGlass, glass, { shadow: true });
+    const gWedge = unitWedge();
+    attachWin(gWedge, slant);
+    makeIM(gWedge, matGlass, slant, { shadow: true });
+    makeIM(unitBox(), matTrim, trim, { shadow: false });
+    makeIM(unitCone(), matTrim, spire, { shadow: false, kind: 'cone' });
+    makeIM(unitBox(), matNeon, neonBox, { shadow: false, receive: false });
+    makeIM(unitCone(), matNeon, neonCone, { shadow: false, receive: false, kind: 'cone' });
+    makeIM(unitSphere(), matNeon, beacon, { shadow: false, receive: false, kind: 'sphere' });
+    makeIM(unitPlane(), matGround, ground, { shadow: false, receive: true, kind: 'plane' });
+
+    // ── 9) 밤 조명 — 낮(0)엔 꺼짐 · 야경 모드(1)에서 창문 불빛·네온 첨탑·장애등이 켜진다 ────────
+    let nightK = 0;
+    M.setSkylineNight = function (k) {
+      k = k ? 1 : 0; nightK = k;
+      matGlass.emissiveIntensity = k ? 1.55 : 0;
+      matNeon.color.setRGB(k ? 1.5 : 0.56, k ? 1.5 : 0.62, k ? 1.5 : 0.66);
+    };
+    M.skylineNight = function () { return nightK; };
+    M.skyline = {
+      towers: pick.map(function (t) { return { x: t.x, z: t.z, h: t.h, w: t.w, d: t.d, style: t.style, grp: t.grp }; }),
+      total: pick.length + 6, newTowers: pick.length, styles: styles,
+      groups: { C: QUOTA.C, N: QUOTA.N, E: QUOTA.E, W: QUOTA.W },
+      hMin: 20, hMax: 175,
+      instances: { glass: glass.length, slant: slant.length, trim: trim.length, spire: spire.length, neonBox: neonBox.length, neonCone: neonCone.length, beacon: beacon.length, ground: ground.length }
+    };
+  }
+
   // ── v5.9.8 🏡 금융허브 동쪽 신규 주거지 「달빛 정원 마을」 — rust-pet/src/district.rs 와 1:1 ─────────
   //  · 중심 (1200,600) · 분수 공원(r 20) · 마당 5개(중심에서 72m · 72° 간격, 15° 시작) · 마당마다 집 10채 = 50채
   //  · 입구 거리(허브 순환도로 동쪽 1025,590 → 마을 1112,590): 남쪽 상가 6칸 · 북쪽 차고·은행·수리소·충전 기둥
@@ -2819,6 +3180,7 @@
     M.bakeStatic(zoneD, []);
     const zoneE = group(far, 0, 0, 0, 0);
     buildFinancialHub(zoneE);
+    buildManhattan(zoneE);          // v5.9.13 🗽 맨해튼 100동 — 창문 텍스처(InstancedMesh)는 굽지 않고 그대로 남는다
     M.bakeStatic(zoneE, []);
 
     // 8) v5.9.7 — ✈️ 동쪽 평지 하늘공항 (활주로·유도로·주기장·여객 터미널·관제탑·격납고 3동·주기 비행기) → 정적 1덩어리

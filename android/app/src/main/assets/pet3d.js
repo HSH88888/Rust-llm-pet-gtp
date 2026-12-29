@@ -426,6 +426,8 @@
     houseStyles: {},
     camGoal: null,
     night: false,
+    /** v5.9.13 — 🌙 야경 모드(사용자가 HUD 🌙 를 누른 동안만): 마을은 원래 늘 낮이지만 이때만 밤 조명 + 맨해튼 창문 불빛. */
+    nightPreview: false,
     lastOverlay: 0,
     vnow: 0,
     ready: false,
@@ -515,6 +517,9 @@
         scene.fog.near = scene.fog.near + (dNear - scene.fog.near) * hiSky;
         scene.fog.far = scene.fog.far + (dFar - scene.fog.far) * hiSky;
         scene.fog.color.setRGB(0.749 + (0.075 - 0.749) * hiSky, 0.894 + (0.153 - 0.894) * hiSky, 1.0 + (0.306 - 1.0) * hiSky);
+      } else if (app.nightPreview) {
+        // v5.9.13 — 🌙 야경: 안개를 짙은 남야로 물들여 먼 언덕이 밤 하늘에 잠기게(낮의 #bfe4ff 그대로면 밝은 띠가 남는다)
+        scene.fog.color.setRGB(0.12, 0.18, 0.33);
       } else {
         scene.fog.color.setRGB(0.749, 0.894, 1.0);
       }
@@ -1704,9 +1709,11 @@
   function applyTime(hour, night, daylight) {
     // v5.8.1 — "로봇 마을은 밤을 없애 줘라": 24시간 시계·일과(로켓 발사·기사 교대·배당)는 그대로 돌지만
     //  화면은 언제나 맑은 낮이다. 스냅숏의 night/daylight 는 무시하고 항상 낮 조명·하늘·그림자를 쓴다.
-    night = false;
-    daylight = 1;
-    app.night = false;
+    // v5.9.13 — 🌙 야경 모드(app.nightPreview): 사용자가 HUD 🌙(지도와 목적지 패널의 야경 버튼)을 누른 동안만
+    //  밤 조명으로 바꾼다 — 금융허브 맨해튼 100동의 창문 불빛·네온 첨탑·옥상 조명이 빛나는 야경.
+    if (app.nightPreview) { night = true; daylight = 0; }
+    else { night = false; daylight = 1; }
+    app.night = night;
     var day = clamp(daylight === undefined ? 1 : daylight, 0, 1);
     // v5.7.1 — 밤에는 그림자 끄기, 낮에는 그림자 지도 갱신을 띄엄띄엄(updateSunShadow).
     setShadowDay(night, day);
@@ -1721,20 +1728,24 @@
     if (MV.hemi) MV.hemi.intensity = 0.18 + 0.32 * day;
     if (MV.fill) MV.fill.intensity = 0.10 + 0.16 * day;
     if (MV.warm) MV.warm.intensity = 0.2 * day;
-    var bg = new T.Color(0xbfe4ff).lerp(new T.Color(0x22314f), night ? 0.72 : 0.0);
+    // v5.9.13 — 🌙 야경: 밤 배경·안개를 더 깊은 남야(0x0e1b33 쪽 0.9)로 — 맨해튼 창문 불빛이 또렷하게.
+    var bg = new T.Color(0xbfe4ff).lerp(new T.Color(app.nightPreview ? 0x0e1b33 : 0x22314f), night ? 0.90 : 0.0);
     if (scene.background && scene.background.setHex) scene.background = bg;
     else scene.background = bg;
     if (scene.fog) scene.fog.color.copy(bg);
     // 가로등 아래 빛 웅덩이 — 해가 지면 켠다.
     if (MV.setNight) MV.setNight(night, clamp(1 - day * 1.6, 0, 1));
+    // v5.9.13 — 🗽 맨해튼 스카이라인 밤 조명(창문 불빛·네온 첨탑·빨간 장애등) — 낮에는 0 · 밤엔 구름도 어둑하게
+    if (MV.setSkylineNight) MV.setSkylineNight(night ? 1 : 0);
+    if (MV.setCloudNight) MV.setCloudNight(night ? 1 : 0);
     var dome = MV.dome;
     if (dome && dome.material) {
-      dome.material.color.setRGB(night ? 0.26 : 1, night ? 0.31 : 1, night ? 0.52 : 1);
+      dome.material.color.setRGB(night ? 0.13 : 1, night ? 0.18 : 1, night ? 0.37 : 1);
     }
     // 먼 산맥 — MeshBasicMaterial(빛을 안 받는다)이라 밤에는 재질 색을 곱해 어둡게 낮춘다.
     if (MV.ridgeMats) {
       MV.ridgeMats.forEach(function (rm) {
-        if (rm && rm.color) rm.color.setRGB(night ? 0.24 : 1, night ? 0.29 : 1, night ? 0.46 : 1);
+        if (rm && rm.color) rm.color.setRGB(night ? 0.15 : 1, night ? 0.19 : 1, night ? 0.33 : 1);
       });
     }
   }
@@ -2750,6 +2761,14 @@
       AUDIO.setEnabled(!!on);
       return AUDIO.enabled;
     },
+    /** v5.9.13 — 🌙 야경 모드: 누르는 동안만 마을을 밤 조명으로(금융허브 맨해튼 야경 · 가로등 · 창문 불빛). 끄면 늘 낮. */
+    setNightMode: function (on) {
+      app.nightPreview = !!on;
+      applyTime(app.world && app.world.time ? app.world.time.hour : 12, app.nightPreview, app.nightPreview ? 0 : 1);
+      return app.nightPreview;
+    },
+    /** 야경 모드가 켜져 있는가. */
+    nightMode: function () { return !!app.nightPreview; },
     /** 효과음 상태·이번 프레임의 거리 감쇠 계획(검사용). */
     audio: function () {
       if (!AUDIO) return null;

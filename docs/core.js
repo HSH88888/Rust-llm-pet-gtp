@@ -1501,9 +1501,19 @@
     addDuckBoat(boats, -1830, 2120,  60,  30, 0.048, 1.6, { wy: BY, scale: 1.5 });  // 섬 남서쪽 물길
   }
 
+  // v5.9.13 — 🌙 야경 모드에서 구름도 어둑하게 물든다(applyTime 이 MV.setCloudNight 를 부른다 · fog:false 라 밤에도 하얗게 남던 것).
+  MV.cloudMats = [];
+  MV.setCloudNight = function (k) {
+    k = k ? 1 : 0;
+    for (var i = 0; i < MV.cloudMats.length; i++) {
+      MV.cloudMats[i].color.setRGB(1 - 0.82 * k, 1 - 0.79 * k, 1 - 0.68 * k);
+      MV.cloudMats[i].opacity = 0.92 * (1 - 0.38 * k);
+    }
+  };
   function cloudPuff(x, y, z, s) {
     var g = new T.Group();
     var m = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, fog: false });
+    MV.cloudMats.push(m);
     [[0, 0, 0, 1], [-1.5, -0.18, 0.2, 0.72], [1.45, -0.2, -0.15, 0.8], [-0.5, 0.55, -0.1, 0.62], [0.7, 0.5, 0.15, 0.58]].forEach(function (p) {
       var b = new T.Mesh(MV.sphGeo(1, 10, 8), m);
       b.position.set(p[0] * s, p[1] * s, p[2] * s);

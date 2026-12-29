@@ -1,4 +1,4 @@
-// v5.9.12 — PetAudio 스모크 테스트 (외부 의존성 0)
+// v5.9.13 — PetAudio 스모크 테스트 (외부 의존성 0)
 //
 //   node tools/audio-smoke.cjs
 //

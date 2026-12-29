@@ -13,8 +13,8 @@ android {
         targetSdk = 36
         // CI 가 -PbuildNumber=<실행 번호> 를 넘기면 빌드마다 버전 코드가 올라가 덮어 설치된다.
         // GTP clean Gemini baseline + village reliability changes.
-        versionCode = 602
-        versionName = "5.9.12"
+        versionCode = 603
+        versionName = "5.9.13"
         // 순수 러스트 두뇌는 arm64-v8a JNI .so 로 들어간다.
         ndk {
             abiFilters += listOf("arm64-v8a")

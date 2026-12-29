@@ -724,7 +724,8 @@
       }
       // v5.9.8 — ✈️ 여객기 1인칭 탑승 · 하늘공항 · 달빛 정원 마을 시점
       if(name==='plane0'||name==='plane1'){boardPlane(+(name.slice(-1)),cam);return true;}
-      if(name==='hub'){Object.assign(cam,{tx:890,tz:590,ty:6,dist:270,az:-0.62,el:.6});return true;}
+      // v5.9.13 — 🗽 금융허브: 센트럴파크·마천루 6동 앞으로 낮춘 남서 시점 — 뒤로 맨해튼 100동 스카이라인이 펼쳐진다.
+      if(name==='hub'){Object.assign(cam,{tx:960,tz:500,ty:45,dist:433,az:-0.667,el:.245});return true;}
       if(name==='airport'){Object.assign(cam,{tx:1490,tz:-88,ty:8,dist:290,az:-0.62,el:.58});return true;}
       if(name==='district'){Object.assign(cam,{tx:1200,tz:600,ty:4,dist:235,az:-0.52,el:.58});return true;}
       // v5.9.9 — 🚀 스타쉽 3시점 · 🛸 우주 거주지

@@ -64,6 +64,8 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
     /** 효과음 켜짐/꺼짐 — 앱을 다시 열어도 그대로(v4.2.1). */
     private static final String KEY_SOUND = "sound_on";
     private boolean soundOn = true;
+    /** v5.9.13 — 🌙 야경 모드(누르는 동안만 금융허브 맨해튼 야경). 앱을 다시 열면 늘 맑은 낮으로 시작한다. */
+    private boolean nightOn = false;
 
     private final Handler ticker = new Handler(Looper.getMainLooper());
     private int tickCount = 0;
@@ -471,6 +473,15 @@ public class MainActivity extends android.app.Activity implements RecognitionLis
         hud.setSoundState(soundOn);
         petView.setSound(soundOn);
         hud.toast(soundOn ? "효과음을 켰어요 🔊" : "효과음을 껐어요 🔇");
+    }
+
+    /** 🌙 / ☀ — v5.9.13 야경 모드: 금융허브 맨해튼 100동의 창문 불빛·네온 첨탑·옥상 조명을 밤에 본다. */
+    @Override
+    public void onNightToggle() {
+        nightOn = !nightOn;
+        hud.setNightState(nightOn);
+        petView.setNight(nightOn);
+        hud.toast(nightOn ? "야경 모드 🌙 — 금융허브 맨해튼 야경" : "맑은 낮으로 돌아왔어요 ☀");
     }
 
     /** ⬆ — update-list 의 versions.json 을 읽어 새 버전이면 안내 → 내려받아 설치. */

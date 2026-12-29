@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.9.12 — 웹 HUD (hud.js)
+ * 러스트 펫 GTP v5.9.13 — 웹 HUD (hud.js)
  *
  * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
  *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼
@@ -444,6 +444,13 @@
   // ------------------------------------------------------------ 패널 (💰 📒 🚗 🧭)
   // v5.9.12 — 🧭 지도와 목적지 — 기존 전망·탑승 목적지에 큼직한 「🛸 우주 마을」 바로가기 버튼을 맨 위에 둔다.
   var NAV_SPACE = ['spaceVillage', '🛸 우주 마을', '에코 헥사 궤도 거주지 · 1,800m — 한 번에 우주로!'];
+  // v5.9.13 — 🌙 야경 모드: 누르는 동안만 금융허브 맨해튼 100동의 창문 불빛·네온 첨탑·옥상 조명이 빛나는 밤이 된다(끄면 늘 낮).
+  var nightOn = false;
+  function setNightMode(on) {
+    nightOn = !!on;
+    if (window.PetApp && typeof window.PetApp.setNightMode === 'function') window.PetApp.setNightMode(nightOn);
+    syncIcons();
+  }
   var NAV_PLACES = [
     ['map', '🗺 전체 지도'], ['twin', '🌆 두 도시 전경'],
     ['hubStation', '🚉 금융허브 중앙역'], ['hub', '🏦 금융허브'],
@@ -692,6 +699,7 @@
     } else if (panelMode === 'nav') {
       tabs.hidden = true;
       html += '<button type="button" class="nav-space-btn" data-go="' + NAV_SPACE[0] + '"><b>' + esc(NAV_SPACE[1]) + '</b><span>' + esc(NAV_SPACE[2]) + '</span></button>';
+      html += '<button type="button" class="nav-space-btn nav-night-btn' + (nightOn ? ' on' : '') + '" data-night="1"><b>' + (nightOn ? '☀ 낮으로 보기' : '🌙 야경 모드 — 맨해튼 야경 보기') + '</b><span>' + (nightOn ? '지금은 밤 조명 · 누르면 늘 맑은 낮인 마을로 돌아가요' : '금융허브 100동의 창문 불빛 · 네온 첨탑 · 옥상 조명을 밤에 봐요') + '</span></button>';
       html += '<div class="sec">🗺 지도와 목적지</div>';
       html += '<div class="nav-grid">';
       NAV_PLACES.forEach(function (p) {
@@ -727,6 +735,12 @@
       }
     }
     if (panelMode === 'nav') {
+      var nbtn = body.querySelector('button[data-night]');
+      if (nbtn) nbtn.onclick = function () {
+        setNightMode(!nightOn);
+        toast(nightOn ? '🌙 야경 모드 — 금융허브 맨해튼 야경' : '☀ 맑은 낮으로 돌아왔어요');
+        renderPanel();
+      };
       var nbtns = body.querySelectorAll('button[data-go]');
       for (var n = 0; n < nbtns.length; n++) {
         nbtns[n].onclick = (function (key, label) {

@@ -48,6 +48,8 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
     private volatile boolean pageReady = false;
     /** 효과음 상태 — 페이지가 늦게 떠도 ready 에서 한 번 더 전한다(v4.2.1). */
     private volatile boolean soundOn = true;
+    /** v5.9.13 — 🌙 야경 모드 상태(페이지가 늦게 떠도 ready 에서 한 번 더 전한다). */
+    private volatile boolean nightOn = false;
     // Only the UI thread owns the transfer and its WebView generation.
     private int pageGeneration;
     private boolean sceneSent, scenePending;
@@ -247,6 +249,12 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
         js("window.PetApp && PetApp.setSound(" + on + ")");
     }
 
+    /** v5.9.13 — 🌙 야경 모드 켜기/끄기 — 페이지 쪽(PetApp.setNightMode)에 그대로 전한다. */
+    public void setNight(boolean on) {
+        nightOn = on;
+        js("window.PetApp && PetApp.setNightMode(" + on + ")");
+    }
+
     public void onResume() {
         if (web != null) {
             web.onResume();
@@ -271,6 +279,7 @@ public class Pet3DView extends FrameLayout implements PetHud.Glue {
                 sendScene();
                 if (!lastJson.isEmpty()) push(lastJson);
                 js("window.PetApp && PetApp.setSound(" + soundOn + ")");
+                js("window.PetApp && PetApp.setNightMode(" + nightOn + ")");
             });
         }
 

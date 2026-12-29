@@ -81,6 +81,9 @@ public class PetHud {
         /** 효과음 켜기/끄기(v4.2.1). */
         void onSoundToggle();
 
+        /** 🌙 야경 모드 켜기/끄기(v5.9.13) — 금융허브 맨해튼 100동 야경. */
+        void onNightToggle();
+
         /** 새 버전 확인 → 안내 → 내려받아 설치(v4.2.1). */
         void onUpdateCheck();
     }
@@ -104,6 +107,7 @@ public class PetHud {
     private LinearLayout iconRows;
     private LinearLayout iconRowLast;
     private TextView soundBtn;
+    private TextView nightBtn;
     private TextView updateBtn;
     private boolean soundOn = true;
     /** 동그라미 한 알 크기(px) — 두 줄이 같은 크기를 쓴다. */
@@ -412,6 +416,8 @@ public class PetHud {
             showInfo();
         });
         soundBtn = addIconAuto("🔊", "효과음", iconSize, iconGap, v -> host.onSoundToggle());
+        // v5.9.13 — 🌙 야경 모드: 누르는 동안만 금융허브 맨해튼 야경(창문 불빛·네온 첨탑) · 다시 누르면 늘 맑은 낮
+        nightBtn = addIconAuto("🌙", "야경 모드", iconSize, iconGap, v -> host.onNightToggle());
         updateBtn = addIconAuto("⬆", "업데이트 확인", iconSize, iconGap, v -> host.onUpdateCheck());
 
         topBar = topWrap;
@@ -895,6 +901,14 @@ public class PetHud {
             iconRowLast = row;
         }
         return addIconView(iconRowLast, glyph, desc, size, gap, click);
+    }
+
+    /** v5.9.13 — 야경 모드 상태를 단추에 반영한다(🌙 꺼짐 / ☀ 켜짐). */
+    public void setNightState(boolean on) {
+        if (nightBtn == null) return;
+        nightBtn.setText(on ? "☀" : "🌙");
+        nightBtn.setContentDescription(on ? "야경 모드 켜짐 — 눌러서 맑은 낮으로" : "야경 모드 — 눌러서 맨해튼 야경 보기");
+        nightBtn.setAlpha(on ? 1f : 0.85f);
     }
 
     /** 효과음 상태를 단추에 반영한다(🔊 켜짐 / 🔇 꺼짐). */

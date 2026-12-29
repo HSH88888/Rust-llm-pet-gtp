@@ -178,6 +178,10 @@ html, body {
 #panelBody .nav-space-btn b { display: block; font-size: 18px; letter-spacing: 0.5px; }
 #panelBody .nav-space-btn span { display: block; margin-top: 2px; font-size: 11px; color: #cfe6ff; }
 #panelBody .nav-space-btn:active { transform: scale(0.985); filter: brightness(1.08); }
+/* v5.9.13 — 🌙 야경 모드 토글 카드(누르면 금융허브 맨해튼 야경 · 끄면 늘 낮) */
+#panelBody .nav-night-btn { margin-top: 6px; background: linear-gradient(135deg, #101a33 0%, #1b2a5c 55%, #2f4b93 100%); border-color: #8fa8e6; }
+#panelBody .nav-night-btn.on { background: linear-gradient(135deg, #2b2110 0%, #6b4a12 55%, #c58b28 100%); border-color: #f0c46a; }
+#panelBody .nav-night-btn.on span { color: #ffe9b8; }
 #panelBody .nav-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 4px; }
 #panelBody .nav-btn {
   border: 1px solid #e2c793; background: #fdf6e7; color: #4a3b22;

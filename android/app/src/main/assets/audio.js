@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 효과음 — v5.9.13
+ * 러스트 펫 효과음 — v5.9.15
  *
  *  · **외부 음원 파일 0개.** MP3/WAV 를 넣지 않고 WebAudio 의 오실레이터·노이즈·MIDI 음계만으로
  *    소리를 만든다(앱 용량 그대로).
@@ -13,6 +13,7 @@
  *      plane(여객기 터빈·프로펠러·바람) · rocket(스타쉽 카운트다운 비프·점화 굉음·분리 쿵·캐치 찰칵·역추진)
  *      gondola(정상 곤돌라 케이블 허밍·산바람) · sudeoksa(범종·풍경) · space(우주 마을 궤도 앰비언트)
  *      lake(윤슬호 잔물결 바람). 1인칭 탑승 중에는 거리 감쇠 없이 또렷하게 들린다.
+ *  · v5.9.15 — 🚁 관광 헬기 heli(저주파 로터 두두두두 펄스 LFO + 터빈 윙) 추가.
  *
  *  쓰는 법(pet3d.js):
  *      var AUDIO = new PetAudio();
@@ -79,7 +80,9 @@
     sudeoksa: { base: 0.34, ref: 40, maxD: 320, gate: 320 },
     space:    { base: 0.36, ref: 420, maxD: 3200, gate: 3200 },
     lake:     { base: 0.16, ref: 70, maxD: 520, gate: 520 },
-    wind:     { base: 0.22, ref: 18, maxD: 170, gate: 170 }
+    wind:     { base: 0.22, ref: 18, maxD: 170, gate: 170 },
+    // v5.9.15 — 🚁 관광 헬기: 로터 두두두두 + 터빈 윙
+    heli:     { base: 0.56, ref: 44, maxD: 560, gate: 560 }
   };
 
   function PetAudio(opts) {
@@ -341,6 +344,44 @@
     return { kind: 'plane', gain: out, o1: o1, o2: o2, o3: o3, lp: lp, bp: bp, f0: 64, pan: null };
   };
 
+  /** 🚁 v5.9.15 관광 헬기 — 저주파 로터 두두두두 펄스(블레이드 통과 진동 LFO) + 터빈 윙 */
+  PetAudio.prototype._heliVoice = function () {
+    var c = this.ctx;
+    var out = c.createGain();
+    out.gain.value = 0;
+    // 로터 저음 — 27Hz 톱니 + 40.5Hz 삼각(반음 위 조화)
+    var lp = c.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 280; lp.Q.value = 0.9;
+    var o1 = c.createOscillator(); o1.type = 'sawtooth'; o1.frequency.value = 27;
+    var o2 = c.createOscillator(); o2.type = 'triangle'; o2.frequency.value = 40.5;
+    var g2 = c.createGain(); g2.gain.value = 0.55;
+    o1.connect(lp); o2.connect(g2); g2.connect(lp);
+    // 블레이드 통과 펄스 — 게인을 6.5~13Hz 로 흔드는 LFO(두두두두)
+    var chop = c.createGain(); chop.gain.value = 0.55;
+    var lfo = c.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = 8.5;
+    var lfoG = c.createGain(); lfoG.gain.value = 0.45;
+    try { lfo.connect(lfoG); lfoG.connect(chop.gain); } catch (e) {}
+    lp.connect(chop);
+    // 블레이드 슬랩 — 대역 노이즈
+    var bp = c.createBiquadFilter();
+    bp.type = 'bandpass'; bp.frequency.value = 330; bp.Q.value = 0.9;
+    var slap = null;
+    if (this.noiseBuf) {
+      slap = c.createBufferSource(); slap.buffer = this.noiseBuf; slap.loop = true;
+      var sg = c.createGain(); sg.gain.value = 0.5;
+      slap.connect(bp); bp.connect(sg); sg.connect(chop);
+      try { slap.start(); } catch (e) {}
+    }
+    chop.connect(out);
+    // 터빈 윙 — 높은 사인(가볍게)
+    var o3 = c.createOscillator(); o3.type = 'sine'; o3.frequency.value = 760;
+    var g3 = c.createGain(); g3.gain.value = 0.05;
+    o3.connect(g3); g3.connect(out);
+    out.connect(this.master);
+    try { o1.start(); o2.start(); o3.start(); lfo.start(); } catch (e) {}
+    return { kind: 'heli', gain: out, o1: o1, o2: o2, o3: o3, lp: lp, bp: bp, lfo: lfo, lfoG: lfoG, chop: chop, f0: 27, pan: null };
+  };
+
   /** 🚀 스타쉽 — 깊은 서브베이스 굉음 + 불꽃 노이즈(점화·상승·역추진 추력에 비례) */
   PetAudio.prototype._rocketVoice = function () {
     var c = this.ctx;
@@ -477,6 +518,7 @@
     else if (kind === 'sudeoksa') this.voices[key] = this._templeVoice();
     else if (kind === 'space') this.voices[key] = this._spaceVoice();
     else if (kind === 'lake') this.voices[key] = this._lakeVoice();
+    else if (kind === 'heli') this.voices[key] = this._heliVoice();
     else this.voices[key] = this._wind(cut || 900);
     this.voices[key].kind = kind;
     return this.voices[key];
@@ -884,7 +926,7 @@
   /**
    * 카메라 위치와 소리 발생원 목록으로 모든 소리의 크기·좌우를 다시 잡는다.
    * sources[i] = { id, kind, x, y, z, speed, mps, moving, swing, throttle, tau, ride }
-   *   kind: kart|bumper|coaster|cruise|viking (기존) + loop|bus|plane|rocket|gondola|sudeoksa|space|lake (v5.9.12)
+   *   kind: kart|bumper|coaster|cruise|viking (기존) + loop|bus|plane|rocket|gondola|sudeoksa|space|lake (v5.9.12) + heli (v5.9.15)
    *   ride: true 면 1인칭 탑승 중 — 거리 감쇠 없이 또렷하게(중앙) 들린다.
    * right      = 카메라 오른쪽 벡터 { x, z } (pan 계산용)
    */
@@ -921,6 +963,7 @@
       if (kind === 'loop') spd = 0.24 + 0.86 * speed;
       else if (kind === 'bus') spd = 0.32 + 0.75 * speed;
       else if (kind === 'plane') spd = 0.26 + 0.86 * speed;
+      else if (kind === 'heli') spd = 0.30 + 0.78 * speed;
       else if (kind === 'rocket') spd = 0.08 + 0.95 * speed;      // speed = 추력(throttle)
       else if (kind === 'gondola') spd = 0.45 + 0.55 * speed;
       else if (kind === 'lake') spd = 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(this.now * 0.9));
@@ -963,6 +1006,14 @@
           v.o1.frequency.setTargetAtTime(fb, t, 0.15);
           v.o2.frequency.setTargetAtTime(fb * 1.5, t, 0.15);
           v.lp.frequency.setTargetAtTime(170 + 380 * speed, t, 0.15);
+        } else if (kind === 'heli' && v.o1) {
+          var fhe = 24 + 12 * speed;                 // 로터 회전수 — 저음 주파수
+          v.o1.frequency.setTargetAtTime(fhe, t, 0.2);
+          v.o2.frequency.setTargetAtTime(fhe * 1.5, t, 0.2);
+          v.lp.frequency.setTargetAtTime(220 + 240 * speed, t, 0.2);
+          if (v.lfo) v.lfo.frequency.setTargetAtTime(6.5 + 6.5 * speed, t, 0.2);
+          if (v.o3) v.o3.frequency.setTargetAtTime(620 + 520 * speed, t, 0.2);
+          if (v.bp) v.bp.frequency.setTargetAtTime(250 + 340 * speed, t, 0.2);
         } else if (kind === 'plane' && v.o1) {
           var fp = 58 + 104 * speed;
           v.o1.frequency.setTargetAtTime(fp, t, 0.2);

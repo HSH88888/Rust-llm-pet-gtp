@@ -2532,6 +2532,11 @@
       var hc = MV.habitat.center;
       srcs.push({ id: 'space', kind: 'space', x: hc[0], y: hc[1], z: hc[2], speed: 1, ride: rid.rocket === 2 });
     }
+    // 13) v5.9.15 — 🚁 관광 헬기 2기: 저주파 로터 두두두두 + 터빈 윙(1인칭 탑승 ride 부스트 · 거리 감쇠)
+    if (MV.heli && MV.heli.audioSources) {
+      var hsrc = MV.heli.audioSources();
+      for (i = 0; i < hsrc.length; i++) srcs.push(hsrc[i]);
+    }
     // 카메라 오른쪽 벡터 — 좌우(팬) 계산용
     audioRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
     app.audioPlan = AUDIO.tick(dt, camera.position, srcs, { x: audioRight.x, z: audioRight.z });
@@ -2610,6 +2615,7 @@
       }
     }
     if (MV.orbit) MV.orbit.tick(dt, now);   // v5.9.14 — 🌍 궤도 비행 진행
+    if (MV.heli) MV.heli.tick(dt, now);     // v5.9.15 — 🚁 관광 헬기 순환 비행(2기 · H 헬리패드)
     updateCamera(dt);
     MV.moveCable(dt,app.clock,app.robots,camera,function(id){
       window.PetApp.look('summit');

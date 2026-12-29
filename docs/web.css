@@ -185,6 +185,9 @@ html, body {
 /* v5.9.14 — 🌍 궤도 비행(지구 한 바퀴) 바로가기 카드 */
 #panelBody .nav-orbit-btn { margin-top: 6px; background: linear-gradient(135deg, #06234a 0%, #0d5a94 55%, #23a3d8 100%); border-color: #7fe0ff; }
 #panelBody .nav-orbit-btn span { color: #d8f3ff; }
+/* v5.9.15 — 🚁 관광 헬기(금융허브 H 헬리패드 순환 비행) 바로가기 카드 */
+#panelBody .nav-heli-btn { margin-top: 6px; background: linear-gradient(135deg, #1d2a14 0%, #4d6a1c 55%, #c79a2b 100%); border-color: #ffd77a; }
+#panelBody .nav-heli-btn span { color: #fff2cc; }
 #panelBody .nav-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 4px; }
 #panelBody .nav-btn {
   border: 1px solid #e2c793; background: #fdf6e7; color: #4a3b22;

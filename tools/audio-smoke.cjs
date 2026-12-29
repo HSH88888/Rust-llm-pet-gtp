@@ -1,9 +1,9 @@
-// v5.9.13 — PetAudio 스모크 테스트 (외부 의존성 0)
+// v5.9.15 — PetAudio 스모크 테스트 (외부 의존성 0)
 //
 //   node tools/audio-smoke.cjs
 //
 //  가짜 AudioContext(mock)로 assets/audio.js 를 그대로 실행해
-//    · 기존 5종(kart·bumper·coaster·cruise·viking) + 새 시설 8종(loop·bus·plane·rocket·gondola·sudeoksa·space·lake)
+//    · 기존 5종(kart·bumper·coaster·cruise·viking) + 새 시설 8종(loop·bus·plane·rocket·gondola·sudeoksa·space·lake) + v5.9.15 heli
 //    · 모든 한 번짜리 소리(clackPair·trainChime·trainHorn·airBrake·rocketBeep·stageThud·catchClank·templeBell·windChime)
 //    · 발생원별 사건(정차→출발 차임/경적·도착 제동음·카운트다운 비프·분리 쿵·캐치·범종/풍경)
 //    · 1인칭 탑승 ride 부스트·거리 감쇠·음소거/일시정지
@@ -139,7 +139,7 @@
   });
 
   // 2) 전체 소스 한 바퀴 — 모든 종류가 계획(plan)에 잡히고 음색(voice)이 만들어진다
-  var ALL_KINDS = ['kart', 'bumper', 'coaster', 'cruise', 'viking', 'loop', 'bus', 'plane', 'rocket', 'gondola', 'sudeoksa', 'space', 'lake'];
+  var ALL_KINDS = ['kart', 'bumper', 'coaster', 'cruise', 'viking', 'loop', 'bus', 'plane', 'rocket', 'gondola', 'sudeoksa', 'space', 'lake', 'heli'];
   var audio = new PetAudio({ context: new MockCtx() });
   var cam = { x: 0, y: 5, z: 0 };
   function baseSources() {
@@ -156,11 +156,12 @@
       { id: 'gondola0', kind: 'gondola', x: -12, z: -4, speed: 0.7 },
       { id: 'sudeoksa', kind: 'sudeoksa', x: 0, z: 30, speed: 1 },
       { id: 'space', kind: 'space', x: 0, y: 1800, z: 0, speed: 1 },
-      { id: 'lake', kind: 'lake', x: 0, z: 40, speed: 1 }
+      { id: 'lake', kind: 'lake', x: 0, z: 40, speed: 1 },
+      { id: 'heli0', kind: 'heli', x: 16, z: 4, speed: 0.9 }
     ];
   }
   var firstPlan = [];
-  ok('all 13 kinds: voices, plans, finite gains/pans', function () {
+  ok('all 14 kinds: voices, plans, finite gains/pans', function () {
     stats = mkStats(); audio.ctx._st = stats;
     for (var f = 0; f < 5; f++) { audio.ctx.currentTime += 0.016; firstPlan = audio.tick(0.016, cam, baseSources(), { x: 1, z: 0 }); }
     var kinds = {};
@@ -262,6 +263,27 @@
     var planRide = sp.tick(0.016, highCam, [{ id: 'space', kind: 'space', x: 250, y: 1800, z: 0, speed: 1, ride: true }], { x: 1, z: 0 });
     var pr = null; planRide.forEach(function (x) { if (x.kind === 'space') pr = x; });
     assert(pr && pr.gain > 0.25 && pr.pan === 0, 'space ride should be full: ' + JSON.stringify(pr));
+  });
+
+  // 8-1) v5.9.15 — 🚁 관광 헬기: 로터 두두두두 펄스(LFO)·터빈 음색 + 1인칭 ride 부스트 + 거리 감쇠
+  ok('heli: rotor pulse LFO + turbine voice, ride boost and distance gate', function () {
+    var he = new PetAudio({ context: new MockCtx() });
+    var c0 = { x: 0, y: 0, z: 0 };
+    var plan = he.tick(0.016, c0, [{ id: 'heliX', kind: 'heli', x: 20, z: 0, speed: 0.9 }], { x: 1, z: 0 });
+    var p = null; plan.forEach(function (x) { if (x.kind === 'heli') p = x; });
+    assert(p && p.gain > 0.02 && p.ride === false, 'heli audible nearby: ' + JSON.stringify(p));
+    var v = he.voices['heliX:heli'];
+    assert(v && v.lfo && v.chop && v.o1 && v.o3, 'heli voice must have rotor LFO, chop gain and turbine osc');
+    assert(v.lfo.frequency.value > 5 && v.lfo.frequency.value < 16, 'rotor pulse rate ' + v.lfo.frequency.value);
+    var pr = he.tick(0.016, c0, [{ id: 'heliRide', kind: 'heli', x: 3000, z: 3000, speed: 1, ride: true }], { x: 1, z: 0 });
+    var q = null; pr.forEach(function (x) { if (x.kind === 'heli') q = x; });
+    assert(q && q.ride === true && q.pan === 0 && q.gain > 0.55, 'heli ride must be full presence: ' + JSON.stringify(q));
+    var gate = he.tick(0.016, c0, [{ id: 'heliFar', kind: 'heli', x: 600, z: 0, speed: 1 }], { x: 1, z: 0 });
+    assert(!gate.some(function (x) { return x.id === 'heliFar'; }), 'heli beyond 560m gate must be silent');
+    // 속도에 따라 로터 주파수가 오른다
+    var f0 = v.o1.frequency.value;
+    for (var f = 0; f < 3; f++) he.tick(0.05, c0, [{ id: 'heliX', kind: 'heli', x: 20, z: 0, speed: 0.1 }], { x: 1, z: 0 });
+    assert(v.o1.frequency.value < f0, 'slow rotor must lower the low-frequency hum');
   });
 
   // 9) 모든 한 번짜리 소리 메서드 직접 호출 — 예외 0, oneshots 증가

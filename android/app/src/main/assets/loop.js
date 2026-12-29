@@ -25,7 +25,7 @@
   stops.splice(4,0,HUB_STOP_D);
   const names=['윤슬호역','미래시역','로켓마을역','하늘공항역','금융허브 중앙역','솔빛산역'], colors=[0x087e91,0xd44b29,0x1f8a70,0x2f7fbf,0xc08a2c,0x6252a2];
   const trains=[], wrap=d=>(d%L+L)%L;
-  let ride=-1, busRide=-1, rocketRide=-1, gondolaRide=-1, planeRide=-1, yaw=0, pitch=0, time=0;
+  let ride=-1, busRide=-1, rocketRide=-1, gondolaRide=-1, planeRide=-1, heliRide=-1, yaw=0, pitch=0, time=0;
   const drivers=[], express=[], platforms=[], labels=['순환선 상행','순환선 하행','해솔·미래 직행 1','해솔·미래 직행 2','윤슬호 · 3항 순환'];
   let panel,previous;
   function controls(label,options,note){
@@ -43,7 +43,7 @@
       b.onclick=click;panel.appendChild(b);
     }
   }
-  function anyRide(){ return ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0; }
+  function anyRide(){ return ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0||heliOn(); }
   function remember(cam){ if(!anyRide())previous=Object.assign({},cam); }
   function board(i,cam){
     remember(cam);
@@ -88,6 +88,19 @@
   // v5.9.14 — 🌍 궤도 시점 추가: 지구 400km 궤도에서 지구 한 바퀴(orbit.js)
   const ROCKET_VIEWS=['발사대','탑승','우주','궤도'];
   function orbitOn(){ return !!(M.orbit && M.orbit.active()); }
+  // v5.9.15 — 🚁 관광 헬기(금융허브 H 헬리패드 순환 · 1인칭 조종석) — orbit.js 처럼 heli.js 가 카메라·비행을 직접 맡는다
+  function heliOn(){ return !!(M.heli && M.heli.riding && M.heli.riding()); }
+  function boardHeli(k,cam){
+    if(heliRide<0) remember(cam);
+    if(orbitOn()) M.orbit.stop();
+    if(panel) panel.style.display='none';
+    ride=-1;busRide=-1;rocketRide=-1;gondolaRide=-1;planeRide=-1;heliRide=(k===undefined||k<0)?-1:(k|0);
+    if(M.heli){
+      const pk=heliRide<0?M.heli.suggest():heliRide;
+      heliRide=pk;
+      M.heli.start(pk,{ onExit:function(){ heliRide=-1; Object.assign(cam,previous); if(panel) panel.style.display='none'; } });
+    }
+  }
   // v5.9.14 — 🌍 궤도 비행(지구 한 바퀴): 발사대 → 1,800m 우주 돔 → 400km 궤도 한 바퀴 → 발사대 귀환.
   function boardOrbit(cam){
     if(rocketRide<0) remember(cam);
@@ -160,6 +173,8 @@
     // v5.9.8 — ✈️ 움직이는 여객기 2대(공중·활주 중) 탑승
     if(M.airportPlanes)M.airportPlanes.forEach((a,k)=>test(a.g,9.6,6.6,11.4,400+k,0));
     if(M.rocketGondola)M.rocketGondola.forEach((g,k)=>test(g,1.6,-0.3,1.6,300+k,-3.95));
+    // v5.9.15 — 🚁 관광 헬기 2기(정차·순환 비행 중 클릭 탑승)
+    if(M.heli && M.heli.groups) M.heli.groups().forEach((g,k)=>test(g,2.2,3.1,5.3,500+k));
     if(M.tour){
       test(M.tour.ship,3.6,6.7,10,4);
       for(const p of M.tour.ports)test(p.g,10,5,7,4);
@@ -168,6 +183,13 @@
     if(choice===undefined){if(panel)panel.style.display='none';return false;}
     if(choice===200){
       controls('🚀 스타쉽 · 메카질라',[['관람',()=>boardRocket(0,cam)],['탑승',()=>boardRocket(1,cam)],['우주 거주지',()=>boardRocket(2,cam)],['🌍 궤도 비행',()=>boardRocket(3,cam)],['닫기',()=>panel.style.display='none']],rocketNote());
+      return true;
+    }
+    // v5.9.15 — 🚁 관광 헬기 탑승
+    if(typeof choice==='number'&&choice>=500&&choice<510){
+      const k=choice-500;
+      controls('🚁 관광 헬기 '+(k+1)+'호',[['탑승',()=>boardHeli(k,cam)],['닫기',()=>panel.style.display='none']],
+        '금융허브 H 헬리패드 출발 → 맨해튼 · 금융허브 중앙역 · 로켓마을 · 하늘공항 · 수덕사 · 윤슬호 순환 · 1인칭 조종석');
       return true;
     }
     // v5.9.8 — ✈️ 하늘공항 여객기 탑승
@@ -768,7 +790,13 @@
         ride=-1;busRide=-1;gondolaRide=-1;planeRide=-1;rocketRide=-1;
         boardOrbit(cam); return true;
       }
+      // v5.9.15 — 🚁 관광 헬기: 금융허브 H 헬리패드에서 출발하는 순환 비행에 탑승(1인칭 조종석)
+      if(name==='heli'||name==='helicopter'||name==='heliRide'){
+        ride=-1;busRide=-1;gondolaRide=-1;planeRide=-1;rocketRide=-1;
+        boardHeli(-1,cam); return true;
+      }
       if(orbitOn()) M.orbit.stop();
+      if(heliOn()){ M.heli.stop(); heliRide=-1; }
       ride=-1;busRide=-1;rocketRide=-1;gondolaRide=-1;yaw=0;pitch=-.11;
       if(name==='cruise'){board(4,cam);return true;}
       if(/^port[0-2]$/.test(name)){
@@ -807,20 +835,22 @@
       if(name==='rocketCanal'||name==='rocketDock'){Object.assign(cam,{tx:1000,tz:-104,ty:2,dist:150,az:-0.5,el:.5});return true;}
       return false;
     },
-    active:()=>ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0||orbitOn(),
+    active:()=>ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0||orbitOn()||heliOn(),
     vehicleGroups:()=>[].concat.apply([], trains.concat(typeof express!=='undefined'?express:[])),
     // v5.9.12 — 🔊 오디오용: 지금 탄 탈것(1인칭 탑승 부스트)과 순환열차 위치(철커덕·차임·제동음 발생원)
-    rideInfo:()=>({train:ride,bus:busRide,rocket:rocketRide,gondola:gondolaRide,plane:planeRide}),
+    rideInfo:()=>({train:ride,bus:busRide,rocket:rocketRide,gondola:gondolaRide,plane:planeRide,heli:heliOn()?heliRide:-1}),
     trainStates:()=>trains.map(cars=>{const g=cars[0];return {x:g.position.x,y:g.position.y,z:g.position.z};}),
     // v5.7.2 — 버스 실내 탑승은 좌우로 더 넓게(세로 78°) — 대시보드·핸들·양쪽 기둥이 한 화면에 들어온다.
-    fov:()=>busRide>=0?78:(rocketRide===1?70:(rocketRide===2?66:(planeRide>=0?72:68))),
+    fov:()=>heliOn()&&M.heli&&M.heli.fov?M.heli.fov():(busRide>=0?78:(rocketRide===1?70:(rocketRide===2?66:(planeRide>=0?72:68)))),
     // v5.8.0 — 1인칭 탑승(버스·열차·곤돌라·로켓)은 좌우(dx)·상하(dy) 드래그가 모두 반전이다.
     //  (손가락으로 화면을 직접 잡고 미는 방향대로 둘러본다 — 3인칭 오빗은 pet3d.js 에서 그대로 유지)
     drag(dx,dy){
+      if(heliOn()){ M.heli.drag(dx,dy); return; }   // v5.9.15 — 🚁 헬기 조종석/추격 시선(드래그 반전)
       if(orbitOn()){ M.orbit.drag(dx,dy); return; }   // v5.9.14 — 궤도: 1인칭 시선(반전)·3인칭 궤도 회전
       yaw+=dx*.007;pitch=Math.max(-.54,Math.min(.38,pitch-dy*.004));
     },
     view(camera){
+      if(heliOn()){ M.heli.camera(camera); return; }   // v5.9.15 — 🚁 관광 헬기 카메라(조종석·3인칭 추격)
       if(orbitOn()){ M.orbit.camera(camera); return; }   // v5.9.14 — 🌍 궤도 비행 카메라
       // v5.9.8 — ✈️ 여객기 1인칭: 기수 앞·위(앞유리 바로 밖)에서 기체의 방위·피치·뱅크를 그대로 따라 본다.
       if(planeRide>=0 && M.airportPlanes && M.airportPlanes[planeRide]){

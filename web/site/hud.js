@@ -1,5 +1,5 @@
 /*!
- * 러스트 펫 GTP v5.9.14 — 웹 HUD (hud.js)
+ * 러스트 펫 GTP v5.9.15 — 웹 HUD (hud.js)
  *
  * 안드로이드 PetHud.java + MainActivity 의 화면 일을 가볍게 옮긴 것:
  *  · 상단 시계 칩·요약, 오른쪽 위 💰📒👁🏠🚗⛶ 버튼
@@ -446,6 +446,8 @@
   var NAV_SPACE = ['spaceVillage', '🛸 우주 마을', '에코 헥사 궤도 거주지 · 1,800m — 한 번에 우주로!'];
   // v5.9.14 — 🌍 궤도 비행(지구 한 바퀴): 400km 궤도에서 로켓을 타고 지구 둘레 40,075km 를 한 바퀴.
   var NAV_ORBIT = ['earthOrbit', '🌍 궤도 비행 (지구 한 바퀴)', '발사대 → 1,800m 우주 돔 → 400km 궤도 40,075km 한 바퀴 → 발사대 귀환'];
+  // v5.9.15 — 🚁 관광 헬기: 금융허브 H 헬리패드에서 수직 이륙해 맨해튼·중앙역·로켓마을·하늘공항·수덕사·윤슬호를 도는 순환 비행(1인칭 조종석).
+  var NAV_HELI = ['heli', '🚁 관광 헬기 (금융허브 H 헬리패드)', '맨해튼 스카이라인 → 금융허브 중앙역 → 로켓마을 → 하늘공항 → 수덕사 → 윤슬호 순환 · 1인칭 조종석 탑승'];
   // v5.9.13 — 🌙 야경 모드: 누르는 동안만 금융허브 맨해튼 100동의 창문 불빛·네온 첨탑·옥상 조명이 빛나는 밤이 된다(끄면 늘 낮).
   var nightOn = false;
   function setNightMode(on) {
@@ -463,6 +465,7 @@
     ['rocketRide', '🚀 스타쉽 1인칭 탑승'],
     ['spaceHab', '🛸 우주 거주지 1인칭 전망'],
     ['earthOrbit', '🌍 궤도 비행 · 지구 한 바퀴'],
+    ['heli', '🚁 관광 헬기 탑승 · 조종석'],
     ['loopUp', '🚆 순환선 상행 탑승'], ['loopDown', '🚆 순환선 하행 탑승'],
     ['gondola', '🚡 정상 곤돌라'], ['cruise', '🛳 유람선 탑승'],
     ['lake', '🌊 윤슬호'], ['fish', '🎣 윤슬호 낚시터']
@@ -703,6 +706,7 @@
       tabs.hidden = true;
       html += '<button type="button" class="nav-space-btn" data-go="' + NAV_SPACE[0] + '"><b>' + esc(NAV_SPACE[1]) + '</b><span>' + esc(NAV_SPACE[2]) + '</span></button>';
       html += '<button type="button" class="nav-space-btn nav-orbit-btn" data-go="' + NAV_ORBIT[0] + '"><b>' + esc(NAV_ORBIT[1]) + '</b><span>' + esc(NAV_ORBIT[2]) + '</span></button>';
+      html += '<button type="button" class="nav-space-btn nav-heli-btn" data-go="' + NAV_HELI[0] + '"><b>' + esc(NAV_HELI[1]) + '</b><span>' + esc(NAV_HELI[2]) + '</span></button>';
       html += '<button type="button" class="nav-space-btn nav-night-btn' + (nightOn ? ' on' : '') + '" data-night="1"><b>' + (nightOn ? '☀ 낮으로 보기' : '🌙 야경 모드 — 맨해튼 야경 보기') + '</b><span>' + (nightOn ? '지금은 밤 조명 · 누르면 늘 맑은 낮인 마을로 돌아가요' : '금융허브 100동의 창문 불빛 · 네온 첨탑 · 옥상 조명을 밤에 봐요') + '</span></button>';
       html += '<div class="sec">🗺 지도와 목적지</div>';
       html += '<div class="nav-grid">';
@@ -710,7 +714,7 @@
         html += '<button type="button" class="nav-btn" data-go="' + p[0] + '">' + esc(p[1]) + '</button>';
       });
       html += '</div>';
-      html += '<div class="row muted">' + esc('🧭 우주 마을은 1,800m 궤도 거주지로 부드럽게 날아가 자유롭게 둘러보는 시점 — 드래그(핀치)로 회전·확대. 🌍 궤도 비행은 400km 궤도에서 지구를 한 바퀴 돌아 발사대로 돌아와요.') + '</div>';
+      html += '<div class="row muted">' + esc('🧭 우주 마을은 1,800m 궤도 거주지로 부드럽게 날아가 자유롭게 둘러보는 시점 — 드래그(핀치)로 회전·확대. 🌍 궤도 비행은 400km 궤도에서 지구를 한 바퀴 돌아 발사대로 돌아와요. 🚁 관광 헬기는 금융허브 H 헬리패드에서 이륙해 주요 건물을 돌며 1인칭 조종석으로 탑승해요.') + '</div>';
     }
 
     body.innerHTML = html;
@@ -754,7 +758,8 @@
             toast(label + ' — 이동!');
           };
         })(nbtns[n].getAttribute('data-go'), nbtns[n].getAttribute('data-go') === NAV_SPACE[0] ? NAV_SPACE[1]
-          : (nbtns[n].getAttribute('data-go') === NAV_ORBIT[0] ? NAV_ORBIT[1] : nbtns[n].textContent));
+          : (nbtns[n].getAttribute('data-go') === NAV_ORBIT[0] ? NAV_ORBIT[1]
+          : (nbtns[n].getAttribute('data-go') === NAV_HELI[0] ? NAV_HELI[1] : nbtns[n].textContent)));
       }
     }
   }

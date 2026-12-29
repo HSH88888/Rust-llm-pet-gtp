@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn fifty_district_residents_have_unique_names_homes_and_clear_plots() {
-        assert_eq!(FIRST + COUNT, crate::world::ACTOR_COUNT);
+        assert_eq!(FIRST + COUNT, crate::hanok::FIRST);
         assert_eq!(PEOPLE.len(), COUNT);
         let names: std::collections::HashSet<&str> = PEOPLE.iter().map(|p| p.0).collect();
         assert_eq!(names.len(), COUNT, "이름 중복");

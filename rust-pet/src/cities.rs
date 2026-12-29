@@ -539,7 +539,9 @@ impl World {
 /// (shop: 0 장비 · 1 건축 · 2 가구 · 3 마트 · 4 카페 · 5 충전소 — rocket.js SHOP_ROW 와 같은 순서)
 fn community_shop_counter(i: usize, shop: usize) -> Point {
     let shop = shop.min(5);
-    if i >= crate::district::FIRST {
+    if i >= crate::hanok::FIRST {
+        crate::hanok::shop_stand(crate::hanok::market_of(i), shop)
+    } else if i >= crate::district::FIRST {
         crate::district::shop_counter(shop)
     } else {
         // v5.9.6 상가 거리 6채: z = 98(에코 카페)·66(우주 베이커리)·34(헥사 마트)·2(별빛 서점)·−30(초록 약국)·−62(로켓 문구)
@@ -550,11 +552,15 @@ fn community_shop_counter(i: usize, shop: usize) -> Point {
 /// 상가 거리 몸체 쪽(바라보는 자리).
 fn community_shop_center(i: usize, shop: usize) -> Point {
     let (x, z) = community_shop_counter(i, shop);
-    if i >= crate::district::FIRST { crate::district::shop_center(shop) } else { (x + 6.0, z) }
+    if i >= crate::hanok::FIRST {
+        crate::hanok::shop_stall(crate::hanok::market_of(i), shop)
+    } else if i >= crate::district::FIRST { crate::district::shop_center(shop) } else { (x + 6.0, z) }
 }
 /// 차고 대기 자리(차 사러).
 fn community_garage_stand(i: usize, k: usize) -> Point {
-    if i >= crate::district::FIRST {
+    if i >= crate::hanok::FIRST {
+        crate::hanok::facility_stand(crate::hanok::market_of(i), 0, k)
+    } else if i >= crate::district::FIRST {
         crate::district::garage_stand(k)
     } else {
         (981.5 + (k % 3) as f32 * 2.4, 112.0)
@@ -562,7 +568,9 @@ fn community_garage_stand(i: usize, k: usize) -> Point {
 }
 /// 수리소 대기 자리(부품·모터·타이어).
 fn community_tune_stand(i: usize, k: usize) -> Point {
-    if i >= crate::district::FIRST {
+    if i >= crate::hanok::FIRST {
+        crate::hanok::facility_stand(crate::hanok::market_of(i), 1, k)
+    } else if i >= crate::district::FIRST {
         crate::district::tune_stand(k)
     } else {
         (981.5 + (k % 3) as f32 * 2.4, -71.0)
@@ -570,7 +578,9 @@ fn community_tune_stand(i: usize, k: usize) -> Point {
 }
 /// 은행 대기 자리.
 fn community_bank_stand(i: usize, k: usize) -> Point {
-    if i >= crate::district::FIRST {
+    if i >= crate::hanok::FIRST {
+        crate::hanok::facility_stand(crate::hanok::market_of(i), 2, k)
+    } else if i >= crate::district::FIRST {
         crate::district::bank_stand(k)
     } else {
         (996.5 + (k % 3) as f32 * 2.2, 111.0)
@@ -578,7 +588,9 @@ fn community_bank_stand(i: usize, k: usize) -> Point {
 }
 /// 충전 기둥 대기 자리.
 fn community_charge_stand(i: usize, k: usize) -> Point {
-    if i >= crate::district::FIRST {
+    if i >= crate::hanok::FIRST {
+        crate::hanok::facility_stand(crate::hanok::market_of(i), 3, k)
+    } else if i >= crate::district::FIRST {
         crate::district::charge_stand(k)
     } else {
         (996.5 + (k % 3) as f32 * 2.2, -70.0)
@@ -662,7 +674,7 @@ impl World {
             if d > 0.001 {
                 p.pos[0] = ox + dx / d * step;
                 p.pos[2] = oz + dz / d * step;
-                if i >= crate::district::FIRST { crate::district::push_out(&mut p.pos); } else { crate::rocket::push_out(&mut p.pos); }
+                if i >= crate::hanok::FIRST { crate::hanok::push_out(&mut p.pos); p.pos[1] = crate::hanok::deck_y(p.pos[0], p.pos[2]); } else if i >= crate::district::FIRST { crate::district::push_out(&mut p.pos); } else { crate::rocket::push_out(&mut p.pos); }
                 p.yaw = dx.atan2(dz);
             }
             let moved = (p.pos[0] - ox).hypot(p.pos[2] - oz);
@@ -679,9 +691,11 @@ impl World {
             p.blocked += dt;
             let side = if i % 2 == 0 { 1.0 } else { -1.0 };
             let (ux, uz) = (dx / d, dz / d);
-            p.pos[0] += -uz * side * step;
-            p.pos[2] += ux * side * step;
-            if i >= crate::district::FIRST { crate::district::push_out(&mut p.pos); } else { crate::rocket::push_out(&mut p.pos); }
+            // v5.9.18 — 한옥 주민은 돌담 마당(직사각형) 모서리를 4초 안에 돌아 나갈 수 있게 옆걸음이 조금 더 크다.
+            let side_step = if i >= crate::hanok::FIRST { step * 1.8 } else { step };
+            p.pos[0] += -uz * side * side_step;
+            p.pos[2] += ux * side * side_step;
+            if i >= crate::hanok::FIRST { crate::hanok::push_out(&mut p.pos); p.pos[1] = crate::hanok::deck_y(p.pos[0], p.pos[2]); } else if i >= crate::district::FIRST { crate::district::push_out(&mut p.pos); } else { crate::rocket::push_out(&mut p.pos); }
             if p.blocked > 4.0 {
                 p.blocked = 0.0;
                 p.mode = Mode::Idle;
@@ -719,7 +733,7 @@ impl World {
         if self.night() || now < self.pets[i].shop_ready {
             return false;
         }
-        let r = self.rocket_rng.f32();
+        let r = if i >= crate::hanok::FIRST { self.hanok_rng.f32() } else { self.rocket_rng.f32() };
         let w = self.pets[i].wallet;
         let skill = self.pets[i].mind.effect(mind::PLAN);
         // ① 차고·수리소 — 차·모터·타이어·부품
@@ -767,7 +781,7 @@ impl World {
         let reserve = econ::RESERVE;
         let item = econ::plan_snack(&self.pets[i].wallet, self.pets[i].energy)
             .or_else(|| {
-                if self.rocket_rng.f32() < 0.045 {
+                if if i >= crate::hanok::FIRST { self.hanok_rng.f32() } else { self.rocket_rng.f32() } < 0.045 {
                     econ::plan_purchase(&self.pets[i].wallet, reserve)
                 } else {
                     econ::plan_drink(&self.pets[i].wallet, i)
@@ -803,6 +817,8 @@ impl World {
             return;
         }
         if c.goal == Outing::Decide {
+            // v5.9.18 — 로켓 마을을 거니는 것만으로도 기분이 맑아진다(한옥 주민과 같은 보정).
+            Self::hanok_lift_mood(&mut self.pets[i], 11, 2, 0.20);
             // v5.9.8 — 먼저 소비·업그레이드·은행을 고민한다.
             if self.community_try_errand(i) { return; }
             // 전용 난수(rocket_rng) — 기존 200마리의 난수 흐름을 바꾸지 않는다.
@@ -952,6 +968,8 @@ impl World {
             return;
         }
         if c.goal == Outing::Decide {
+            // v5.9.18 — 달빛 정원을 거니는 것만으로도 기분이 맑아진다(한옥 주민과 같은 보정).
+            Self::hanok_lift_mood(&mut self.pets[i], 11, 2, 0.20);
             if self.community_try_errand(i) { return; }
             let r = self.rocket_rng.f32();
             let t = now.rem_euclid(crate::rocket::DAY);
@@ -1101,6 +1119,293 @@ impl World {
         }
     }
 
+    /// 한옥 주민의 기분을 좋은 쪽으로 조금 기울인다(world::blend 와 같은 식) — 집에서 쉬고 경치를 보면 마음이 놓인다.
+    fn hanok_lift_mood(p: &mut crate::world::Pet, e: usize, v: usize, k: f32) {
+        let out = crate::model::OUT;
+        let vc = crate::states::VARIANT_COUNT;
+        for m in p.mood.iter_mut().take(out) { *m *= 1.0 - k; }
+        p.mood[(e.min(29)) * vc + (v % vc)] += k;
+        let sum: f32 = p.mood.iter().sum();
+        if sum > 0.0 { for m in p.mood.iter_mut() { *m /= sum; } }
+    }
+
+    /// v5.9.18 — 🏯 한옥 강변 마을 주민(300~399)의 생활.
+    /// 집에서 쉬다가 자기 땅(강을 건너지 않고 걸어갈 수 있는 지역)의 마을 골목·연꽃 연못·팔각 정자·저잣거리·
+    /// 강변 산책길·아치형 나무 다리 위를 오간다. 달빛 정원 마을처럼 상가·차고·수리소·은행에서 실제로
+    /// 집·차·부품·가구를 사고 업그레이드한다.
+    /// 밤(22~06시)에는 3명 중 1명(결정적 i % 3 == 0 · 기력 0.35↑)이 강변을 조용히 산책한다.
+    fn hanok_life(&mut self, i: usize, dt: f32) {
+        use crate::hanok;
+        if self.talking(i) { return; }
+        let now = self.clock;
+        if self.community_mode_walk(i, dt) { return; }
+        if self.pets[i].at_home {
+            let p = &mut self.pets[i];
+            p.pos[1] = 0.0;
+            p.energy = (p.energy + dt * 0.012).min(1.0);
+            // 한옥 집에서 쉬면 기운이 차고 기분도 포근해진다(집·가구가 좋을수록 더).
+            let comfort = crate::voice::home_comfort(p.wallet.house, p.wallet.furniture_count());
+            Self::hanok_lift_mood(p, 11, 2, (dt * (0.020 + 0.080 * comfort)).min(0.32));
+            if now < p.stay_until || p.energy < 0.83 { return; }
+            p.at_home = false;
+            self.choices[i] = Choice::default();
+        }
+        let c = self.choices[i];
+        if c.arrived {
+            if now < c.until { return; }
+            self.choices[i] = Choice::default();
+            return;
+        }
+        if c.goal == Outing::Decide {
+            if self.community_try_errand(i) { return; }
+            let r = self.hanok_rng.f32();
+            // 한옥 강변 마을을 거니는 것만으로도 마음이 한결 맑아진다 — 다음 목적지를 고를 때마다 기분이 좋은 쪽으로.
+            Self::hanok_lift_mood(&mut self.pets[i], 11, 2, 0.20);
+            // 자기 땅(강을 건너지 않고 걸어갈 수 있는 지역) = 자기 저잣거리 번호 그대로다.
+            let reg = hanok::market_of(i);
+            let (goal, point, leg): (Outing, (f32, f32), u8) = if self.pets[i].energy < 0.25 || r < 0.12 {
+                (Outing::Home, (self.pets[i].home_x, self.pets[i].home_z), 0)
+            } else if self.night() {
+                // 🌙 새벽 강변 산책 — 밤에도 약 3분의 1(결정적 i % 3 == 0)이 강변 길목·집 어귀·아치 다리 위를 거닌다.
+                //  공용 rocket_rng 는 건드리지 않고 결정적 해시만 쓴다 — 낮의 경제·순서가 그대로다.
+                if self.moonlit_stroller(i) {
+                    let h1 = night_hash(i, 1, now);
+                    let h2 = night_hash(i, 2, now);
+                    let h3 = night_hash(i, 3, now);
+                    if h1 < 0.58 {
+                        let sp = hanok::region_spots(reg);
+                        let k = ((h2 * sp.len() as f32) as usize).min(sp.len() - 1);
+                        (Outing::Walk, sp[k], 0)
+                    } else if h1 < 0.80 {
+                        let hs = hanok::region_hamlets(reg);
+                        let h = hs[((h2 * hs.len() as f32) as usize).min(hs.len() - 1)];
+                        let k = (h * hanok::PER + ((h3 * hanok::PER as f32) as usize).min(hanok::PER - 1)).min(hanok::COUNT - 1);
+                        (Outing::Walk, hanok::door(k), 0)
+                    } else {
+                        // 아치 다리 위 산책 — 먼저 다리 어귀(마른 땅)로 간 뒤 아치 위로 오른다.
+                        let bl = hanok::region_bridges(reg);
+                        let pick = ((h2 * bl.len() as f32) as usize).min(bl.len() - 1);
+                        let (b, end) = bl[pick];
+                        let ep = hanok::bridge_point(b, if end == 0 { 0.0 } else { 1.0 });
+                        (Outing::Walk, (ep.0, ep.2), 10 + pick as u8)
+                    }
+                } else {
+                    (Outing::Home, (self.pets[i].home_x, self.pets[i].home_z), 0)
+                }
+            } else if r < 0.36 {
+                // 마을 골목 산책 — 같은 땅의 마을 중 한 곳의 집 어귀로(돌담·기와 사이 골목길).
+                let hs = hanok::region_hamlets(reg);
+                let h = hs[self.hanok_rng.below(hs.len())];
+                let k = (h * hanok::PER + self.hanok_rng.below(hanok::PER)).min(hanok::COUNT - 1);
+                (Outing::Walk, hanok::door(k), 0)
+            } else if r < 0.54 {
+                // 연꽃 연못 둘레 산책 (자기 땅의 연못)
+                let p = hanok::POND_OF_REGION[reg.min(2)];
+                let a = self.hanok_rng.range(0.0, std::f32::consts::TAU);
+                let rad = hanok::PONDS[p].2 + 1.6 + self.hanok_rng.range(0.0, 2.0);
+                (Outing::Walk, (hanok::PONDS[p].0 + rad * a.sin(), hanok::PONDS[p].1 + rad * a.cos()), 0)
+            } else if r < 0.66 {
+                if let Some(p) = hanok::pavilion_of_region(reg) {
+                    // 팔각 정자 앞 — 강바람 쐬기
+                    let a = self.hanok_rng.range(0.0, std::f32::consts::TAU);
+                    let rad = hanok::PAVILIONS[p].2 + 1.1 + self.hanok_rng.range(0.0, 1.6);
+                    (Outing::Social, (hanok::PAVILIONS[p].0 + rad * a.sin(), hanok::PAVILIONS[p].1 + rad * a.cos()), 0)
+                } else {
+                    // 동편 대지에는 정자가 없다 — 대신 강변 아치교 어귀 길목에서 강바람을 쐰다.
+                    let sp = hanok::region_spots(reg);
+                    (Outing::Walk, sp[self.hanok_rng.below(sp.len())], 0)
+                }
+            } else if r < 0.78 {
+                // 아치형 나무 다리 위 산책 — 보행! 먼저 다리 어귀(마른 땅)로 간 뒤 아치 위로 오른다.
+                let bl = hanok::region_bridges(reg);
+                let pick = self.hanok_rng.below(bl.len());
+                let (b, end) = bl[pick];
+                let ep = hanok::bridge_point(b, if end == 0 { 0.0 } else { 1.0 });
+                (Outing::Walk, (ep.0, ep.2), 10 + pick as u8)
+            } else if r < 0.90 {
+                // 자기 땅 저잣거리 구경 — 상가 앞
+                let m = reg;
+                let shop = self.hanok_rng.below(6);
+                let (sx, sz) = hanok::shop_stand(m, shop);
+                (Outing::Shop, (sx + self.hanok_rng.range(-0.5, 0.5), sz + self.hanok_rng.range(-0.5, 0.5)), 0)
+            } else if r < 0.96 {
+                // 강변 산책길 · 나루터 · 물레방아 (같은 땅 길목)
+                let sp = hanok::region_spots(reg);
+                (Outing::Walk, sp[self.hanok_rng.below(sp.len())], 0)
+            } else {
+                // 충전 기둥 앞
+                let (sx, sz) = hanok::facility_stand(reg, 3, i);
+                (Outing::Charge, (sx + self.hanok_rng.range(-1.2, 1.2), sz + self.hanok_rng.range(-1.2, 1.2)), 0)
+            };
+            // 길이 막혀 빙글빙글 도는 것을 막는 시한부 — 예상 시간의 2.6배 + 18초.
+            let sp0 = DESIGNS[i].speed.clamp(0.8, 1.8);
+            let dd0 = (point.0 - self.pets[i].pos[0]).hypot(point.1 - self.pets[i].pos[2]);
+            let deadline = now + dd0 / sp0 * 2.6 + 18.0;
+            self.choices[i] = Choice { goal, point, until: deadline, arrived: false, park_leg: leg };
+        }
+        let c = self.choices[i];
+        let speed = DESIGNS[i].speed.clamp(0.8, 1.8);
+        let arrived;
+        let mut stuck = false;
+        {
+            let p = &mut self.pets[i];
+            let dx = c.point.0 - p.pos[0];
+            let dz = c.point.1 - p.pos[2];
+            let d = dx.hypot(dz);
+            let step = (speed * dt).min(d);
+            if d > 0.001 {
+                let (ox, oz) = (p.pos[0], p.pos[2]);
+                let nx = ox + dx / d * step;
+                let nz = oz + dz / d * step;
+                p.pos[0] = nx; p.pos[2] = nz;
+                // 집 돌담·연못·정자·상가·강둑은 밀어내고, 아치 다리 위에서는 아치 높이를 따라 걷는다.
+                hanok::push_out(&mut p.pos);
+                let moved = (p.pos[0] - ox).hypot(p.pos[2] - oz);
+                if moved < step * 0.4 && d > 1.0 {
+                    p.blocked += dt;
+                    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+                    // 돌담 마당 모서리를 4초 안에 돌아 나가도록 옆걸음을 크게(1.8배).
+                    let side_step = step * 1.8;
+                    p.pos[0] += -dz / d * side * side_step;
+                    p.pos[2] += dx / d * side * side_step;
+                    hanok::push_out(&mut p.pos);
+                } else {
+                    p.blocked = (p.blocked - dt * 1.5).max(0.0);
+                }
+                if p.blocked >= 4.0 {
+                    p.blocked = 0.0;
+                    stuck = true;
+                }
+                p.pos[1] = hanok::deck_y(p.pos[0], p.pos[2]);
+                p.yaw = dx.atan2(dz);
+                p.vel = [dx / d * speed, 0.0, dz / d * speed];
+            }
+            p.target = [c.point.0, 0.0, c.point.1];
+            // 한옥 마을은 커서 걸음이 길다 — 기력 소모를 조금 덜하게(0.00085 → 0.00055).
+            p.energy = (p.energy - dt * 0.00055).max(0.0);
+            let on_bridge = hanok::deck_y(p.pos[0], p.pos[2]) > 0.5;
+            p.hint = match c.goal {
+                Outing::Home => "한옥 마을 집으로 돌아가는 중",
+                Outing::Walk if on_bridge => "🌉 아치형 나무 다리 위를 걸어요",
+                Outing::Walk => "한옥 강변 마을을 거니는 중",
+                Outing::Park => "강변 풍경을 바라보는 중",
+                Outing::Social => "팔각 정자 앞으로 가는 중",
+                Outing::Shop => "한옥 장터로 가는 중",
+                Outing::Charge => "충전 기둥으로 가는 중",
+                _ => "한옥 마을을 거니는 중",
+            }.into();
+            let overdue = c.until > 0.0 && now > c.until;
+            if d - step > 0.6 {
+                if stuck || overdue {
+                    // 막혔거나 시한을 넘겼다 — 집으로 가는 길이면 골목 어귀(열린 길목)를 거쳐 들어간다.
+                    let (px, pz) = (p.pos[0], p.pos[2]);
+                    let (hx, hz) = (p.home_x, p.home_z);
+                    if c.goal == Outing::Home {
+                        let k = hanok::k_of(i);
+                        let ch = &mut self.choices[i];
+                        ch.arrived = false;
+                        match c.park_leg {
+                            0 => {
+                                let e0 = hanok::lane_end(k, 0);
+                                let e1 = hanok::lane_end(k, 1);
+                                let near = if (px - e0.0).hypot(pz - e0.1) <= (px - e1.0).hypot(pz - e1.1) { 0usize } else { 1 };
+                                ch.point = hanok::lane_end(k, near);
+                                ch.park_leg = 30 + near as u8;
+                                ch.until = now + 30.0;
+                            }
+                            30 | 31 => {
+                                let other = 1 - (c.park_leg - 30) as usize;
+                                ch.point = hanok::lane_end(k, other);
+                                ch.park_leg = 30 + other as u8;
+                                ch.until = now + 30.0;
+                            }
+                            32 => {
+                                // 골목 어귀 → 현관도 오래 걸렸다 — 문 앞에 다 온 것으로 친다(빙글빙글 도는 것 방지).
+                                p.at_home = true; p.home_since = now; p.stay_until = p.stay_until.max(now + 30.0);
+                                p.pos[0] = hx; p.pos[2] = hz; p.pos[1] = 0.0;
+                                p.vel = [0.0; 3]; p.blocked = 0.0;
+                                p.hint = "한옥 마을 집에서 쉬고 있어요".into();
+                                Self::hanok_lift_mood(p, 11, 1, 0.25);
+                                *ch = Choice::default();
+                            }
+                            _ => { *ch = Choice::default(); }
+                        }
+                    } else {
+                        let v = &mut self.choices[i]; *v = Choice::default();
+                    }
+                }
+                return;
+            }
+            p.vel = [0.0; 3];
+            p.blocked = 0.0;
+            p.pos[1] = hanok::deck_y(p.pos[0], p.pos[2]);
+            arrived = true;
+        }
+        if arrived && c.goal == Outing::Home && (30..32).contains(&c.park_leg) {
+            // 골목 어귀에 닿았다 — 이제 골목을 따라 우리 집 문간으로.
+            let (hx, hz) = (self.pets[i].home_x, self.pets[i].home_z);
+            let ch = &mut self.choices[i];
+            ch.point = (hx, hz);
+            ch.park_leg = 32;
+            ch.arrived = false;
+            ch.until = now + 30.0;
+            return;
+        }
+        if arrived && c.goal == Outing::Walk && (10..20).contains(&c.park_leg) {
+            // 아치 다리 어귀에 닿았다 — 이제 다리 위 아치로 올라간다(같은 땅 쪽 절반).
+            let pick = (c.park_leg - 10) as usize;
+            let u0 = self.hanok_rng.f32();
+            let pt = hanok::bridge_stroll(i, pick, u0);
+            let ch = &mut self.choices[i];
+            ch.point = pt;
+            ch.park_leg = 20 + pick as u8;
+            ch.arrived = false;
+            ch.until = now + 30.0;
+            self.pets[i].hint = "🌉 아치형 나무 다리로 올라가는 중".into();
+            return;
+        }
+        if arrived {
+            let stop = &mut self.choices[i];
+            stop.arrived = true;
+            stop.until = now + self.hanok_rng.range(3.0, 7.0);
+            match c.goal {
+                Outing::Home => {
+                    let p = &mut self.pets[i];
+                    p.at_home = true; p.home_since = now; p.stay_until = p.stay_until.max(now + 30.0);
+                    p.pos[0] = p.home_x; p.pos[2] = p.home_z; p.pos[1] = 0.0;
+                    p.hint = "한옥 마을 집에서 쉬고 있어요".into();
+                    Self::hanok_lift_mood(p, 11, 1, 0.25);
+                }
+                Outing::Charge => {
+                    let p = &mut self.pets[i];
+                    p.energy = (p.energy + 0.4).min(1.0);
+                    p.hint = "충전 기둥에서 배터리를 채우는 중".into();
+                }
+                Outing::Park => {
+                    let p = &mut self.pets[i];
+                    p.hint = "강변 풍경을 바라보는 중".into();
+                    Self::hanok_lift_mood(p, 7, 2, 0.22);
+                    stop.until = now + self.hanok_rng.range(6.0, 14.0);
+                }
+                Outing::Social => {
+                    let p = &mut self.pets[i];
+                    p.hint = "팔각 정자 앞에서 쉬는 중".into();
+                    Self::hanok_lift_mood(p, 11, 2, 0.22);
+                    stop.until = now + self.hanok_rng.range(5.0, 11.0);
+                }
+                Outing::Shop => self.community_shop_buy(i),
+                _ => {
+                    let on_bridge = hanok::deck_y(self.pets[i].pos[0], self.pets[i].pos[2]) > 0.5;
+                    let p = &mut self.pets[i];
+                    p.hint = if on_bridge { "🌉 아치 다리 위에서 강바람을 쐬는 중" } else { "한옥 마을 풍경을 보는 중" }.into();
+                    // 강바람·연못·정자 풍경 — 기분이 맑아진다.
+                    Self::hanok_lift_mood(p, 7, 2, 0.22);
+                    stop.until = now + self.hanok_rng.range(3.0, 7.0);
+                }
+            }
+        }
+    }
+
     /// v5.8.0 — 하루 1회 로켓 발사 연출(로그)과 착륙 완료 시 **1억 원 균등 배당**(v5.9.8 300명 × 333,333원 + 나머지 100원).
     pub(crate) fn rocket_tick(&mut self, dt: f32) {
         use crate::rocket;
@@ -1206,8 +1511,12 @@ impl World {
             if !self.talking(i) { self.rocket_life(i, dt); }
         }
         // v5.9.8 — 금융허브 동쪽 달빛 정원 마을 주민 50명(250~299)은 새 주거지와 금융허브 광장을 오간다.
-        for i in crate::district::FIRST..ACTOR_COUNT {
+        for i in crate::district::FIRST..crate::hanok::FIRST {
             if !self.talking(i) { self.district_life(i, dt); }
+        }
+        // v5.9.18 — 한옥 강변 마을 주민 100명(300~399)은 S자 강굽이 양쪽 마을·연못·정자·아치 다리·저잣거리를 오간다.
+        for i in crate::hanok::FIRST..ACTOR_COUNT {
+            if !self.talking(i) { self.hanok_life(i, dt); }
         }
         // 짝꿍(해솔 44+k ↔ 미래 100+k)이 실제로 가까이 마주치면 그때 친밀도·교류.
         for k in 0..12 { self.pair_meet(k); }
@@ -2555,6 +2864,187 @@ mod district_life_tests {
             assert!(!crate::district::blocked(p.pos[0], p.pos[2]), "산책조 {i} 가 연못·집 안에");
             // 밤 산책은 체력을 소모하되 고갈되지는 않는다(낮의 경제·기력 규칙 그대로).
             assert!(w.pets[i].energy > 0.2, "산책조 {i} 기력 {}", w.pets[i].energy);
+        }
+    }
+}
+
+#[cfg(test)]
+mod hanok_life_tests {
+    use super::*;
+
+    /// 이 자리가 장애물·강둑에 얼마나 밀리는가 — 0이면 제자리, 0.8m 넘으면 안에 파묻혔다.
+    fn pushed(pos: [f32; 3]) -> f32 {
+        let mut q = [pos[0], 0.0, pos[2]];
+        let (x0, z0) = (q[0], q[2]);
+        crate::hanok::push_out(&mut q);
+        (q[0] - x0).hypot(q[2] - z0)
+    }
+
+    /// v5.9.18 — 5,000만 원을 가진 한옥 강변 마을 주민(서편 315 · 강변 358 · 동편 385)이
+    /// 자기 땅의 저잣거리 상가·차고·수리소에 실제로 다녀와 차·부품·집(오두막 2단계 → 3단계)·가구를 사고 잔고가 줄어든다.
+    #[test]
+    fn hanok_residents_with_fifty_million_actually_spend_and_upgrade() {
+        let mut w = World::new();
+        assert_eq!(w.hour(), 13.0, "기본은 낮 13시 고정");
+        let ids = [315usize, 358usize, 385usize];
+        assert_eq!(crate::hanok::market_of(315), 0, "서편 장터");
+        assert_eq!(crate::hanok::market_of(358), 2, "강변 장터");
+        assert_eq!(crate::hanok::market_of(385), 1, "동편 장터");
+        for &i in &ids {
+            let p = &mut w.pets[i];
+            p.wallet.money = 50_000_000;
+            p.wallet.house = 2;
+            p.wallet.car = 0; p.wallet.motor = 0; p.wallet.tires = 0; p.wallet.parts = 0;
+            p.wallet.gear = 0; p.wallet.furniture = 0; p.wallet.loan = 0; p.wallet.deposit = 0;
+            p.energy = 1.0;
+            p.at_home = false;
+            p.mode = Mode::Idle;
+            p.errand = None;
+            p.plan = None;
+            p.shop_ready = 0.0;
+            p.stay_until = 0.0;
+            p.blocked = 0.0;
+            w.choices[i] = Choice::default();
+        }
+        let start = [w.pets[315].wallet.money, w.pets[358].wallet.money, w.pets[385].wallet.money];
+        let done = |w: &World, i: usize| {
+            let wl = &w.pets[i].wallet;
+            let spent = 50_000_000 - (wl.money + wl.deposit + wl.loan);
+            wl.car > 0 && wl.house > 2 && wl.parts > 0 && spent > 500_000
+        };
+        let mut ticks = 0usize;
+        while ticks < 5000 && !ids.iter().all(|&i| done(&w, i)) {
+            w.tick(3.0);
+            ticks += 1;
+            for &i in &ids {
+                let p = &w.pets[i];
+                assert!(crate::hanok::on_hanok(p.pos[0], p.pos[2]), "주민 {i} 가 한옥 마을 밖으로: {:?} ({})", p.pos, p.hint);
+                if crate::hanok::deck_y(p.pos[0], p.pos[2]) <= 0.0 {
+                    assert!(pushed(p.pos) < 0.8, "주민 {i} 가 집·연못·강 안: {:?} ({})", p.pos, p.hint);
+                }
+            }
+        }
+        if ticks >= 5000 {
+            for &i in &ids {
+                let wl = &w.pets[i].wallet;
+                eprintln!("FAIL i={i} car {} house {} parts {} spent {} mode {:?} hint {} pos {:?}", wl.car, wl.house, wl.parts, 50_000_000 - (wl.money + wl.deposit + wl.loan), w.pets[i].mode, w.pets[i].hint, w.pets[i].pos);
+            }
+        }
+        for (idx, &i) in ids.iter().enumerate() {
+            let wl = &w.pets[i].wallet;
+            let spent = 50_000_000 - (wl.money + wl.deposit + wl.loan);
+            assert!(ticks < 5000, "주민 {i} 가 제때 살림을 끝내지 못했다 (차 {} 집 {} 부품 {} spent {})", wl.car, wl.house, wl.parts, spent);
+            assert!(spent > 500_000, "주민 {i} 실제 지출 {spent}원");
+            assert!(wl.car >= 1, "주민 {i} 차 구입");
+            assert!(wl.house > 2, "주민 {i} 집 업그레이드: {}", wl.house);
+            assert!(wl.parts > 0, "주민 {i} 부품 업그레이드: {}", wl.parts);
+            assert!(wl.money < start[idx], "주민 {i} 잔고가 줄었다");
+        }
+    }
+
+    /// v5.9.18 — 🌙 새벽 04:00, 한옥 강변 마을 주민 100명 중 약 30%(결정적 i % 3 == 0 · 34명)는
+    /// 집에 틀어박히지 않고 강변 길목·집 어귀·아치 다리 위를 조용히 거닌다. 나머지는 집에서 쉰다.
+    #[test]
+    fn night_strollers_walk_the_hanok_riverbank_at_dawn() {
+        let mut w = World::new();
+        w.time_override = Some(4.0);
+        assert!(w.night(), "04시는 밤");
+        let first = crate::hanok::FIRST;
+        let total = crate::hanok::COUNT;
+        let mut roles = std::collections::HashSet::new();
+        for i in first..first + total {
+            let p = &mut w.pets[i];
+            p.at_home = false; p.energy = 1.0; p.mode = Mode::Idle; p.errand = None; p.plan = None;
+            p.shop_ready = 0.0; p.stay_until = 0.0; p.blocked = 0.0;
+            p.pos = [p.home_x, 0.0, p.home_z];
+            w.choices[i] = Choice::default();
+            if w.moonlit_stroller(i) { roles.insert(i); }
+        }
+        let expect = (first..first + total).filter(|i| i % 3 == 0).count();
+        assert_eq!(roles.len(), expect, "밤 산책조 {}", roles.len());
+        assert!(expect >= 30 && expect <= 36, "약 30%: {expect}");
+        assert!(roles.iter().all(|&i| i % 3 == 0));
+        let mut ticked = 0;
+        while ticked < 70 { w.tick(3.0); ticked += 1; }
+        let mut seen_strolling: std::collections::HashSet<usize> = std::collections::HashSet::new();
+        let mut max_out = 0usize;
+        let mut max_others_home = 0usize;
+        for _ in 0..40 {
+            w.tick(3.0);
+            let mut out_now = 0usize;
+            let mut others_home = 0usize;
+            for i in first..first + total {
+                let p = &w.pets[i];
+                let walking = !p.at_home && matches!(w.choices[i].goal, Outing::Walk);
+                if roles.contains(&i) {
+                    if walking { out_now += 1; seen_strolling.insert(i); }
+                } else if p.at_home {
+                    others_home += 1;
+                }
+            }
+            max_out = max_out.max(out_now);
+            max_others_home = max_others_home.max(others_home);
+        }
+        assert!(seen_strolling.len() >= 24, "새벽 04시에 산책한 산책조 {}명 ({}명 중)", seen_strolling.len(), roles.len());
+        assert!(max_out >= 18, "한 시점에 거니는 산책조 최대 {}명", max_out);
+        assert!(max_others_home >= 40, "나머지는 집에서 쉰다 (최대 {}명)", max_others_home);
+        for i in seen_strolling.iter().copied() {
+            let p = &w.pets[i];
+            assert!(crate::hanok::on_hanok(p.pos[0], p.pos[2]), "산책조 {i} 위치 {:?}", p.pos);
+            if crate::hanok::deck_y(p.pos[0], p.pos[2]) <= 0.0 {
+                assert!(pushed(p.pos) < 0.8, "산책조 {i} 가 집·연못·강 안에: {:?} ({})", p.pos, p.hint);
+            }
+            assert!(w.pets[i].energy > 0.2, "산책조 {i} 기력 {}", w.pets[i].energy);
+        }
+    }
+
+    /// v5.9.18 — 낮에 한옥 주민들이 아치형 나무 다리 위를 실제로 걸어 다닌다(아치 높이 y 가 오른다).
+    #[test]
+    fn hanok_residents_walk_over_the_arch_wooden_bridges() {
+        let mut w = World::new();
+        let first = crate::hanok::FIRST;
+        let mut climbers = std::collections::HashSet::new();
+        let mut max_y = 0.0f32;
+        let mut ticks = 0usize;
+        while ticks < 420 && climbers.len() < 6 {
+            w.tick(3.0);
+            ticks += 1;
+            for i in first..first + crate::hanok::COUNT {
+                let p = &w.pets[i];
+                let y = crate::hanok::deck_y(p.pos[0], p.pos[2]);
+                if y > 0.0 {
+                    assert!((p.pos[1] - y).abs() < 0.05, "주민 {i} 다리 위 높이 {} vs 아치 {}", p.pos[1], y);
+                } else {
+                    assert!(p.pos[1].abs() < 0.05, "주민 {i} 땅 위 높이 {}", p.pos[1]);
+                }
+                if p.pos[1] > 2.0 { climbers.insert(i); max_y = max_y.max(p.pos[1]); }
+            }
+        }
+        assert!(climbers.len() >= 6, "다리 위를 걸은 주민 {}명", climbers.len());
+        assert!(max_y > 3.0, "아치 높이 최대 {max_y}");
+    }
+
+    /// v5.9.18 — 모든 주민이 강을 건너지 않고 걸어갈 수 있는 저잣거리(같은 땅)에서 장을 본다 —
+    /// 집 현관에서 자기 저잣거리 상가·시설까지 직선 거리가 강둑(34m) 밖으로 이어진다.
+    #[test]
+    fn every_hanok_resident_has_a_market_on_their_own_bank() {
+        for k in 0..crate::hanok::COUNT {
+            let i = crate::hanok::FIRST + k;
+            let m = crate::hanok::market_of(i);
+            let (dx, dz) = crate::hanok::door(k);
+            let mut targets: Vec<(f32, f32)> = (0..6).map(|s| crate::hanok::shop_stand(m, s)).collect();
+            for f in 0..4 { targets.push(crate::hanok::facility_stand(m, f, i)); }
+            for (tx, tz) in targets {
+                let n = 80;
+                let mut min_d = f32::MAX;
+                for q in 0..=n {
+                    let u = q as f32 / n as f32;
+                    let x = dx + (tx - dx) * u;
+                    let z = dz + (tz - dz) * u;
+                    min_d = min_d.min(crate::hanok::river_dist(x, z));
+                }
+                assert!(min_d > 30.0, "주민 {k} → 장터 {m} 가는 길이 강에 닿는다 ({min_d:.1}m)");
+            }
         }
     }
 }

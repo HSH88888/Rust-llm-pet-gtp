@@ -221,6 +221,16 @@ pub fn roster() -> Vec<Persona> {
         m[(n * 5 + n / 5) % 6] += 0.16;
         people.push(p(name, kind, m));
     }
+    // v5.9.18 — 한옥 강변 마을 자율 주민 100명.
+    for (k, &(name, kind, _)) in crate::hanok::PEOPLE.iter().enumerate() {
+        let mut m = [0.0; EXPERTS];
+        let n = k;
+        let job = [1, 5, 0, 3, 2, 4, 1, 5, 0, 3][n % 10];
+        m[job] += 0.50;
+        m[[4, 2, 0, 5, 1, 3, 2, 4, 0, 5][n / 10]] += 0.34;
+        m[(n * 3 + n / 10) % 6] += 0.16;
+        people.push(p(name, kind, m));
+    }
     people
 }
 

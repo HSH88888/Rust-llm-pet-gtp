@@ -106,9 +106,12 @@ fn no_network_or_platform_hacks_in_source() {
 fn version_and_shape_are_reported() {
     // 버전은 Cargo.toml 한 곳에서만 올린다 — 테스트가 숫자를 붙들고 있으면 판올림마다 깨진다.
     assert_eq!(rust_pet::VERSION, env!("CARGO_PKG_VERSION"));
-    assert_eq!(rust_pet::VERSION, "5.9.17");
-    // v4.1.0 — 기존 33명과 해솔마을 67명, v5.8.0 — 로켓 마을 50명, v5.9.8 — 금융허브 동쪽 달빛 정원 마을 50명(총 300명).
-    assert_eq!(rust_pet::world::ACTOR_COUNT, 300);
+    assert_eq!(rust_pet::VERSION, "5.9.18");
+    // v4.1.0 — 기존 33명과 해솔마을 67명, v5.8.0 — 로켓 마을 50명, v5.9.8 — 금융허브 동쪽 달빛 정원 마을 50명,
+    // v5.9.18 — 한옥 강변 마을 100명(총 400명).
+    assert_eq!(rust_pet::world::ACTOR_COUNT, 400);
+    assert_eq!(rust_pet::hanok::FIRST, 300);
+    assert_eq!(rust_pet::hanok::COUNT, 100);
     assert_eq!(rust_pet::rocket::COUNT, 50);
     assert_eq!(rust_pet::district::FIRST, 250);
     assert_eq!(rust_pet::district::COUNT, 50);

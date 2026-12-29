@@ -460,6 +460,7 @@
     ['map', '🗺 전체 지도'], ['twin', '🌆 두 도시 전경'],
     ['hubStation', '🚉 금융허브 중앙역'], ['hub', '🏦 금융허브'],
     ['district', '🏡 달빛 정원 마을'], ['airport', '✈ 하늘공항'],
+    ['hanok', '🏯 한옥 강변 마을'],
     ['temple', '🛕 수덕사'], ['summit', '⛰ 솔빛산 정상 정자'],
     ['rocket', '🚀 로켓 마을 · 에코 헥사'],
     ['orbitPad', '🚀 궤도 발사장'],
@@ -509,7 +510,7 @@
     rows = rows.concat(transitRows(w));
     return rows;
   }
-  /** v5.8.0 — 🚀 재사용 로켓 발사 상태 · 하루 1억 원 수익 · v5.9.8 300명 완전 균등 배당(1인당 333,333원 + 나머지 100원) · 미래시 역할 · 교통 4종 · 달빛 정원 마을 50마리. */
+  /** v5.8.0 — 🚀 재사용 로켓 발사 상태 · 하루 1억 원 수익 · v5.9.18 400명 완전 균등 배당(1인당 250,000원) · 미래시 역할 · 교통 4종 · 달빛 정원 마을 50 + 한옥 강변 마을 100마리. */
   function rocketRows(w) {
     var r = w.rocket, out = [];
     var names = { idle: '대기', countdown: '카운트다운', ignition: '점화', ascent: '상승', space: '상공·우주 연결',
@@ -520,10 +521,10 @@
     else if (r.phase === 'idle') state += ' · 다음 발사까지 ' + Math.floor(until / 60) + '분 ' + (until % 60) + '초';
     out.push('🚀 재사용 로켓 — ' + state + ' · 하루 1회 발사·수직 착륙 · 누적 ' + (r.launches || 0) + '회');
     out.push('🚀 로켓 발사 수익 — 오늘 ' + wonWon(r.dailyRevenue || 0) + ' · 누계 ' + wonWon(r.revenueTotal || 0));
-    out.push('🚀 균등 배당 — ' + (r.count || 300) + '명 전원 완전 동등 · 1인당 오늘 ' + wonWon(r.each || 333333)
+    out.push('🚀 균등 배당 — ' + (r.count || 400) + '명 전원 완전 동등 · 1인당 오늘 ' + wonWon(r.each || 250000)
       + ' · 지난 배당 ' + wonWon(r.lastEach || 0) + ' · 누계 ' + wonWon(r.dividendTotal || 0));
     var rv = (w.pets || []).length;
-    out.push('👥 자율 주민 ' + (r.residentCount || 100) + '명 합류(로켓 마을 50 + 금융허브 동쪽 달빛 정원 마을 50) — 총 ' + rv + '마리 생활');
+    out.push('👥 자율 주민 ' + (r.residentCount || 200) + '명 합류(로켓 마을 50 + 금융허브 동쪽 달빛 정원 마을 50 + 한옥 강변 마을 100) — 총 ' + rv + '마리 생활');
     out.push('🛠️ 미래시 연구단지 — ' + (r.miraeRole || '재사용 로켓 부스터 재정비 · 배터리 충전 · 부품 연구'));
     out.push('🚉 교통 — 외곽 순환열차 6역(윤슬호역·미래시역·로켓마을역·하늘공항역·금융허브 중앙역·솔빛산역) · 해솔 정상 곤돌라 6대(에코 헥사 콜로니 ↔ 솔빛산 정상) · 자율주행 4차선 버스 · ✈ 하늘공항 여객기 2대(탑승 1인칭)');
     return out;

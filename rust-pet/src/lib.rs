@@ -22,6 +22,7 @@ pub mod corpus_twist;
 pub mod corpus_wide;
 pub mod district;
 mod east;
+pub mod hanok;
 pub mod econ;
 pub mod encoder;
 pub mod engram;

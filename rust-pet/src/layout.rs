@@ -394,6 +394,7 @@ pub fn pet_house(i: usize) -> usize {
 
 /// 주민 i 가 사는 집의 방위·중심·현관 앞 자리.
 pub fn pet_home_angle(i: usize) -> f32 {
+    if i >= crate::hanok::FIRST { return crate::hanok::angle(i - crate::hanok::FIRST); }
     if i >= crate::district::FIRST { return crate::district::angle(i - crate::district::FIRST); }
     if i >= crate::rocket::FIRST { return crate::rocket::angle(i - crate::rocket::FIRST); }
     if i >= 33 { return crate::east::angle(i-33); }
@@ -401,6 +402,7 @@ pub fn pet_home_angle(i: usize) -> f32 {
 }
 
 pub fn pet_home_center(i: usize) -> (f32, f32) {
+    if i >= crate::hanok::FIRST { return crate::hanok::home(i - crate::hanok::FIRST); }
     if i >= crate::district::FIRST { return crate::district::home(i - crate::district::FIRST); }
     if i >= crate::rocket::FIRST { return crate::rocket::home(i - crate::rocket::FIRST); }
     if i >= 33 { return crate::east::home(i-33); }
@@ -408,6 +410,7 @@ pub fn pet_home_center(i: usize) -> (f32, f32) {
 }
 
 pub fn pet_stand(i: usize) -> (f32, f32) {
+    if i >= crate::hanok::FIRST { return crate::hanok::door(i - crate::hanok::FIRST); }
     if i >= crate::district::FIRST { return crate::district::door(i - crate::district::FIRST); }
     if i >= crate::rocket::FIRST { return crate::rocket::door(i - crate::rocket::FIRST); }
     if i >= 33 { return crate::east::door(i-33); }
@@ -1974,6 +1977,8 @@ fn ground_nearest(x: f32, z: f32) -> ((f32, f32), f32) {
     if crate::rocket::on_rocket_land(x, z) { return ((x, z), 0.0); }
     // v5.9.8 — 금융허브 동쪽 달빛 정원 마을.
     if crate::district::on_district(x, z) { return ((x, z), 0.0); }
+    // v5.9.18 — 한옥 강변 마을(금융허브·달빛 정원 남쪽 S자 강굽이 양쪽).
+    if crate::hanok::on_hanok(x, z) { return ((x, z), 0.0); }
     // v5.9.8 — 로켓 마을 상가 거리(땅 서쪽 바로 밖)와 옮긴 로켓마을역 앞(북쪽 선로 아래)도 걸을 수 있는 바닥이다.
     if (974.0..=1018.6).contains(&x) && (-128.0..=124.0).contains(&z) { return ((x, z), 0.0); }
     if (1055.0..=1325.0).contains(&x) && (-388.0..=-296.0).contains(&z) { return ((x, z), 0.0); }

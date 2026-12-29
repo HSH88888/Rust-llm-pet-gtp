@@ -119,7 +119,7 @@
     let t='';
     if(s.untilNext!==undefined) t=' · 다음 발사 '+Math.ceil(s.untilNext)+'초';
     const dk=(rocketRide!==2 && s.docked>=0)?' · '+(s.docked+1)+'호 도킹 중':'';
-    return head+t+dk+' · 스타쉽 2기 120초 연속 사이클 · 하루 1억 원 → 300명 균등 배당(1인당 333,333원)';
+    return head+t+dk+' · 스타쉽 2기 120초 연속 사이클 · 하루 1억 원 → 400명 균등 배당(1인당 250,000원)';
   }
   function boardRocket(mode,cam){
     const m=Math.max(0,Math.min(3,mode|0));
@@ -830,6 +830,8 @@
       if(name==='hub'){Object.assign(cam,{tx:960,tz:500,ty:45,dist:433,az:-0.667,el:.245});return true;}
       if(name==='airport'){Object.assign(cam,{tx:1490,tz:-88,ty:8,dist:290,az:-0.62,el:.58});return true;}
       if(name==='district'){Object.assign(cam,{tx:1200,tz:600,ty:4,dist:235,az:-0.52,el:.58});return true;}
+      // v5.9.18 — 🏯 한옥 강변 마을: S자 강굽이 양쪽 한옥 100채 + 아치형 나무 다리 2개 + 금융허브·달빛 정원 조망
+      if(name==='hanok'){Object.assign(cam,{tx:1100,tz:872,ty:6,dist:480,az:.28,el:.52});return true;}
       // v5.9.9 — 🚀 스타쉽 3시점 · 🛸 우주 거주지
       if(name==='rocketWatch'||name==='starship'){boardRocket(0,cam);return true;}
       if(name==='rocketRide'||name==='starshipRide'){boardRocket(1,cam);return true;}

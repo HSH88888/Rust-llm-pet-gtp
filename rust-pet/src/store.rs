@@ -222,11 +222,13 @@ fn migrate_12(k: usize) -> usize {
     }
 }
 
-/// 저장 버전이 담는 로봇 수 — v19 부터 300마리(금융허브 동쪽 +50), v17~v18 은 250(로켓 마을 +50),
-/// v12~v16 은 200, v11 은 100, v10 은 33, v6~v9 는 15, v3~v5 는 12, v1~v2 는 10.
+/// 저장 버전이 담는 로봇 수 — v20 부터 400마리(한옥 강변 마을 +100), v19 는 300(금융허브 동쪽 +50),
+/// v17~v18 은 250(로켓 마을 +50), v12~v16 은 200, v11 은 100, v10 은 33, v6~v9 는 15, v3~v5 는 12, v1~v2 는 10.
 pub fn stored_pet_count(version: u32) -> usize {
-    if version >= 19 {
+    if version >= 20 {
         ACTOR_COUNT
+    } else if version >= 19 {
+        300
     } else if version >= 17 {
         250
     } else if version >= 12 {
@@ -394,8 +396,14 @@ fn encode_v4_tail(w: &World, out: &mut Vec<u8>, version: u32) {
         out.extend_from_slice(&d.seq.to_le_bytes());
         out.extend_from_slice(&d.clock.to_le_bytes());
         out.push(d.kind.as_u8());
-        out.push(write_index(version, d.who) as u8);
-        out.push(write_index(version, d.other) as u8);
+        if version >= 20 {
+            // v20 — 로봇 400마리: 거래 장부의 로봇 번호를 u16 으로(255 넘는 300~399번 보존).
+            out.extend_from_slice(&(write_index(version, d.who) as u16).to_le_bytes());
+            out.extend_from_slice(&(write_index(version, d.other) as u16).to_le_bytes());
+        } else {
+            out.push(write_index(version, d.who) as u8);
+            out.push(write_index(version, d.other) as u8);
+        }
         out.push(d.shop.map(|v| v + 1).unwrap_or(0));
         out.extend_from_slice(&d.amount.to_le_bytes());
         out.extend_from_slice(&d.balance.to_le_bytes());
@@ -634,7 +642,41 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
         }
         // v5.9.8 — 금융허브 동쪽 달빛 정원 마을 주민(250~299)의 보금자리는 새 50채 현관 좌표로 둔다.
         // (v18 이하 저장에는 이 50마리가 없어 새로 World::new() 기본값으로 합류한다.)
-        if tgt >= crate::district::FIRST {
+        if tgt >= crate::hanok::FIRST {
+            // v5.9.18 — 한옥 강변 마을 주민(300~399)의 보금자리는 새 100채 현관 좌표로 둔다.
+            let k = tgt - crate::hanok::FIRST;
+            let (dx, dz) = crate::hanok::door(k);
+            let yaw = crate::hanok::angle(k);
+            p.home_x = dx;
+            p.home_z = dz;
+            p.home_yaw = yaw;
+            let pos_ok = crate::hanok::on_hanok(p.pos[0], p.pos[2])
+                && !crate::hanok::blocked(p.pos[0], p.pos[2]);
+            if p.at_home || !pos_ok {
+                let (tx, tz) = if p.at_home {
+                    (dx, dz)
+                } else {
+                    let mut best = (dx, dz);
+                    let mut bd = f32::MAX;
+                    for j in 0..crate::hanok::COUNT {
+                        let (ax, az) = crate::hanok::door(j);
+                        let d = (ax - pos[0]).powi(2) + (az - pos[2]).powi(2);
+                        if d < bd {
+                            bd = d;
+                            best = (ax, az);
+                        }
+                    }
+                    best
+                };
+                p.pos = [tx, crate::hanok::deck_y(tx, tz), tz];
+                p.target = p.pos;
+                p.vel = [0.0; 3];
+                p.yaw = p.home_yaw;
+                p.path.clear();
+                p.path_goal = (tx, tz);
+            }
+        }
+        if tgt >= crate::district::FIRST && tgt < crate::hanok::FIRST {
             let k = tgt - crate::district::FIRST;
             let (dx, dz) = crate::district::door(k);
             let yaw = crate::district::angle(k) + std::f32::consts::PI;
@@ -834,13 +876,32 @@ pub fn decode_world(bytes: &[u8]) -> Option<World> {
             let seq = read_u64(bytes, &mut at)?;
             let clock = read_f32(bytes, &mut at)?;
             let kind = DealKind::from_u8(*bytes.get(at)?);
-            let who = read_index(version, (*bytes.get(at + 1)? as usize).min(count - 1));
-            let other = read_index(version, (*bytes.get(at + 2)? as usize).min(count - 1));
-            let shop = match *bytes.get(at + 3)? {
+            at += 1;
+            let who_raw = if version >= 20 {
+                let v = u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?) as usize;
+                at += 2;
+                v
+            } else {
+                let v = *bytes.get(at)? as usize;
+                at += 1;
+                v
+            };
+            let other_raw = if version >= 20 {
+                let v = u16::from_le_bytes(bytes.get(at..at + 2)?.try_into().ok()?) as usize;
+                at += 2;
+                v
+            } else {
+                let v = *bytes.get(at)? as usize;
+                at += 1;
+                v
+            };
+            let who = read_index(version, who_raw.min(count - 1));
+            let other = read_index(version, other_raw.min(count - 1));
+            let shop = match *bytes.get(at)? {
                 0 => None,
                 v => Some((v - 1).min(SHOP_COUNT as u8 - 1)),
             };
-            at += 4;
+            at += 1;
             let amount = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?);
             at += 8;
             let balance = i64::from_le_bytes(bytes.get(at..at + 8)?.try_into().ok()?);

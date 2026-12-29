@@ -316,7 +316,7 @@ pub const PROFILES: [Profile; crate::world::ACTOR_COUNT] = {
             axes[(arch+1+k/10%7)%8] = 0.68 + 0.06 * (k % 5) as f32;
             axes[(arch+2+(k/5)%6)%8] = 0.48 + 0.05 * ((k/2) % 7) as f32;
             all[i] = Profile { arch,name,tagline,axes };
-        } else {
+        } else if i < crate::hanok::FIRST {
             // v5.9.8 — 금융허브 동쪽 달빛 정원 마을 주민 50명.
             let k = i-crate::district::FIRST;
             let (_,name,tagline) = crate::district::PEOPLE[k];
@@ -325,6 +325,16 @@ pub const PROFILES: [Profile; crate::world::ACTOR_COUNT] = {
             axes[arch] = 0.95;
             axes[(arch+1+k/10%7)%8] = 0.66 + 0.05 * (k % 6) as f32;
             axes[(arch+3+(k/4)%5)%8] = 0.46 + 0.06 * ((k/3) % 6) as f32;
+            all[i] = Profile { arch,name,tagline,axes };
+        } else {
+            // v5.9.18 — 한옥 강변 마을 주민 100명.
+            let k = i-crate::hanok::FIRST;
+            let (_,name,tagline) = crate::hanok::PEOPLE[k];
+            let arch = (k+5)%8;
+            let mut axes = [0.35;8];
+            axes[arch] = 0.95;
+            axes[(arch+1+k/10%7)%8] = 0.64 + 0.05 * (k % 6) as f32;
+            axes[(arch+2+(k/5)%6)%8] = 0.48 + 0.05 * ((k/2) % 7) as f32;
             all[i] = Profile { arch,name,tagline,axes };
         }
         i+=1;

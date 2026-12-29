@@ -35,7 +35,7 @@ cp "$WASM" "$DIST/rust-pet-web.wasm"
 
 # 3D 마을 — 안드로이드 WebView 와 **같은 파일**을 그대로 쓴다(1안 중앙공원·역 4곳 제거 도로·부드러운 별솔 포함).
 for f in three.min.js core.js houses.js town.js works.js fun.js harbor.js solar.js robot.js audio.js \
-         parks.js north.js ridge.js mirae.js rocket.js orbit.js heli.js cruise.js loop.js pet3d.js; do
+         parks.js north.js ridge.js mirae.js rocket.js orbit.js heli.js hanok.js cruise.js loop.js pet3d.js; do
   cp "$ASSETS/$f" "$DIST/$f"
 done
 cp "$ASSETS/three.LICENSE.txt" "$DIST/three.LICENSE.txt"

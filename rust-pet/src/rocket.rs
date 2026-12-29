@@ -566,12 +566,14 @@ mod tests {
 
     #[test]
     fn fifty_rocket_residents_join_after_the_original_200() {
-        // v5.9.8 — 로켓 마을 50(200~249) + 금융허브 동쪽 달빛 정원 마을 50(250~299) = 총 300마리.
-        assert_eq!(ACTOR_COUNT, 300);
+        // v5.9.8 — 로켓 마을 50(200~249) + 금융허브 동쪽 달빛 정원 마을 50(250~299) = 300마리.
+        // v5.9.18 — 한옥 강변 마을 100(300~399) 합류 = 총 400마리.
+        assert_eq!(ACTOR_COUNT, 400);
         assert_eq!(FIRST + COUNT, 250);
         assert_eq!(crate::district::FIRST + crate::district::COUNT, 300);
+        assert_eq!(crate::hanok::FIRST + crate::hanok::COUNT, 400);
         let w = World::new();
-        assert_eq!(w.pets.len(), 300);
+        assert_eq!(w.pets.len(), 400);
         let mut names = std::collections::HashSet::new();
         for (k, &(name, _, _)) in PEOPLE.iter().enumerate() {
             assert_eq!(w.pets[FIRST + k].name, name);
@@ -781,7 +783,7 @@ mod tests {
         }
         let bytes = crate::store::encode_world_as(&old, 17);
         let back = crate::store::decode_world(&bytes).expect("v17 로드");
-        assert_eq!(back.pets.len(), 300);
+        assert_eq!(back.pets.len(), 400);
         for k in 0..COUNT {
             let p = &back.pets[FIRST + k];
             let (dx, dz) = door(k);
@@ -832,14 +834,14 @@ mod tests {
     }
 
     #[test]
-    fn rocket_dividend_is_equal_for_all_300_and_totals_one_hundred_million() {
+    fn rocket_dividend_is_equal_for_all_400_and_totals_one_hundred_million() {
         let mut w = World::new();
-        // v5.9.8 — 300마리: 1인당 333,333원 + 앞 100마리에게 1원씩 더해(나머지 100원) 합계는 정확히 1억 원.
+        // v5.9.18 — 400마리: 1인당 250,000원(나눠떨어짐 · 나머지 0) 합계는 정확히 1억 원.
         let each = REVENUE / ACTOR_COUNT as i64;
         let rem = REVENUE - each * ACTOR_COUNT as i64;
-        assert_eq!(each, 333_333);
-        assert_eq!(rem, 100);
-        assert_eq!(each * ACTOR_COUNT as i64 + rem, 100_000_000, "300 × 333,333 + 100 = 1억");
+        assert_eq!(each, 250_000);
+        assert_eq!(rem, 0);
+        assert_eq!(each * ACTOR_COUNT as i64 + rem, 100_000_000, "400 × 250,000 = 1억");
         // 카운트다운 시작(로그) → 착륙 완료(배당) 를 차례로 넘긴다 — 배당 한 순간의 변화만 정확히 잰다.
         w.clock = COUNTDOWN_START + 0.1;
         w.rocket_tick(0.2);
@@ -855,17 +857,17 @@ mod tests {
         assert_eq!(w.rocket_launches, 1, "하루 한 번");
         assert_eq!(w.rocket_revenue_total, 100_000_000);
         assert_eq!(w.rocket_dividend_total, 100_000_000);
-        assert_eq!(w.rocket_last_each, 333_333);
+        assert_eq!(w.rocket_last_each, 250_000);
         let paid: i64 = w.pets.iter().enumerate().map(|(i, p)| p.wallet.money - before[i]).sum();
-        assert_eq!(paid, 100_000_000, "300명 전원이 받은 합계 = 정확히 1억");
+        assert_eq!(paid, 100_000_000, "400명 전원이 받은 합계 = 정확히 1억");
         for (i, p) in w.pets.iter().enumerate() {
-            let want = if (i as i64) < rem { 333_334 } else { 333_333 };
+            let want = if (i as i64) < rem { 250_001 } else { 250_000 };
             assert_eq!(p.wallet.money - before[i], want, "{}번 배당", i);
         }
-        // 300줄 모두 균등 배당 장부에 남는다(같은 종류 rocket · 333,333 또는 333,334).
+        // 400줄 모두 균등 배당 장부에 남는다(같은 종류 rocket · 250,000원).
         let rocket_lines = w.deals.iter().filter(|d| d.kind == crate::econ::DealKind::Rocket).count();
-        assert_eq!(rocket_lines, 300);
-        assert!(w.deals.iter().filter(|d| d.kind == crate::econ::DealKind::Rocket).all(|d| d.amount == 333_333 || d.amount == 333_334));
+        assert_eq!(rocket_lines, 400);
+        assert!(w.deals.iter().filter(|d| d.kind == crate::econ::DealKind::Rocket).all(|d| d.amount == 250_000));
         assert_eq!(w.money_created() - created0, 100_000_000, "로켓 수익은 마을 밖에서 들어온 새 돈");
         assert!(w.log.iter().any(|l| l.text.contains("로켓 발사 완료") && l.text.contains("균등 배당")), "로그");
         // 같은 날 두 번 더 굴려도 두 번 배당하지 않는다.
@@ -878,7 +880,7 @@ mod tests {
         assert_eq!(w.rocket_launches, 2);
         assert_eq!(w.rocket_revenue_total, 200_000_000);
         let paid2: i64 = w.pets.iter().enumerate().map(|(i, p)| p.wallet.money - before2[i]).sum();
-        assert_eq!(paid2, 100_000_000, "이튿날도 300명 전원 균등 = 정확히 1억");
+        assert_eq!(paid2, 100_000_000, "이튿날도 400명 전원 균등 = 정확히 1억");
         // 미래시 연구단지 연계 — 정비·충전·연구 힌트·로그.
         assert!(w.log.iter().any(|l| l.text.contains("미래시") && l.text.contains("재정비")), "미래시 역할 연계 로그");
     }
@@ -961,7 +963,7 @@ mod tests {
             let s = w.summary();
             assert!(!s.contains("밤"), "밤 시각 {hour} 배너에 밤 문구: {s}");
             assert!(!s.contains("새 일과"), "밤 시각 {hour} 배너에 일과 문구: {s}");
-            assert!(s.contains("300마리 생활 중"), "요약 유지: {s}");
+            assert!(s.contains("400마리 생활 중"), "요약 유지: {s}");
         }
         // 밤 판정 자체는 그대로 — 일과(경기·새 일거리)는 예전처럼 밤에 쉰다.
         w.clock = 6000.0; // 02:00
@@ -975,7 +977,7 @@ mod tests {
     }
 
     #[test]
-    fn v16_save_migrates_to_250_and_v18_to_300_preserving_assets_and_state() {
+    fn v16_save_migrates_to_250_and_v18_to_300_and_v19_to_400_preserving_assets_and_state() {
         let mut old = World::new();
         old.clock = 999.0;
         old.pets[7].wallet.money = 13_579_000;
@@ -990,8 +992,9 @@ mod tests {
         assert_eq!(crate::store::stored_pet_count(17), 250);
         assert_eq!(crate::store::stored_pet_count(18), 250);
         assert_eq!(crate::store::stored_pet_count(19), 300);
+        assert_eq!(crate::store::stored_pet_count(20), 400);
         let mut back = crate::store::decode_world(&bytes).expect("v16 → v5.9.8");
-        assert_eq!(back.pets.len(), 300, "로켓 50 + 달빛 정원 50마리가 안전하게 합류");
+        assert_eq!(back.pets.len(), 400, "로켓 50 + 달빛 정원 50 + 한옥 강변 100마리가 안전하게 합류");
         assert_eq!(back.pets[7].wallet.money, 13_579_000);
         assert_eq!(back.pets[150].wallet.deposit, 2_500_000);
         assert_eq!(back.pets[199].wallet.house, 7);
@@ -1016,6 +1019,16 @@ mod tests {
             assert_eq!(p.wallet.house, 2, "v5.9.6 오두막(2단계) 시작");
             assert_eq!(p.name, crate::district::PEOPLE[k].0);
         }
+        // v5.9.18 — 새 100마리(300~399)는 한옥 강변 마을 현관 앞에 서 있고 지갑·집은 기본값(오두막)이다.
+        for k in 0..crate::hanok::COUNT {
+            let p = &back.pets[crate::hanok::FIRST + k];
+            let (dx, dz) = crate::hanok::door(k);
+            assert_eq!((p.home_x, p.home_z), (dx, dz));
+            assert_eq!(p.wallet.money, crate::econ::START_MONEY);
+            assert_eq!(p.wallet.house, 2, "오두막(2단계) 시작");
+            assert_eq!(p.name, crate::hanok::PEOPLE[k].0);
+            assert!(crate::hanok::on_hanok(p.pos[0], p.pos[2]));
+        }
         // v18 저장(250마리)을 열면 기존 250마리의 돈·집은 그대로, 새 50마리만 합류한다.
         let mut v18 = World::new();
         v18.pets[7].wallet.money = 7_777_000;
@@ -1024,26 +1037,42 @@ mod tests {
         // v18 은 250마리까지 담는다.
         let b18 = crate::store::encode_world_as(&v18, 18);
         let back18 = crate::store::decode_world(&b18).expect("v18 → 5.9.8");
-        assert_eq!(back18.pets.len(), 300);
+        assert_eq!(back18.pets.len(), 400);
         assert_eq!(back18.pets[7].wallet.money, 7_777_000);
         assert_eq!(back18.pets[199].wallet.house, 6);
         assert_eq!(back18.pets[249].wallet.money, 2_222_000);
         assert_eq!(back18.pets[250].name, crate::district::PEOPLE[0].0);
         assert_eq!((back18.pets[250].home_x, back18.pets[250].home_z), crate::district::door(0));
-        // 새 형식(v19) 왕복도 그대로.
+        // v19 저장(300마리)을 열면 기존 300마리의 돈·집은 그대로, 한옥 주민 100마리가 새로 합류한다.
+        let mut v19 = World::new();
+        v19.pets[7].wallet.money = 6_666_000;
+        v19.pets[299].wallet.money = 3_333_000;
+        let b19 = crate::store::encode_world_as(&v19, 19);
+        let back19 = crate::store::decode_world(&b19).expect("v19 → 5.9.18");
+        assert_eq!(back19.pets.len(), 400);
+        assert_eq!(back19.pets[7].wallet.money, 6_666_000);
+        assert_eq!(back19.pets[299].wallet.money, 3_333_000);
+        assert_eq!(back19.pets[300].name, crate::hanok::PEOPLE[0].0);
+        assert_eq!((back19.pets[300].home_x, back19.pets[300].home_z), crate::hanok::door(0));
+        // 새 형식(v20) 왕복도 그대로 — 300~399번 거래 장부 번호도 u16 으로 보존된다.
         back.rocket_launches = 3;
         back.rocket_revenue_total = 300_000_000;
-        back.rocket_last_each = 333_333;
+        back.rocket_last_each = 250_000;
         back.rocket_last_day = 2;
         back.pets[249].wallet.money = 44_400_000;
         back.pets[299].wallet.money = 55_500_000;
-        let round = crate::store::decode_world(&crate::store::encode_world(&back)).expect("v19");
-        assert_eq!(round.pets.len(), 300);
+        back.pets[345].wallet.money = 66_600_000;
+        back.deals.push(crate::econ::Deal { seq: 9, clock: 123.0, kind: crate::econ::DealKind::Rocket, who: 345, other: 345, shop: None, item: "한옥 주민 거래".into(), amount: 250_000, balance: 66_600_000 });
+        let round = crate::store::decode_world(&crate::store::encode_world(&back)).expect("v20");
+        assert_eq!(round.pets.len(), 400);
         assert_eq!(round.rocket_launches, 3);
         assert_eq!(round.rocket_revenue_total, 300_000_000);
         assert_eq!(round.rocket_last_day, 2);
         assert_eq!(round.pets[249].wallet.money, 44_400_000);
         assert_eq!(round.pets[299].wallet.money, 55_500_000);
+        assert_eq!(round.pets[345].wallet.money, 66_600_000);
+        let d345 = round.deals.iter().find(|d| d.seq == 9).expect("한옥 주민 거래 장부");
+        assert_eq!((d345.who, d345.other), (345, 345), "255 넘는 번호도 u16 으로 보존");
         assert_eq!(round.pets[0].wallet.money, back.pets[0].wallet.money);
     }
 }

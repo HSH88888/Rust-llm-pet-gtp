@@ -40,8 +40,8 @@ pub use crate::layout::{
 /// 집마다 두 명이 룸메이트로 살고, 둘은 서로 먼저 인사하고 마음이 통한다.
 /// (v4.0.1 까지는 고리 집 10채에 한 명씩 열 마리였다.)
 pub const PET_COUNT: usize = 30;
-/// 기존 마을 33명 + 해솔·미래시 167명 + 로켓 마을 50명 + v5.9.8 금융허브 동쪽 달빛 정원 마을 50명 = 300명.
-pub const ACTOR_COUNT: usize = crate::east::FIRST + crate::east::PEOPLE.len() + crate::rocket::COUNT + crate::district::COUNT;
+/// 기존 마을 33명 + 해솔·미래시 167명 + 로켓 마을 50명 + v5.9.8 금융허브 동쪽 달빛 정원 마을 50명 + v5.9.18 한옥 강변 마을 100명 = 400명.
+pub const ACTOR_COUNT: usize = crate::east::FIRST + crate::east::PEOPLE.len() + crate::rocket::COUNT + crate::district::COUNT + crate::hanok::COUNT;
 /// 마을에서 생활하는 로봇(주민 97) — 경제 판단은 이들이 한다.
 /// (심판·상인·은행장은 역할 로봇이라 지갑만 따로 움직인다.)
 pub const VILLAGER_COUNT: usize = ACTOR_COUNT - 3;
@@ -74,7 +74,8 @@ pub const WORLD_MAGIC: &[u8; 8] = b"RUSTWLD1";
 /// v11: 기존 33명 + 해솔마을 67명
 /// v16: 버스 기사 8명(주간조·야간조) 개인별 급여 누계·오늘치 (v5.6.0)
 /// v19: 금융허브 동쪽 달빛 정원 마을 50마리 합류(총 300마리) — v18 저장은 250마리까지 읽고 새 50마리는 새로 합류 (v5.9.8)
-pub const WORLD_VERSION: u32 = 19;
+/// v20: 한옥 강변 마을 100마리 합류(총 400마리) — v19 저장은 300마리까지 읽고 새 100마리는 새로 합류 (v5.9.18) · 거래 장부 로봇 번호 u16
+pub const WORLD_VERSION: u32 = 20;
 /// 서로 인식하는 거리
 pub const MEET_DISTANCE: f32 = 1.0;
 /// 한 번의 신호 대화가 이어지는 시간(초) — 이 동안 둘은 마주 서서 움직이지 않는다.
@@ -361,7 +362,7 @@ const DESIGNS: [Design; ACTOR_COUNT] = {
                 color: [40 + (k*53%150) as u8, 165 + (k*67%70) as u8, 60 + (k*41%150) as u8],
                 speed: 0.55 + (k%9) as f32 * 0.045, ..base
             };
-        } else {
+        } else if i < crate::hanok::FIRST {
             // v5.9.8 — 금융허브 동쪽 달빛 정원 마을 자율 주민 50명(번호 250~299).
             let k = i - crate::district::FIRST;
             let (name, personality, _) = crate::district::PEOPLE[k];
@@ -370,6 +371,18 @@ const DESIGNS: [Design; ACTOR_COUNT] = {
                 name, personality,
                 color: [120 + (k*61%120) as u8, 80 + (k*43%110) as u8, 150 + (k*47%95) as u8],
                 speed: 0.52 + (k%9) as f32 * 0.045, ..base
+            };
+        } else {
+            // v5.9.18 — 한옥 강변 마을 자율 주민 100명(번호 300~399).
+            let k = i - crate::hanok::FIRST;
+            let (name, personality, _) = crate::hanok::PEOPLE[k];
+            // 즐거운 기색이 바탕인 원형(0·1·2·5)에서 고른다 — 첫 기분이 밝아 한옥 마을이 시무룩하지 않다.
+            let base = ORIGINAL[[0, 1, 2, 5, 0, 2, 1, 5, 0, 2][k % 10]];
+            all[i] = Design {
+                name, personality,
+                // 100명 모두 다른 색 — (k%10, k/10) 격자로 R·G 를 벌리고 B 는 k 로 고른다.
+                color: [150 + (k % 10) as u8 * 9, 96 + (k / 10) as u8 * 16, 84 + (k * 29 % 80) as u8],
+                speed: 0.54 + (k%9) as f32 * 0.042, ..base
             };
         }
         i += 1;
@@ -926,6 +939,8 @@ pub struct World {
     rocket_log_day: i64,
     /// 로켓 마을 주민 전용 난수 — 기존 200마리의 난수 흐름을 흔들지 않는다(저장하지 않음)
     rocket_rng: Rng,
+    /// v5.9.18 — 한옥 강변 마을 주민 전용 난수 — 기존 300마리의 난수 흐름을 바꾸지 않는다.
+    hanok_rng: Rng,
 }
 
 /// [`Race`] 가 걸치지 않은지 확인하기 위한 도우미.
@@ -959,6 +974,7 @@ fn seed_mood(e: usize) -> [f32; OUT] {
 /// 집 i 의 앞마당 좌표와, 마을 가운데를 바라보는 yaw.
 /// 심판·상인·은행장·새 이웃은 남쪽 **신규 주거 단지**에 살고, 일할 때는 자기 자리로 간다.
 pub fn home_point(i: usize) -> ([f32; 2], f32) {
+    if i >= crate::hanok::FIRST { let (x,z) = crate::hanok::door(i - crate::hanok::FIRST); return ([x,z], crate::hanok::angle(i - crate::hanok::FIRST)); }
     if i >= crate::district::FIRST { let (x,z) = crate::district::door(i - crate::district::FIRST); return ([x,z], crate::district::angle(i - crate::district::FIRST)+std::f32::consts::PI); }
     if i >= crate::rocket::FIRST { let (x,z) = crate::rocket::door(i - crate::rocket::FIRST); return ([x,z], crate::rocket::angle(i - crate::rocket::FIRST)+std::f32::consts::PI); }
     if i >= 33 { let (x,z) = layout::pet_stand(i); return ([x,z], crate::east::angle(i-33)+std::f32::consts::PI); }
@@ -1586,6 +1602,7 @@ impl World {
             rocket_last_clock: -1.0,
             rocket_log_day: -1,
             rocket_rng: Rng::new(0x70C_2026),
+            hanok_rng: Rng::new(0x5918_2026),
         }
     }
 

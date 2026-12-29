@@ -830,8 +830,8 @@
       if(name==='hub'){Object.assign(cam,{tx:960,tz:500,ty:45,dist:433,az:-0.667,el:.245});return true;}
       if(name==='airport'){Object.assign(cam,{tx:1490,tz:-88,ty:8,dist:290,az:-0.62,el:.58});return true;}
       if(name==='district'){Object.assign(cam,{tx:1200,tz:600,ty:4,dist:235,az:-0.52,el:.58});return true;}
-      // v5.9.18 — 🏯 한옥 강변 마을: S자 강굽이 양쪽 한옥 100채 + 아치형 나무 다리 2개 + 금융허브·달빛 정원 조망
-      if(name==='hanok'){Object.assign(cam,{tx:1100,tz:872,ty:6,dist:480,az:.28,el:.52});return true;}
+      // v5.9.19 — 🏯 한옥 강변 마을: S자 강굽이 양쪽 유기적 100채 + 굽은 돌길·연꽃 연못 4·높은 아치 나무 다리 2개 조망
+      if(name==='hanok'){Object.assign(cam,{tx:1130,tz:930,ty:6,dist:560,az:.28,el:.55});return true;}
       // v5.9.9 — 🚀 스타쉽 3시점 · 🛸 우주 거주지
       if(name==='rocketWatch'||name==='starship'){boardRocket(0,cam);return true;}
       if(name==='rocketRide'||name==='starshipRide'){boardRocket(1,cam);return true;}

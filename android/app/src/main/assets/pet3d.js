@@ -392,7 +392,7 @@
   MV.loop.build();
   // v5.8.1 — 세 도시·외곽 철도·강·호수가 다 지어진 뒤, 그 바깥에만 부드러운 언덕을 세운다(겹침 0).
   if (MV.buildHills) MV.buildHills();
-  if (MV.buildHanok) MV.buildHanok();   // v5.9.18 🏯 한옥 강변 마을 — 금융허브·달빛 정원 남쪽 S자 강굽이 양쪽 100채
+  if (MV.buildHanok) MV.buildHanok();   // v5.9.19 🏯 한옥 강변 마을 — 유기적 분산 100채(굽은 돌길·돌담 마당·높은 아치 다리 2개)
   var HOUSES = BUILDINGS.filter(function (b) { return b.kind === 'house'; });
 
   // 문 앞을 건물 id 로 고르는 픽 박스 — 보이지 않지만 레이캐스트는 된다.

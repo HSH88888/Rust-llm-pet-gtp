@@ -835,7 +835,11 @@
       if(name==='rocketRide'||name==='starshipRide'){boardRocket(1,cam);return true;}
       if(name==='spaceHab'||name==='orbitHab'){boardRocket(2,cam);return true;}
       // v5.9.12 — 🛸 우주 마을 바로가기(부드러운 비행은 pet3d.js PetApp.look 의 camGoal — 여기는 즉시 이동 대비)
-      if(name==='spaceVillage'||name==='space'){const H=(M.rocket&&M.rocket.HAB)||[1205,1800,-60];Object.assign(cam,{tx:H[0],tz:H[2],ty:H[1],dist:340,az:.62,el:-.12});return true;}
+      // v5.9.17 — 10배 우주 도시(지름 약 640m) 전체가 한눈에 들어오도록 화면 가로 폭에 맞춰 거리를 자동으로 잡는다
+      if(name==='spaceVillage'||name==='space'){const H=(M.rocket&&M.rocket.HAB)||[1205,1800,-60];
+        const asp=(typeof window!=='undefined'&&window.innerWidth)?window.innerWidth/Math.max(1,window.innerHeight):.8;
+        const fitD=Math.max(1150,330/(Math.tan(42*Math.PI/360)*Math.max(.42,asp)));
+        Object.assign(cam,{tx:H[0],tz:H[2],ty:H[1]+6,dist:fitD,az:.62,el:.15});return true;}
       // v5.9.9 — 🚀 로켓 마을 시점들
       // v5.9.16 — 🌍 전용 궤도 발사장(전용 발사대·궤도 로켓) 시점
       if(name==='orbitPad'||name==='orbitSite'){Object.assign(cam,{tx:1322,tz:-158,ty:18,dist:132,az:-0.62,el:0.33});return true;}
@@ -918,7 +922,8 @@
           camera.lookAt(sh.x, cy+2, sh.z);
         }else{
           // 우주 거주지 전망 — 유리 돔 콜로니·도킹한 스타쉽·저 아래 마을을 내려다본다
-          const H=R.HAB, cx=H[0], cy=H[1]+4, cz=H[2], dist=190;
+          // v5.9.17 — 10배 확장(반지름 96m 대돔 + 225m 윙)에 맞춰 거리 190 → 760m
+          const H=R.HAB, cx=H[0], cy=H[1]+4, cz=H[2], dist=760;
           const el=Math.max(-.12,Math.min(1.15,.24-pitch));
           const az=-yaw;
           camera.position.set(cx+Math.sin(az)*Math.cos(el)*dist, cy+Math.sin(el)*dist, cz+Math.cos(az)*Math.cos(el)*dist);

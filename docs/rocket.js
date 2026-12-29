@@ -184,12 +184,23 @@
   const SEP_Y = 300, CATCH_Y = 44, ARM_DY = 30;
   const HAB = [1205, 1800, -60];           // v5.9.12 — 🛸 에코 헥사 궤도 거주지 중심(세계 좌표) 1,000m → 1,800m (더 깊은 검정 우주 속으로)
   const HAB_DOCK_Y = HAB[1] - 18;          // 도킹 패드 윗면(세계 y) = 1,782
-  const HAB_DOCK_R = 54, HAB_APPROACH_R = 88;
+  const HAB_DOCK_R = 152, HAB_APPROACH_R = 200;   // v5.9.17 — 10배 우주 도시 바깥 도킹 항만(기존 54 · 88)
   const HDX = R.LAUNCH[0] - HAB[0], HDZ = R.LAUNCH[1] - HAB[2], HDL = Math.hypot(HDX, HDZ);
   const HUX = HDX / HDL, HUZ = HDZ / HDL;             // 거주지 중심 → 발사대(로컬 +Z)
   const HAB_YAW = Math.atan2(HUX, HUZ);
   const DOCK = [HAB[0] + HUX * HAB_DOCK_R, HAB_DOCK_Y, HAB[2] + HUZ * HAB_DOCK_R];
   const HAB_PERPX = -HUZ, HAB_PERPZ = HUX;
+  // v5.9.17 — 🛸 우주 마을 10배 확장 「에코 헥사 스카이 시티」 상수 (buildHabitat · buildSpaceDyn · M.spaceCity 가 함께 쓴다)
+  const HAB_DOME_R = 96, HAB_PLAT_R = 104, DOME_TOP = .4 + HAB_DOME_R * .72;
+  const WING_R = 225, WING_DOME_R = 44, WING_PLAT_R = 50, WING_TOP = .3 + WING_DOME_R * .78;
+  const WING_DEFS = [
+    { k: 'observ', a: 30,  name: '🔭 심우주 천문대' },
+    { k: 'solar',  a: 90,  name: '☀ 태양광 발전 윙' },
+    { k: 'garden', a: 150, name: '🏘 에코 가든 주거 돔' },
+    { k: 'hotel',  a: 210, name: '🏨 우주 호텔 · 전망 라운지' },
+    { k: 'farm',   a: 270, name: '🌱 수경재배 스마트팜' },
+    { k: 'eva',    a: 330, name: '👩‍🚀 EVA · 도킹 항만' }
+  ];
   // v5.9.9 — 젓가락이 부스터를 잡는 자리(타워에서 발사대 쪽 9.85m) — 발사대 중심에서 11.8m 비켜서
   //   다른 1기가 발사되는 동안에도 잡힌 부스터와 비켜선다.
   const TOUCH = (function () {
@@ -950,145 +961,730 @@
       arms.push({ piv: piv, arm: arm, sgn: sgn, nx: nx, nz: nz, px: perpx, pz: perpz, tx: tx, tz: tz });
     }
   }
-  // ── v5.9.9 🛸 에코 헥사 궤도 거주지 — 승인된 2안(중심 유리 돔 + 헥사 유리 포드 6 + 태양광 날개) ──
+  // ── v5.9.17 🛸 에코 헥사 스카이 시티 — 우주 마을 10배 확장 (중앙 대돔 + 방사형 6윙 + 유리 스카이 튜브) ──
+  //   · 중앙 유리 대돔(반지름 96m · 높이 69m) + 방사형 6개 위성 윙(반지름 44m · 중심 거리 225m · 60° 간격) + 유리 스카이 튜브 6
+  //     → 전체 지름 약 640m (v5.9.12 의 약 200m → 면적 약 10배) · 윙마다 5가지 우주 활동 + 주거 가든
+  //   · 정적인 조각은 전부 zoneH → M.bakeStatic(추가 그리기 호출 0) · 투명 유리는 한 메시로 합침(1콜)
+  //   · 움직이는 연출(EVA · 호텔 손님 · 왕복 셔틀 · 천문대 접시 · 관측 비콘 · 송전 빔 · 라벨)은 spaceDyn 그룹 하나
+  //     — 우주 마을 근처(고도 420m+ · 거리 3,200m 안)에서만 visible (기본 마을 시점 0콜)
+  const HAB_C = Math.cos(HAB_YAW), HAB_S = Math.sin(HAB_YAW);
+  /** 거주지 로컬(+X 접선 · +Y 위 · +Z 도킹 쪽) → 세계 좌표. */
+  function habWorld(lx, ly, lz) { return [HAB[0] + lx * HAB_C + lz * HAB_S, HAB[1] + ly, HAB[2] - lx * HAB_S + lz * HAB_C]; }
   const HAB_GLASS = 0xa8e0f2;
-  let habGlassGeo = null, habRibGeo = null, habRingGeo = null, habGlowGeo = null;
+  const HAB_WH = 0xe6ecf1, HAB_WH2 = 0xd3dbe3, HAB_BLU = 0x4f9bc9, HAB_DEEP = 0x2b4a72, HAB_GRN = 0x7fbd55;
+  const HAB_HCOL = [0x4f9bc9, 0x1aa59a, 0xf28b5b, 0x9b8ce0, 0xec96b2, 0xf3c24e];
+  const HAB_TUBE_Y = 4.0, HAB_TUBE_R = 5.2, HAB_TUBE_R0 = 100, HAB_TUBE_R1 = WING_R - WING_DOME_R + 3;
+  const HAB_TUBE_MID = (HAB_TUBE_R0 + HAB_TUBE_R1) / 2, HAB_TUBE_LEN = HAB_TUBE_R1 - HAB_TUBE_R0;
+  let habGlowGeo = null;
+
   function buildHabitat(zoneH) {
     const g = group(zoneH, HAB[0], HAB[1], HAB[2], HAB_YAW);        // 로컬 +Z = 도킹 베이(발사대 방향)
-    const WH = 0xe6ecf1, WH2 = 0xd3dbe3, BLU = 0x4f9bc9, DEEP = 0x2b4a72, GRN = 0x7fbd55, HCOL = [0x4f9bc9, 0x1aa59a, 0xf28b5b, 0x9b8ce0, 0xec96b2, 0xf3c24e];
+    const WH = HAB_WH, WH2 = HAB_WH2, BLU = HAB_BLU, DEEP = HAB_DEEP, GRN = HAB_GRN, HCOL = HAB_HCOL;
     const seed = [11]; const rnd = () => { seed[0] = (seed[0] * 16807) % 2147483647; return seed[0] / 2147483647; };
-    // ① 중심 돔 기단 — 흰 링 + 파란 띠 · 돔 안 미니 공원
-    cyl(g, 49, 51.5, 4.2, WH, 0, -2.1, 0, { seg: 48 });
-    cyl(g, 46.6, 46.6, .5, WH2, 0, .25, 0, { seg: 48 });
-    const band = new T.Mesh(new T.TorusGeometry(49.4, .55, 6, 56), M.mat(BLU, { rough: .5 }));
-    band.rotation.x = Math.PI / 2; band.position.y = -.4; band.castShadow = false; g.add(band);
-    cyl(g, 45.6, 45.6, .3, GRN, 0, .5, 0, { seg: 44 });
-    const pond = cyl(g, 9.5, 9.5, .22, 0x5fc9e8, 7, .68, 5, { seg: 26 }); pond.scale.z = .8;
-    cyl(g, 3.2, 3.2, .22, 0x5fc9e8, -14, .68, -10, { seg: 16 });
-    // 미니 캡슐 하우스 6채
-    for (let i = 0; i < 6; i++) {
-      const a = i * tau / 6 + .3, r = 27 + (i % 2) * 6, hx = Math.sin(a) * r, hz = Math.cos(a) * r;
-      rbox(g, 7.2, 3.6, 5.4, 1.4, WH, hx, 2.4, hz, { ry: a });
-      box(g, 5.4, .5, 3.8, HCOL[i], hx, 4.4, hz, { ry: a });
-      box(g, 1.5, 1.8, .18, 0x1d3c58, hx + Math.sin(a) * 2.72, 1.9, hz + Math.cos(a) * 2.72, { ry: a });
-      M.sph(g, .9, HCOL[i], hx, 5.15, hz, { wseg: 8, hseg: 5 });
-    }
-    // 미니 나무 18 · 미니 로봇 12
-    for (let i = 0; i < 18; i++) {
-      const a = rnd() * tau, r = 12 + rnd() * 29, tx = Math.sin(a) * r, tz = Math.cos(a) * r;
-      if (Math.hypot(tx - 7, (tz - 5) * 1.25) < 11 || Math.hypot(tx + 14, tz + 10) < 5) continue;
-      cyl(g, .28, .4, 2.0, 0x7a5334, tx, 1.6, tz, { seg: 6 });
-      M.sph(g, 1.6 + rnd() * .8, i % 2 ? 0x5fae5a : 0x4f9c52, tx, 4.1 + rnd(), tz, { wseg: 7, hseg: 5 });
-    }
-    for (let i = 0; i < 12; i++) {
-      const a = i * tau / 12 + .5, r = 15 + (i % 3) * 9, rx = Math.sin(a) * r, rz = Math.cos(a) * r;
-      if (Math.hypot(rx - 7, (rz - 5) * 1.25) < 10.5) continue;
-      cyl(g, .55, .7, 1.5, WH, rx, 1.4, rz, { seg: 8 });
-      M.sph(g, .62, 0xe8eef2, rx, 2.5, rz, { wseg: 8, hseg: 6 });
-      M.sph(g, .2, HCOL[i % 6], rx, 2.62, rz + .5, { wseg: 6, hseg: 4, shadow: false });
-    }
-    // ② 중심 유리 돔 — 반투명 반구 + 흰 갈비 16 + 가로 고리 4 + 꼭대기 큐폴라
-    if (!habGlassGeo) {
-      habGlassGeo = new T.SphereGeometry(46, 30, 14, 0, tau, 0, Math.PI / 2);
-      habRibGeo = new T.TorusGeometry(46.25, .28, 5, 14, Math.PI / 2);
-      habRingGeo = new T.TorusGeometry(1, .045, 5, 56);
-    }
-    const glassMat = M.mat(HAB_GLASS, { rough: .14, metal: .1, transparent: true, opacity: .30, side: T.DoubleSide });
-    const domeGlass = new T.Mesh(habGlassGeo, glassMat);
-    domeGlass.position.y = .4; domeGlass.scale.y = .72; domeGlass.castShadow = false; domeGlass.receiveShadow = false; g.add(domeGlass);
+    const glassParts = [];                                          // 투명 유리 전부 → 마지막에 한 메시로
+    const ledP = M.mat(0x9a63ff, { emissive: 0x8e4dff, emissiveIntensity: 1.15, rough: .4 });
+    const ledW = M.mat(0xfff3d2, { emissive: 0xfff0b8, emissiveIntensity: 1.0, rough: .4 });
+    const emWarm = M.mat(0xffd28a, { emissive: 0xffa94d, emissiveIntensity: .9, rough: .5 });
+    const emCyan = M.mat(0x8fe9ff, { emissive: 0x39c7ff, emissiveIntensity: 1.0, rough: .4 });
+    const emRed = M.mat(0xff6b5a, { emissive: 0xff3d2a, emissiveIntensity: 1.0, rough: .4 });
+
+    // ① 중앙 대돔 기단 — 흰 원형 링 + 파란 띠 + 초록 잔디 원판 (반지름 96m · 높이 69m)
+    cyl(g, HAB_PLAT_R - 2, HAB_PLAT_R + 2.2, 6.2, WH, 0, -3.1, 0, { seg: 64 });
+    cyl(g, HAB_PLAT_R - 5.4, HAB_PLAT_R - 5.4, .7, WH2, 0, .15, 0, { seg: 64 });
+    const band = new T.Mesh(new T.TorusGeometry(HAB_PLAT_R - .6, .8, 6, 72), M.mat(BLU, { rough: .5 }));
+    band.rotation.x = Math.PI / 2; band.position.y = -.6; band.castShadow = false; g.add(band);
+    cyl(g, HAB_DOME_R - .8, HAB_DOME_R - .8, .36, GRN, 0, .5, 0, { seg: 56 });
+    // 중앙 분수 광장 + 연못 3
+    cyl(g, 22, 22, .3, 0xece5d2, 0, .74, 0, { seg: 34 });
+    const fnt = new T.Mesh(new T.TorusGeometry(22, .45, 6, 44), M.mat(0xf4f7fa, { rough: .7 }));
+    fnt.rotation.x = Math.PI / 2; fnt.position.y = .95; fnt.castShadow = false; g.add(fnt);
+    cyl(g, 10, 10, .26, 0x5fc9e8, 0, .82, 0, { seg: 26 });
+    cyl(g, 2.2, 3.0, 3.4, 0xf4f7fa, 0, 2.6, 0, { seg: 12 });
+    M.sph(g, 1.4, 0x8fe3ff, 0, 4.6, 0, { wseg: 10, hseg: 6 });
+    const pond = cyl(g, 17, 17, .26, 0x5fc9e8, 30, .74, 26, { seg: 30 }); pond.scale.z = .78;
+    cyl(g, 9, 9, .26, 0x5fc9e8, -36, .74, -22, { seg: 22 });
+    const pond3 = cyl(g, 12, 12, .26, 0x5fc9e8, 8, .74, -46, { seg: 26 }); pond3.scale.x = 1.3;
+    // 환상 산책로 2줄
+    (function paths() {
+      const ring = [], ring2 = [];
+      for (let i = 0; i < 64; i++) { const a = i * tau / 64; ring.push([Math.sin(a) * 64, Math.cos(a) * 64]); }
+      for (let i = 0; i < 48; i++) { const a = i * tau / 48; ring2.push([Math.sin(a) * 33, Math.cos(a) * 33]); }
+      M.ribbon(g, ring, 1.9, .72, 0xf0ead8, { closed: true, rough: .95 });
+      M.ribbon(g, ring2, 1.5, .74, 0xf0ead8, { closed: true, rough: .95 });
+    })();
+    // 미니 캡슐 하우스 16채 — 고리 2줄 (r 49 · r 80)
+    const housePos = [];
     for (let i = 0; i < 16; i++) {
-      const rib = new T.Mesh(habRibGeo, M.mat(0xedf1f5, { rough: .7 }));
-      rib.rotation.y = i * tau / 16; rib.position.y = .4; rib.scale.y = .72; rib.castShadow = false; g.add(rib);
+      const a = i * tau / 16 + (i < 8 ? .2 : .52), r = i < 8 ? 49 : 80;
+      const hx = Math.sin(a) * r, hz = Math.cos(a) * r;
+      housePos.push([hx, hz]);
+      rbox(g, 11.5, 5.6, 8.4, 2.2, WH, hx, 3.6, hz, { ry: a });
+      box(g, 8.6, .7, 6.2, HCOL[i % 6], hx, 6.8, hz, { ry: a });
+      box(g, 2.4, 2.9, .22, 0x1d3c58, hx + Math.sin(a) * 4.15, 2.9, hz + Math.cos(a) * 4.15, { ry: a });
+      M.sph(g, 1.3, HCOL[i % 6], hx, 7.6, hz, { wseg: 8, hseg: 5 });
     }
-    for (const f of [.28, .52, .73, .90]) {
-      const rr = 46 * Math.cos(Math.asin(f)) + .25, ty = .4 + 46 * .72 * f;
-      const ring = new T.Mesh(habRingGeo, M.mat(0xedf1f5, { rough: .7 }));
+    // 미니 나무 46 — 연못·집·광장을 피해
+    let tn = 0;
+    for (let i = 0; i < 220 && tn < 46; i++) {
+      const a = rnd() * tau, r = 26 + rnd() * 62, tx = Math.sin(a) * r, tz = Math.cos(a) * r;
+      if (Math.hypot(tx, tz) < 26) continue;
+      if (Math.hypot(tx - 30, (tz - 26) * 1.25) < 18.5 || Math.hypot(tx + 36, tz + 22) < 10.5 || Math.hypot(tx - 8, (tz + 46) * .78) < 16) continue;
+      let bad = false;
+      for (const hp of housePos) if (Math.hypot(tx - hp[0], tz - hp[1]) < 9.5) { bad = true; break; }
+      if (bad) continue;
+      cyl(g, .5, .72, 3.6, 0x7a5334, tx, 2.6, tz, { seg: 6 });
+      M.sph(g, 2.9 + rnd() * 1.3, i % 2 ? 0x5fae5a : 0x4f9c52, tx, 6.6 + rnd() * 1.6, tz, { wseg: 8, hseg: 5 });
+      tn++;
+    }
+    // 미니 로봇 24
+    for (let i = 0; i < 24; i++) {
+      const a = i * tau / 24 + .5, r = 16 + (i % 5) * 14 + (i % 3) * 2, rx = Math.sin(a) * r, rz = Math.cos(a) * r;
+      if (Math.hypot(rx, rz) < 25) continue;
+      cyl(g, .75, .95, 2.0, WH, rx, 1.8, rz, { seg: 8 });
+      M.sph(g, .82, 0xe8eef2, rx, 3.2, rz, { wseg: 8, hseg: 6 });
+      M.sph(g, .26, HCOL[i % 6], rx, 3.36, rz + .66, { wseg: 6, hseg: 4, shadow: false });
+    }
+    // ② 중앙 유리 대돔 — 반지름 96m 반구(높이 69m) + 흰 갈비 24 + 가로 고리 6 + 꼭대기 큐폴라
+    const domeGeo = new T.SphereGeometry(HAB_DOME_R, 44, 22, 0, tau, 0, Math.PI / 2);
+    const dm0 = new T.Matrix4().makeScale(1, .72, 1); dm0.setPosition(0, .4, 0);
+    glassParts.push([domeGeo, dm0]);
+    const ribGeo = new T.TorusGeometry(HAB_DOME_R + .35, .44, 5, 16, Math.PI / 2);
+    const ribMat = M.mat(0xedf1f5, { rough: .7 });
+    for (let i = 0; i < 24; i++) {
+      const rib = new T.Mesh(ribGeo, ribMat);
+      rib.rotation.y = i * tau / 24; rib.position.y = .4; rib.scale.y = .72; rib.castShadow = false; g.add(rib);
+    }
+    const ringGeo = new T.TorusGeometry(1, .055, 5, 64);
+    for (const f of [.22, .40, .56, .70, .82, .91]) {
+      const rr = HAB_DOME_R * Math.cos(Math.asin(f)) + .35, ty = .4 + HAB_DOME_R * .72 * f;
+      const ring = new T.Mesh(ringGeo, ribMat);
       ring.rotation.x = Math.PI / 2; ring.scale.set(rr, rr, 1); ring.position.y = ty; ring.castShadow = false; g.add(ring);
     }
-    const topY = .4 + 46 * .72;
-    cyl(g, 4.6, 5.8, 1.7, WH, 0, topY + .55, 0, { seg: 18 });
-    const cupola = M.sph(g, 4.3, null, 0, topY + 1.2, 0, { wseg: 16, hseg: 8, material: M.mat(0x9fd8e8, { rough: .2, metal: .1, transparent: true, opacity: .55 }) });
-    cupola.scale.y = .72; cupola.castShadow = false;
-    cyl(g, .16, .24, 5.5, 0xf3c24e, 0, topY + 5.0, 0, { seg: 8 });
-    M.sph(g, .5, 0xf3c24e, 0, topY + 7.9, 0, { wseg: 8, hseg: 5 });
-    // ③ 헥사 유리 포드 6개 + 흰 유리 복도 6개 (유리는 한 메시로 합친다)
-    const podParts = [];
-    for (let p = 0; p < 6; p++) {
-      const a = Math.PI / 6 + p * tau / 6, dx = Math.sin(a), dz = Math.cos(a), px = dx * 73, pz = dz * 73;
-      cyl(g, 13.2, 14.2, 2.0, WH, px, -2.4, pz, { seg: 6 });
-      cyl(g, 12.2, 12.6, 1.2, WH2, px, -.7, pz, { seg: 6 });
-      cyl(g, 11.4, 11.4, .3, GRN, px, .02, pz, { seg: 6 });
-      for (let t = 0; t < 3; t++) {
-        const ta = a + t * 2.1 + 1.5, tx = px + Math.sin(ta) * 4.8, tz = pz + Math.cos(ta) * 4.8;
-        cyl(g, .22, .3, 1.5, 0x7a5334, tx, .55, tz, { seg: 5 });
-        M.sph(g, 1.25, t % 2 ? 0x5fae5a : 0x4f9c52, tx, 1.95, tz, { wseg: 6, hseg: 4 });
-      }
-      rbox(g, 3.8, 2.2, 2.8, .7, WH, px - dx * 3.6, 1.15, pz - dz * 3.6, { ry: a });
-      box(g, 2.5, .34, 1.8, HCOL[(p + 1) % 6], px - dx * 3.6, 2.45, pz - dz * 3.6, { ry: a });
-      cyl(g, .5, .6, 1.2, WH, px + dx * 3.2, 1.0, pz + dz * 3.2, { seg: 7 });
-      M.sph(g, .55, 0xe8eef2, px + dx * 3.2, 2.0, pz + dz * 3.2, { wseg: 7, hseg: 5 });
-      const gg = new T.SphereGeometry(11.4, 16, 8, 0, tau, 0, Math.PI / 2);
-      const m4 = new T.Matrix4().makeScale(1, .82, 1); m4.setPosition(px, .1, pz);
-      podParts.push([gg, m4]);
-      const pr = new T.Mesh(new T.TorusGeometry(11.55, .3, 5, 24), M.mat(0xf4f6f8, { rough: .7 }));
-      pr.rotation.x = Math.PI / 2; pr.position.set(px, .2, pz); pr.castShadow = false; g.add(pr);
-      const cx = dx * 55.4, cz = dz * 55.4, len = 13.6;
-      box(g, 3.6, .8, len, WH, cx, -1.8, cz, { ry: a });
-      box(g, .5, 2.5, len, WH, cx + Math.sin(a + Math.PI / 2) * 1.75, -.45, cz + Math.cos(a + Math.PI / 2) * 1.75, { ry: a });
-      box(g, .5, 2.5, len, WH, cx - Math.sin(a + Math.PI / 2) * 1.75, -.45, cz - Math.cos(a + Math.PI / 2) * 1.75, { ry: a });
-      const cg = new T.BoxGeometry(3.0, 2.1, len - .4);
-      const cm4 = new T.Matrix4().makeRotationY(a); cm4.setPosition(cx, -.45, cz);
-      podParts.push([cg, cm4]);
+    cyl(g, 8.2, 10.4, 3.0, WH, 0, DOME_TOP + 1.2, 0, { seg: 24 });
+    const capGeo = new T.SphereGeometry(7.8, 20, 10, 0, tau, 0, Math.PI / 2);
+    const dc0 = new T.Matrix4().makeScale(1, .72, 1); dc0.setPosition(0, DOME_TOP + 2.5, 0);
+    glassParts.push([capGeo, dc0]);
+    cyl(g, .3, .42, 9.5, 0xf3c24e, 0, DOME_TOP + 8.6, 0, { seg: 8 });
+    M.sph(g, .8, 0xf3c24e, 0, DOME_TOP + 14.0, 0, { wseg: 8, hseg: 5 });
+
+    // ③ 방사형 6개 위성 윙 — 공통 기단·유리 돔·스카이 튜브 + 윙별 활동 내용
+    const wingDomeGeo = new T.SphereGeometry(WING_DOME_R, 22, 11, 0, tau, 0, Math.PI / 2);
+    const wingCapGeo = new T.SphereGeometry(7.4, 16, 8, 0, tau, 0, Math.PI / 2);
+    const wRibGeo = new T.TorusGeometry(WING_DOME_R + .3, .34, 5, 12, Math.PI / 2);
+    const wRingGeo = new T.TorusGeometry(1, .05, 5, 44);
+    const wRibMat = M.mat(0xedf1f5, { rough: .7 });
+    const tubeGeo = new T.CylinderGeometry(HAB_TUBE_R, HAB_TUBE_R, HAB_TUBE_LEN, 14, 1, true);
+    const tubeRibGeo = new T.TorusGeometry(HAB_TUBE_R + .5, .34, 5, 12, Math.PI);
+    function partM(a, px, pz, lx, ly, lz, sx, sy, sz) {
+      const A = new T.Matrix4().makeRotationY(a); A.setPosition(px, 0, pz);
+      const B = new T.Matrix4().makeScale(sx, sy, sz); B.setPosition(lx, ly, lz);
+      return A.multiply(B);
     }
-    const podGlass = new T.Mesh(mergedNonIndexed(podParts), M.mat(HAB_GLASS, { rough: .16, metal: .1, transparent: true, opacity: .40, side: T.DoubleSide }));
-    podGlass.castShadow = false; podGlass.receiveShadow = false; g.add(podGlass);
-    // ④ 태양광 날개 2 (동·서) — 모듈 + 트러스 + 크게 기운 파란 패널 2장씩(위에서도 푸르게 보이게) + 끝 금빛 등
-    for (const s of [-1, 1]) {
-      cyl(g, 3.0, 3.4, 4.2, WH, s * 78, -3.6, 8, { seg: 14 });
-      box(g, 10, .8, 1.2, WH2, s * 82, -1.2, 8);
-      box(g, 1.2, .8, 14, WH2, s * 86, -1.2, 8);
-      for (const q of [-1, 1]) {
-        const pnl = group(g, s * 86, -1.2, 8 + q * 10.6, 0); pnl.rotation.x = q * -.86;
-        box(pnl, 26, .4, 12.4, DEEP, 0, 0, 0);
-        for (const gx of [-9, -3, 3, 9]) box(pnl, .3, .1, 12.2, 0x9fc9ea, gx, .22, 0, { shadow: false });
-        for (const gz of [-4.2, -1.4, 1.4, 4.2]) box(pnl, 25.6, .1, .28, 0x9fc9ea, 0, .22, gz, { shadow: false });
+
+    // ④ 윙별 활동 내용 ---------------------------------------------------------
+    function wingFarm(wg) {
+      cyl(wg, WING_DOME_R - 1.2, WING_DOME_R - 1.2, .34, 0xd7f0e0, 0, .44, 0, { seg: 30 });
+      // 물탱크 타워(뒤쪽 −Z) — 흰 원통 + 파란 띠 + 물방울 돔
+      cyl(wg, 5.4, 6.4, 15, WH, 0, 8.2, -22, { seg: 18 });
+      cyl(wg, 6.0, 6.0, 2.2, 0x53a8d8, 0, 12.4, -22, { seg: 18 });
+      M.sph(wg, 3.6, 0x5fc9e8, 0, 18.6, -22, { wseg: 16, hseg: 8, sy: 1.12 });
+      cyl(wg, .5, .5, 2.6, WH2, 0, 16.9, -22, { seg: 8 });
+      // 층층 재배 선반 4동 — 5단 · 작물 + 보라/흰 LED 생장등
+      for (let r = 0; r < 4; r++) {
+        const rx0 = -23.4 + r * 15.6;
+        for (const sz of [-1, 1]) for (const sx of [-1, 1]) box(wg, .42, 12.4, .42, 0xf4f7fa, rx0 + sx * 2.7, 6.6, sz * 13.6);
+        for (let t = 0; t < 5; t++) {
+          const ty = 1.15 + t * 2.35;
+          box(wg, 6.0, .26, 28.0, 0xf4f7fa, rx0, ty, 0);
+          box(wg, 5.2, .7, 27.0, t % 2 ? 0x59b85a : 0x49a153, rx0, ty + .5, 0);
+          box(wg, 1.1, .22, 26.6, null, rx0 - 1.45, ty + 1.9, 0, { material: ledP, shadow: false });
+          box(wg, 1.1, .22, 26.6, null, rx0 + 1.45, ty + 1.9, 0, { material: ledW, shadow: false });
+        }
+        box(wg, .4, .4, 30, 0x6fb7e6, rx0 + 2.9, .85, -1, { shadow: false });
       }
-      box(g, .9, .9, .9, 0xf3c24e, s * 99, -1.0, 8);
+      box(wg, 46, .5, .5, 0x6fb7e6, 0, .85, -15.5, { shadow: false });
+      for (let k = 0; k < 4; k++) box(wg, .5, .5, 4.0, 0x6fb7e6, -23.4 + k * 15.6 + 2.9, .85, -13.5, { shadow: false });
+      // 옆 수조 2개
+      for (const [tx, tz] of [[-27, 24], [27, 24]]) {
+        cyl(wg, 4.4, 4.6, 3.0, WH, tx, 1.9, tz, { seg: 14 });
+        cyl(wg, 3.8, 3.8, .3, 0x5fc9e8, tx, 3.5, tz, { seg: 14 });
+      }
+      // 수확 작물 상자 4
+      for (let k = 0; k < 4; k++) box(wg, 3.6, 1.6, 3.0, HCOL[k], -6 + (k % 2) * 10, 1.2, 22 + Math.floor(k / 2) * 5.0, { ry: k * .3 });
     }
-    // ⑤ 레이더·통신 접시
-    (function radar() {
-      const a = 150 * Math.PI / 180, rx = Math.sin(a) * 76, rz = Math.cos(a) * 76;
-      cyl(g, 3.2, 3.8, 4.6, WH, rx, -3.0, rz, { seg: 12 });
-      cyl(g, .35, .5, 4.5, WH2, rx, .9, rz, { seg: 8 });
-      const dsh = M.sph(g, 4.4, 0xf6f8fa, rx + Math.sin(a) * .6, 3.9, rz + Math.cos(a) * .6, { wseg: 18, hseg: 10 });
-      dsh.scale.set(1, .42, 1); dsh.rotation.x = -.9; dsh.rotation.y = a;
-      cyl(g, .14, .2, 2.4, 0x8e9aa6, rx + Math.sin(a) * 2.0, 5.4, rz + Math.cos(a) * 2.0, { seg: 6 });
-    })();
-    // ⑥ 아래쪽 선체 + 은은한 추진 링 2개(발광 additive) — 아래에서 보면 푸른 빛이 도는 선체 (v5.9.11 — 검정 우주에서도 보이게 발광을 살짝 밝힘)
+
+    function wingSolar(wg) {
+      cyl(wg, WING_DOME_R - 1.2, WING_DOME_R - 1.2, .34, 0xd9e0e6, 0, .44, 0, { seg: 30 });
+      // 태양광 관제 허브 — 흰 원통 + 파란 띠 + 금빛 링 + 발광 꼭대기
+      cyl(wg, 13.5, 15.5, 11.0, WH, 0, 5.8, 0, { seg: 24 });
+      cyl(wg, 14.0, 14.0, 1.6, BLU, 0, 9.4, 0, { seg: 24 });
+      const hr = new T.Mesh(new T.TorusGeometry(13.9, .5, 6, 34), M.mat(0xf3c24e, { rough: .5, metal: .3 }));
+      hr.rotation.x = Math.PI / 2; hr.position.y = 11.0; hr.castShadow = false; wg.add(hr);
+      cyl(wg, 8.4, 10.6, 2.4, WH, 0, 12.1, 0, { seg: 22 });
+      M.sph(wg, 2.8, null, 0, 14.6, 0, { wseg: 14, hseg: 8, sy: .8, material: emCyan });
+      // 변전 설비 4
+      for (const [bx, bz] of [[-21, -13], [21, -13], [-21, 13], [21, 13]]) {
+        rbox(wg, 5.6, 3.4, 4.2, .7, 0xeef2f5, bx, 2.0, bz, { ry: bx * .02 });
+        box(wg, 4.0, .4, .5, 0xf3c24e, bx, 3.6, bz);
+        cyl(wg, .24, .3, 2.2, 0x8e9aa6, bx + 1.4, 4.6, bz - 1.0, { seg: 6 });
+      }
+      // ★ 거대 태양광 어레이 4쌍 — 바깥(+Z) 96m 트러스 + 좌우 패널 8장 (폭 64m)
+      box(wg, 1.5, 1.5, 80, 0x7c8794, 0, 3.6, 56);
+      for (let z = 18; z <= 94; z += 7.6) {
+        box(wg, 9.8, .5, .5, 0x919daa, 0, 3.6, z);
+        if (z < 92) strut(wg, [-4.7, 3.6, z], [4.7, 3.6, z + 3.8], .22, 0x919daa);
+      }
+      for (let k = 0; k < 4; k++) {
+        const pz = 26 + k * 20;                 // 26 · 46 · 66 · 86
+        for (const s of [-1, 1]) {
+          const pg = group(wg, s * 4.6, 3.6, pz, 0);
+          pg.rotation.z = -s * .22;
+          const pw = 26, pl = 15.4, cx0 = s * (pw / 2 + 1.0);
+          box(pg, pw, .55, pl, DEEP, cx0, 0, 0);
+          for (const gx of [-10, -5, 0, 5, 10]) box(pg, .28, .14, pl - .3, 0x9fc9ea, cx0 + gx, .34, 0, { shadow: false });
+          for (const gz of [-5.2, -1.7, 1.7, 5.2]) box(pg, pw - .4, .14, .28, 0x9fc9ea, cx0, .34, gz, { shadow: false });
+          box(pg, 2.8, .9, 2.8, 0xf3c24e, s * 1.3, 0, 0);
+          box(pg, .6, .6, pl, 0x9aa5ae, s * 2.0, 0, 0);
+        }
+      }
+      box(wg, 9.0, 1.4, 1.4, 0xf3c24e, 0, 3.6, 97);
+      M.sph(wg, .7, null, 0, 5.6, 97, { wseg: 8, hseg: 5, material: emRed });
+    }
+
+    function wingGarden(wg) {
+      cyl(wg, WING_DOME_R - 1.0, WING_DOME_R - 1.0, .34, GRN, 0, .44, 0, { seg: 30 });
+      const gp = cyl(wg, 11, 11, .24, 0x5fc9e8, 7, .72, 12, { seg: 24 }); gp.scale.z = .78;
+      const ring = [];
+      for (let i = 0; i < 40; i++) { const a = i * tau / 40; ring.push([Math.sin(a) * 30, Math.cos(a) * 30]); }
+      M.ribbon(wg, ring, 1.5, .72, 0xf0ead8, { closed: true, rough: .95 });
+      const hp = [];
+      for (let i = 0; i < 8; i++) {
+        const a = i * tau / 8 + .3, rr = 27 + (i % 2) * 5.5, hx = Math.sin(a) * rr, hz = Math.cos(a) * rr;
+        hp.push([hx, hz]);
+        rbox(wg, 9.0, 4.6, 6.6, 1.6, WH, hx, 2.9, hz, { ry: a });
+        box(wg, 6.6, .6, 4.6, HCOL[i % 6], hx, 5.4, hz, { ry: a });
+        box(wg, 1.7, 2.2, .2, 0x1d3c58, hx + Math.sin(a) * 3.35, 2.5, hz + Math.cos(a) * 3.35, { ry: a });
+        M.sph(wg, 1.0, HCOL[i % 6], hx, 6.1, hz, { wseg: 7, hseg: 5 });
+      }
+      let gt = 0;
+      for (let i = 0; i < 120 && gt < 14; i++) {
+        const a = rnd() * tau, rr = 14 + rnd() * 26, tx = Math.sin(a) * rr, tz = Math.cos(a) * rr;
+        if (Math.hypot(tx - 7, (tz - 12) * 1.28) < 12) continue;
+        let bad = false;
+        for (const q of hp) if (Math.hypot(tx - q[0], tz - q[1]) < 7.5) { bad = true; break; }
+        if (bad) continue;
+        cyl(wg, .24, .34, 1.9, 0x7a5334, tx, 1.35, tz, { seg: 5 });
+        M.sph(wg, 1.5 + rnd() * .7, i % 2 ? 0x5fae5a : 0x4f9c52, tx, 3.6 + rnd() * .8, tz, { wseg: 7, hseg: 5 });
+        gt++;
+      }
+      for (let i = 0; i < 8; i++) {
+        const a = i * tau / 8 + .7, rr = 13 + (i % 3) * 6, rx = Math.sin(a) * rr, rz = Math.cos(a) * rr;
+        if (Math.hypot(rx - 7, (rz - 12) * 1.28) < 10) continue;
+        cyl(wg, .5, .64, 1.4, WH, rx, 1.2, rz, { seg: 7 });
+        M.sph(wg, .56, 0xe8eef2, rx, 2.25, rz, { wseg: 7, hseg: 5 });
+        M.sph(wg, .18, HCOL[i % 6], rx, 2.34, rz + .45, { wseg: 5, hseg: 4, shadow: false });
+      }
+    }
+
+    function wingHotel(wg) {
+      cyl(wg, WING_DOME_R - 1.0, WING_DOME_R - 1.0, .34, 0xcdb188, 0, .44, 0, { seg: 30 });
+      // 중앙 로비 코어 — 따뜻한 흰 기둥 + 금빛 발광 띠 4 + 샹들리에 돔
+      cyl(wg, 4.0, 5.0, 31, 0xf7edd9, 0, 15.8, 0, { seg: 18 });
+      for (const yy of [5.4, 13.4, 21.4, 29.4]) cyl(wg, 5.1, 5.1, .55, null, 0, yy, 0, { seg: 18, material: emWarm });
+      M.sph(wg, 6.4, null, 0, 31.6, 0, { wseg: 16, hseg: 8, sy: .42, material: emWarm });
+      // 파노라마 3개 층 — 안뜰 링 데크 + 금빛 난간 + 객실 캡슐 6/5/4칸
+      const deckY = [9.2, 17.2, 24.2], deckR = [[19, 34], [11.5, 25], [4.4, 15.5]];
+      for (let d = 0; d < 3; d++) {
+        const rg = new T.RingGeometry(deckR[d][0], deckR[d][1], 44);
+        const dm = new T.Mesh(rg, M.mat(0xecd3a3, { rough: .82, side: T.DoubleSide }));
+        dm.rotation.x = -Math.PI / 2; dm.position.y = deckY[d]; dm.castShadow = false; dm.receiveShadow = false; wg.add(dm);
+        const tr = new T.Mesh(new T.TorusGeometry(deckR[d][1] - .2, .32, 6, 44), emWarm);
+        tr.rotation.x = Math.PI / 2; tr.position.y = deckY[d] + .95; tr.castShadow = false; wg.add(tr);
+        const n = 6 - d;
+        for (let i = 0; i < n; i++) {
+          const a = i * tau / n + d * .45, rr = (deckR[d][0] + deckR[d][1]) / 2;
+          const cx = Math.sin(a) * rr, cz = Math.cos(a) * rr;
+          rbox(wg, 5.8, 3.6, 4.2, 1.1, 0xfff3da, cx, deckY[d] + 1.9, cz, { ry: a });
+          box(wg, 4.2, 1.5, .2, 0x8fd0ff, cx + Math.sin(a) * 2.14, deckY[d] + 2.2, cz + Math.cos(a) * 2.14, { ry: a, shadow: false });
+          box(wg, 3.8, .36, 3.0, 0xf2a85e, cx, deckY[d] + 3.86, cz, { ry: a });
+        }
+      }
+      // 로비 라운지 — 소파·테이블·샹들리에 6
+      for (let i = 0; i < 6; i++) {
+        const a = i * tau / 6 + .5, rr = 16, px = Math.sin(a) * rr, pz = Math.cos(a) * rr;
+        rbox(wg, 4.0, 1.1, 1.8, .5, 0xbf8f5e, px, 1.35, pz, { ry: a + Math.PI / 2 });
+        cyl(wg, 1.1, 1.1, .6, 0xfaf1e2, px * .78, 1.2, pz * .78, { seg: 10 });
+        M.sph(wg, .7, null, px * .8, 6.2 + (i % 2) * 1.6, pz * .8, { wseg: 8, hseg: 5, material: emWarm });
+      }
+      // 현관 포르티코 — 금빛 아치 2기둥 (바깥 +Z)
+      for (const sx of [-1, 1]) {
+        cyl(wg, .8, 1.0, 8.0, 0xf3c24e, sx * 7.5, 4.4, 38, { seg: 12 });
+        M.sph(wg, .8, null, sx * 7.5, 8.8, 38, { wseg: 8, hseg: 5, material: emWarm });
+      }
+      box(wg, 18, .9, 1.2, 0xf3c24e, 0, 9.2, 38);
+    }
+
+    function wingObserv(wg) {
+      cyl(wg, WING_DOME_R - 1.0, WING_DOME_R - 1.0, .34, 0x33445a, 0, .44, 0, { seg: 30 });
+      // 관제 콘솔 4
+      for (let i = 0; i < 4; i++) {
+        const a = i * tau / 4 + .4, rr = 26, cx = Math.sin(a) * rr, cz = Math.cos(a) * rr;
+        rbox(wg, 6.6, 1.2, 2.6, .35, 0xe8eef4, cx, 1.1, cz, { ry: a });
+        box(wg, 5.8, 1.6, .22, 0x9be0ff, cx - Math.sin(a) * .8, 2.3, cz - Math.cos(a) * .8, { ry: a, shadow: false });
+        box(wg, 4.8, .5, 1.2, null, cx, 1.85, cz, { ry: a, material: emCyan, shadow: false });
+      }
+      // 성도(별지도) 홀로그램 원탁 — 청록 원판(발광)
+      cyl(wg, 6.8, 7.6, 1.6, 0xdfe7ee, 0, 1.5, 12, { seg: 18 });
+      cyl(wg, 5.6, 5.6, .28, null, 0, 2.5, 12, { seg: 18, material: emCyan });
+      // 작은 안테나 접시 3
+      for (let i = 0; i < 3; i++) {
+        const a = i * tau / 3 + 2.2, rr = 33, ax = Math.sin(a) * rr, az = Math.cos(a) * rr;
+        cyl(wg, 1.4, 1.9, 3.0, WH, ax, 1.9, az, { seg: 10 });
+        const dsh = M.sph(wg, 2.6, 0xf4f7fa, ax, 4.4, az, { wseg: 12, hseg: 7 });
+        dsh.scale.set(1, .42, 1); dsh.rotation.x = -.7; dsh.rotation.y = a;
+        cyl(wg, .12, .18, 1.6, 0x8e9aa6, ax + Math.sin(a) * 1.2, 5.6, az + Math.cos(a) * 1.2, { seg: 6 });
+      }
+      // 돔 한가운데 망원경 받침 기둥 (회전 접시는 동적 그룹) — 유리 꼭대기를 뚫고 올라온다
+      cyl(wg, 4.6, 6.4, 13, WH, 0, 28.4, 0, { seg: 18 });
+      cyl(wg, 5.6, 5.6, 1.3, BLU, 0, 33.4, 0, { seg: 18 });
+      const collar = new T.Mesh(new T.TorusGeometry(8.6, .5, 6, 28), M.mat(0xedf1f5, { rough: .7 }));
+      collar.rotation.x = Math.PI / 2; collar.position.y = 33.6; collar.castShadow = false; wg.add(collar);
+    }
+
+    function wingEva(wg) {
+      cyl(wg, WING_DOME_R - 1.0, WING_DOME_R - 1.0, .34, 0x64748a, 0, .44, 0, { seg: 30 });
+      // 노란 안전 원 + 중앙 해치 타워
+      const hz = new T.Mesh(new T.TorusGeometry(30, .42, 6, 44), M.mat(0xf2c94c, { rough: .6 }));
+      hz.rotation.x = Math.PI / 2; hz.position.y = .72; hz.castShadow = false; wg.add(hz);
+      cyl(wg, 4.6, 5.6, 8.0, WH, 0, 4.4, -6, { seg: 18 });
+      cyl(wg, 5.0, 5.0, 1.4, BLU, 0, 7.6, -6, { seg: 18 });
+      box(wg, 2.2, 3.4, .4, 0x2b3b4e, 0, 3.0, -0.6);
+      // 화물 컨테이너 5
+      for (let i = 0; i < 5; i++) {
+        const a = i * tau / 5 + .8, rr = 25, cx = Math.sin(a) * rr, cz = Math.cos(a) * rr;
+        box(wg, 5.6, 3.0, 3.2, HCOL[(i + 2) % 6], cx, 2.0, cz, { ry: a });
+        box(wg, 5.7, .3, 3.3, 0xf4f7fa, cx, 3.55, cz, { ry: a });
+      }
+      // 산소 탱크 2
+      for (const sx of [-12, 12]) {
+        cyl(wg, 2.6, 2.6, 9, 0xf4f7fa, sx, 5.0, -22, { seg: 14 });
+        cyl(wg, 2.7, 2.7, 1.2, BLU, sx, 7.6, -22, { seg: 14 });
+      }
+      // 관제 부스
+      rbox(wg, 6.4, 3.6, 4.4, .8, 0xf1f4f6, 20, 2.2, -12, { ry: -.4 });
+      box(wg, 5.2, 1.2, .2, 0x8fd0ff, 19.4, 2.6, -9.9, { ry: -.4, shadow: false });
+      // ▣ 바깥(+Z) 도킹 항만 게이트 — 유리 돔 바깥으로 뻗은 부두 + 금빛 착륙 원 (왕복 셔틀 2대가 여기서 이착륙)
+      box(wg, 14, 1.2, 16, WH2, 0, .5, 56);
+      box(wg, 5.2, 1.4, 8, WH, 0, .9, 44);
+      cyl(wg, 8.4, 9.2, 1.0, WH, 0, .9, 58, { seg: 22 });
+      const gr = new T.Mesh(new T.TorusGeometry(7.6, .34, 6, 30), M.mat(0xf3c24e, { rough: .5, metal: .3 }));
+      gr.rotation.x = Math.PI / 2; gr.position.y = 1.45; gr.castShadow = false; wg.add(gr);
+      for (let i = 0; i < 4; i++) { const a = i * tau / 4 + .4; box(wg, .9, .5, 1.6, 0xf2c94c, Math.sin(a) * 8.4, 1.7, 58 + Math.cos(a) * 8.4, { ry: a, shadow: false }); }
+      for (const sx of [-1, 1]) { cyl(wg, .18, .26, 5.2, 0x8e9aa6, sx * 6.2, 3.4, 62.6, { seg: 6 }); M.sph(wg, .5, null, sx * 6.2, 6.2, 62.6, { wseg: 8, hseg: 5, material: emRed }); }
+      for (const sx of [-1, 1]) strut(wg, [sx * 4.2, .9, 47], [sx * 6.6, .9, 64], .35, WH2);
+    }
+
+    const WING_CONTENT = { farm: wingFarm, solar: wingSolar, garden: wingGarden, hotel: wingHotel, observ: wingObserv, eva: wingEva };
+    for (let wi = 0; wi < WING_DEFS.length; wi++) {
+      const W = WING_DEFS[wi], a = W.a * Math.PI / 180, dx = Math.sin(a), dz = Math.cos(a);
+      const px = dx * WING_R, pz = dz * WING_R;
+      const wg = group(g, px, 0, pz, a);      // 윙 로컬 — +Z 바깥(방사형) · +X 접선
+      // 공통 기단 (육각 흰 계단 + 파란 띠 + 테두리)
+      cyl(wg, WING_PLAT_R - 1.4, WING_PLAT_R + 2.0, 5.0, WH, 0, -2.5, 0, { seg: 6 });
+      cyl(wg, WING_PLAT_R - 4.4, WING_PLAT_R - 4.4, .7, WH2, 0, .18, 0, { seg: 6 });
+      const wacc = { observ: 0x8fe9ff, solar: 0x2b63b8, garden: 0x62c48e, hotel: 0xf3c24e, farm: 0x5fbf5a, eva: 0xf2c94c }[W.k] || BLU;
+      const wband = new T.Mesh(new T.TorusGeometry(WING_PLAT_R - .4, .6, 6, 6), M.mat(wacc, { rough: .5 }));
+      wband.rotation.set(Math.PI / 2, 0, Math.PI / 2); wband.position.y = -.6; wband.castShadow = false; wg.add(wband);
+      // 공통 유리 돔(반지름 44m) + 꼭대기 큐폴라 (유리는 glassParts 로)
+      glassParts.push([wingDomeGeo, partM(a, px, pz, 0, .3, 0, 1, .78, 1)]);
+      cyl(wg, 6.8, 8.6, 2.4, WH, 0, WING_TOP + .9, 0, { seg: 18 });
+      glassParts.push([wingCapGeo, partM(a, px, pz, 0, WING_TOP + 2.0, 0, 1, .72, 1)]);
+      cyl(wg, .16, .24, 5.0, 0xf3c24e, 0, WING_TOP + 6.6, 0, { seg: 8 });
+      M.sph(wg, .55, null, 0, WING_TOP + 9.3, 0, { wseg: 8, hseg: 5, material: wi % 2 ? emCyan : emWarm });
+      // 흰 갈비 12 + 가로 고리 2
+      for (let i = 0; i < 12; i++) {
+        const rib = new T.Mesh(wRibGeo, wRibMat);
+        rib.rotation.y = a + i * tau / 12; rib.position.set(px, .3, pz); rib.scale.y = .78; rib.castShadow = false; g.add(rib);
+      }
+      for (const f of [.42, .74]) {
+        const rr = WING_DOME_R * Math.cos(Math.asin(f)) + .3, ty = .3 + WING_DOME_R * .78 * f;
+        const ring = new T.Mesh(wRingGeo, wRibMat);
+        ring.rotation.x = Math.PI / 2; ring.scale.set(rr, rr, 1); ring.position.set(px, ty, pz); ring.castShadow = false; g.add(ring);
+      }
+      // 스카이 튜브 — 투명 유리 원통 + 흰 바닥·양옆 벽 + 흰 갈비 아치 8
+      const tm = new T.Matrix4().makeRotationY(a); tm.multiply(new T.Matrix4().makeRotationX(Math.PI / 2));
+      tm.setPosition(dx * HAB_TUBE_MID, HAB_TUBE_Y, dz * HAB_TUBE_MID);
+      glassParts.push([tubeGeo, tm]);
+      const perpX = Math.cos(a), perpZ = -Math.sin(a);
+      box(g, 10.6, 1.8, HAB_TUBE_LEN, WH, dx * HAB_TUBE_MID, -.2, dz * HAB_TUBE_MID, { ry: a });
+      for (const s of [-1, 1]) box(g, .55, 2.6, HAB_TUBE_LEN, WH, dx * HAB_TUBE_MID + perpX * s * 5.0, 2.0, dz * HAB_TUBE_MID + perpZ * s * 5.0, { ry: a, shadow: false });
+      for (let k = 0; k < 8; k++) {
+        const rr = HAB_TUBE_R0 + 4 + k * ((HAB_TUBE_LEN - 8) / 7);
+        const tr = new T.Mesh(tubeRibGeo, wRibMat);
+        tr.rotation.y = a; tr.position.set(dx * rr, HAB_TUBE_Y, dz * rr); tr.castShadow = false; g.add(tr);
+      }
+      WING_CONTENT[W.k](wg);
+    }
+
+    // ⑤ 아래쪽 선체 + 은은한 추진 링 2개(발광 additive)
     const underM = M.mat(0xa9c6da, { rough: .58, metal: .1, emissive: 0x5b86a3, emissiveIntensity: .55 });
-    cyl(g, 30, 12, 10, null, 0, -9.2, 0, { seg: 32, material: underM });
-    cyl(g, 12, 5, 4, null, 0, -16.2, 0, { seg: 20, material: underM });
+    cyl(g, 58, 22, 16, null, 0, -12.2, 0, { seg: 40, material: underM });
+    cyl(g, 22, 8, 8, null, 0, -24.2, 0, { seg: 26, material: underM });
     if (!habGlowGeo) habGlowGeo = new T.TorusGeometry(1, .085, 6, 36);
     const glowMat = new T.MeshBasicMaterial({ color: 0x8fe9ff, transparent: true, opacity: .55, depthWrite: false, blending: T.AdditiveBlending });
-    for (const rr of [22, 12]) {
-      const gl = new T.Mesh(habGlowGeo, glowMat); gl.rotation.x = Math.PI / 2; gl.scale.set(rr, rr, rr * .8); gl.position.y = rr > 15 ? -14.6 : -17.4; gl.castShadow = false; g.add(gl);
+    for (const rr of [36, 18]) {
+      const gl = new T.Mesh(habGlowGeo, glowMat); gl.rotation.x = Math.PI / 2; gl.scale.set(rr, rr, rr * .8); gl.position.y = rr > 25 ? -21.4 : -27.6; gl.castShadow = false; g.add(gl);
     }
-    // ⑦ 도킹 베이 — +Z(발사대 쪽)로 뻗은 흰 플랫폼 + 금빛 링 + 연결 다리 + 클램프 3
-    const dz = HAB_DOCK_R;
-    box(g, 6.4, 1.6, 8.5, WH2, 0, -15.2, 50.8);
-    cyl(g, 14.2, 15.4, 1.3, WH, 0, -18.65, dz, { seg: 18 });
-    for (const [rr, tube] of [[11.4, .38], [6.2, .26]]) {
+
+    // ⑥ 스타쉽 도킹 베이 — +Z(발사대 쪽) · 반지름 152m 도킹 플랫폼 + 금빛 링 + 클램프 3 + 대돔↔도킹 베이 경사 다리
+    const dz0 = HAB_DOCK_R;
+    box(g, 8.0, 1.4, 48.6, WH2, 0, -10.0, 127, { rx: 0.327 });
+    for (const s of [-1, 1]) box(g, .5, 1.5, 48.6, 0xf4f7fa, s * 4.05, -9.3, 127, { rx: 0.327, shadow: false });
+    cyl(g, 17.0, 18.6, 1.4, WH, 0, -18.7, dz0, { seg: 26 });
+    for (const [rr, tube] of [[13.4, .42], [7.4, .3]]) {
       const dr = new T.Mesh(new T.TorusGeometry(rr, tube, 6, 34), M.mat(0xf3c24e, { rough: .5, metal: .3 }));
-      dr.rotation.x = Math.PI / 2; dr.position.set(0, -17.92, dz); dr.castShadow = false; g.add(dr);
+      dr.rotation.x = Math.PI / 2; dr.position.set(0, -17.94, dz0); dr.castShadow = false; g.add(dr);
     }
     for (let i = 0; i < 3; i++) {
-      const ca = i * tau / 3 + .5, cx = Math.sin(ca) * 10.2, cz = dz + Math.cos(ca) * 10.2;
-      box(g, 1.5, 4.6, 1.5, WH2, cx, -15.4, cz, { ry: ca });
-      box(g, 1.9, .7, 1.9, 0xf3c24e, cx, -13.0, cz, { ry: ca });
+      const ca = i * tau / 3 + .5, cx = Math.sin(ca) * 12.4, cz = dz0 + Math.cos(ca) * 12.4;
+      box(g, 1.8, 5.4, 1.8, WH2, cx, -15.2, cz, { ry: ca });
+      box(g, 2.2, .8, 2.2, 0xf3c24e, cx, -12.4, cz, { ry: ca });
     }
-    for (const s of [-1, 1]) strut(g, [s * 4.2, -13.4, 42], [s * 7.5, -17.8, 52], .7, WH2);
-    // 간판 — 도킹 베이 쪽 기단
-    M.textPlane(g, ['🛸 에코 헥사 궤도 거주지'], 22, 0, -1.5, 51.55, { color: '#fff', bg: '#123248', px: 84 });
+    for (const s of [-1, 1]) strut(g, [s * 4.2, -16.4, 142], [s * 8.8, -17.8, dz0 + 12], .7, WH2);
+    // 간판 — 도킹 베이 쪽 기단 위
+    M.textPlane(g, ['🛸 에코 헥사 스카이 시티 · 우주 마을 10배'], 54, 0, 2.4, HAB_PLAT_R + 1.2, { color: '#fff', bg: '#123248', px: 84 });
+
+    // ⑦ 투명 유리 전부 한 메시로 — 대돔·큐폴라·윙 돔 6·스카이 튜브 6 (1콜)
+    const glassMesh = new T.Mesh(mergedNonIndexed(glassParts), M.mat(HAB_GLASS, { rough: .14, metal: .1, transparent: true, opacity: .30, side: T.DoubleSide }));
+    glassMesh.castShadow = false; glassMesh.receiveShadow = false; g.add(glassMesh);
+  }
+
+  // ── v5.9.17 ✨ 우주 마을 동적 연출 — EVA 10기 · 호텔 손님 로봇 8기 · 왕복 셔틀 2대 · 회전 천문대 접시 · 관측 비콘 · 송전 빔 ──
+  const EVA_N = 10, GUEST_N = 8, SHUTTLE_N = 2, SHUTTLE_CYCLE = 44;
+  let spaceDyn = null, evaMesh = null, evaLine = null, guestMesh = null, shuttles = [], spaceLabels = null;
+  let dishYaw = null, dishTilt = null, beaconGrp = null, cometGrp = null, cometY0 = 0;
+  let solarBeamMats = [], spaceDynLastClk = -1, spaceLabelsOn = true, spaceGuideOn = false;   // 안내 상세는 접어 두고 칩 줄만 — 📖 안내 로 펼친다
+  let EVA_F = null, EVA_CY = 1, EVA_SY = 0, GUEST_F = null, GUEST_CY = 1, GUEST_SY = 0;
+  let SHUTTLE_DOCK = null, SHUTTLE_GROUND = null, SHUTTLE_P1 = null, SHUTTLE_P2 = null, SHUTTLE_YAW = 0;
+  let _seE = null, _seQ = null, _seP = null, _seS = null, _seM = null;
+
+  function initShuttlePoints() {
+    if (SHUTTLE_DOCK) return;
+    const a = 330 * Math.PI / 180, lx = Math.sin(a) * (WING_R + 58), lz = Math.cos(a) * (WING_R + 58);
+    SHUTTLE_DOCK = habWorld(lx, 16, lz);
+    SHUTTLE_GROUND = [R.ORBIT_SITE.PAD[0], 170, R.ORBIT_SITE.PAD[1]];
+    // 큐빅 베지어 — 도킹 항만 부두 → 전용 궤도 발사장 위 정지(170m). 가로는 한 방향(부두→발사장)으로만 흐른다:
+    //  제어점 P1(부두에서 60% 나온 쪽 · 40m 아래) · P2(발사장 위 420m · 40% 당겨 온 쪽). 황세환 님의 '지구↔우주 왕복 셔틀'.
+    const gx = SHUTTLE_GROUND[0] - SHUTTLE_DOCK[0], gz = SHUTTLE_GROUND[2] - SHUTTLE_DOCK[2];
+    SHUTTLE_P1 = [SHUTTLE_DOCK[0] + gx * .6, SHUTTLE_DOCK[1] - 40, SHUTTLE_DOCK[2] + gz * .6];
+    SHUTTLE_P2 = [SHUTTLE_GROUND[0] - gx * .4, SHUTTLE_GROUND[1] + 420, SHUTTLE_GROUND[2] - gz * .4];
+    SHUTTLE_YAW = Math.atan2(SHUTTLE_DOCK[0] - SHUTTLE_GROUND[0], SHUTTLE_DOCK[2] - SHUTTLE_GROUND[2]);
+  }
+  function _cb(u, a, b, c, d) {
+    const v = 1 - u;
+    return v * v * v * a + 3 * v * v * u * b + 3 * v * u * u * c + u * u * u * d;
+  }
+  function _cbtan(u, a, b, c, d) {
+    const v = 1 - u;
+    return 3 * v * v * (b - a) + 6 * v * u * (c - b) + 3 * u * u * (d - c);
+  }
+  /** 왕복 셔틀 k(0·1)의 자세 — 44초 주기(22초 엇갈림): 도킹 정차 5s → 지구 상공 하강 16s → 정차 3s → 재상승 16s → 정차 4s. */
+  function shuttlePose(clk, k) {
+    initShuttlePoints();
+    const A = 5, D = 16, G = 3, U = 16, t = modulo((clk || 0) + k * (SHUTTLE_CYCLE / 2), SHUTTLE_CYCLE);
+    const dk = SHUTTLE_DOCK, gp = SHUTTLE_GROUND;
+    if (t < A || t >= A + D + G + U) {
+      const bob = 1.3 * Math.sin((clk || 0) * 1.1 + k * 2.3);
+      const td = t < A ? t : t - (A + D + G + U);            // 정차 5초 중 앞 2.5초에 180° 돌아 하강 자세로
+      return { x: dk[0], y: dk[1] + bob, z: dk[2], yaw: SHUTTLE_YAW + Math.PI * ease(td / 2.5), pitch: 0, thrust: .06, phase: 'dwell' };
+    }
+    if (t >= A + D && t < A + D + G) {
+      return { x: gp[0], y: gp[1] + .6 * Math.sin((clk || 0) * 1.4), z: gp[2], yaw: SHUTTLE_YAW + Math.PI * (1 - ease((t - A - D) / G)), pitch: 0, thrust: .2, phase: 'ground' };
+    }
+    let u, down;
+    if (t < A + D) { u = ease((t - A) / D); down = true; }
+    else { u = 1 - ease((t - A - D - G) / U); down = false; }
+    const p1 = SHUTTLE_P1, p2 = SHUTTLE_P2;
+    const x = _cb(u, dk[0], p1[0], p2[0], gp[0]), y = _cb(u, dk[1], p1[1], p2[1], gp[1]), z = _cb(u, dk[2], p1[2], p2[2], gp[2]);
+    const sx = down ? 1 : -1;
+    const tx = _cbtan(u, dk[0], p1[0], p2[0], gp[0]) * sx, ty = _cbtan(u, dk[1], p1[1], p2[1], gp[1]) * sx, tz = _cbtan(u, dk[2], p1[2], p2[2], gp[2]) * sx;
+    const hor = Math.hypot(tx, tz) || 1e-6;
+    return { x: x, y: y, z: z, yaw: Math.atan2(tx, tz), pitch: Math.max(-1.05, Math.min(1.05, Math.atan2(ty, hor))), thrust: down ? .3 : 1, phase: down ? 'descend' : 'ascend' };
+  }
+
+  function buildSpaceDyn() {
+    if (spaceDyn) return spaceDyn;
+    const grp = group(M.actors, 0, 0, 0, 0); grp.visible = false; grp.name = 'spaceDyn';
+    spaceDyn = grp;
+    _seE = new T.Euler(); _seQ = new T.Quaternion(); _seP = new T.Vector3(); _seS = new T.Vector3(); _seM = new T.Matrix4();
+    // 우주복 로봇 템플릿 — 흰 몸통·헬멧·바이저·배낭·가슴등 → 정점 색 1메시 지오메트리 (EVA·호텔 손님 공용)
+    (function robotTpl() {
+      const tmp = new T.Group();
+      box(tmp, .72, .86, .52, 0xf2f5f8, 0, .12, 0, { shadow: false });
+      box(tmp, .46, .34, .12, 0xd7e2ea, 0, .16, .30, { shadow: false });
+      box(tmp, .12, .12, .06, 0x7fe9ff, 0, .16, .37, { shadow: false });
+      M.sph(tmp, .36, 0xf6f8fb, 0, .80, 0, { wseg: 8, hseg: 6, shadow: false });
+      box(tmp, .44, .20, .14, 0x1b2c3e, 0, .80, .27, { shadow: false });
+      box(tmp, .50, .62, .24, 0xe3ebf1, 0, .16, -.36, { shadow: false });
+      box(tmp, .16, .58, .16, 0xeef3f7, -.45, .12, 0, { shadow: false });
+      box(tmp, .16, .58, .16, 0xeef3f7, .45, .12, 0, { shadow: false });
+      box(tmp, .22, .58, .22, 0xeef3f7, -.17, -.58, 0, { shadow: false });
+      box(tmp, .22, .58, .22, 0xeef3f7, .17, -.58, 0, { shadow: false });
+      box(tmp, .06, .5, .06, 0xf3c24e, .28, .86, -.38, { shadow: false });
+      M.bakeRig(tmp, []);
+      let geo = null; tmp.traverse(function (c) { if (c.isMesh && !geo) geo = c.geometry; });
+      const suitMat = M.mat(0xffffff, { vertexColors: true, rough: .72, metal: .02 });
+      evaMesh = new T.InstancedMesh(geo, suitMat, EVA_N);
+      evaMesh.frustumCulled = false; evaMesh.castShadow = false; evaMesh.receiveShadow = false;
+      evaMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      grp.add(evaMesh);
+      guestMesh = new T.InstancedMesh(geo, suitMat, GUEST_N);
+      guestMesh.frustumCulled = false; guestMesh.castShadow = false; guestMesh.receiveShadow = false;
+      guestMesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      grp.add(guestMesh);
+    })();
+    // 생명줄 10줄 — 한 LineSegments 로(1콜)
+    const lgeo = new T.BufferGeometry();
+    const larr = new Float32Array(EVA_N * 6);
+    lgeo.setAttribute('position', new T.Float32BufferAttribute(larr, 3));
+    evaLine = new T.LineSegments(lgeo, new T.LineBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: .55, depthWrite: false }));
+    evaLine.frustumCulled = false; evaLine.castShadow = false; evaLine.renderOrder = 4; evaLine.userData.arr = larr;
+    grp.add(evaLine);
+    // EVA 프레임(330° 윙) · 호텔 프레임(210° 윙)
+    const ea = 330 * Math.PI / 180, ga = 210 * Math.PI / 180;
+    EVA_F = habWorld(Math.sin(ea) * WING_R, 0, Math.cos(ea) * WING_R);
+    EVA_CY = Math.cos(HAB_YAW + ea); EVA_SY = Math.sin(HAB_YAW + ea);
+    GUEST_F = habWorld(Math.sin(ga) * WING_R, 0, Math.cos(ga) * WING_R);
+    GUEST_CY = Math.cos(HAB_YAW + ga); GUEST_SY = Math.sin(HAB_YAW + ga);
+    // 왕복 셔틀 2대 — 소형 우주 왕복선(흰 동체·파란 띠·날개·꼬리날개·엔진 2) + 가산 불꽃
+    initShuttlePoints();
+    for (let k = 0; k < SHUTTLE_N; k++) {
+      const sg = new T.Group(); sg.rotation.order = 'YXZ';
+      cyl(sg, 1.15, 1.35, 8.0, 0xf6f8fa, 0, 0, .8, { rx: Math.PI / 2, seg: 12, shadow: false });
+      M.cone(sg, 1.15, 2.8, 0xf6f8fa, 0, 0, 6.2, { rx: Math.PI / 2, seg: 12, shadow: false });
+      cyl(sg, 1.36, 1.36, .7, 0x2f7fbf, 0, 0, 1.6, { rx: Math.PI / 2, seg: 12, shadow: false });
+      cyl(sg, 1.36, 1.36, .5, 0xf3c24e, 0, 0, -1.6, { rx: Math.PI / 2, seg: 12, shadow: false });
+      box(sg, .95, .55, 1.5, 0x1b2c3e, 0, .55, 3.5, { shadow: false });
+      box(sg, 6.2, .22, 2.3, 0xeef3f7, 0, -.18, -1.0, { shadow: false });
+      for (const s of [-1, 1]) box(sg, .22, 1.5, 1.3, 0x2f7fbf, s * 3.05, .55, -1.4, { shadow: false });
+      box(sg, .22, 2.0, 1.6, 0xeef3f7, 0, .95, -2.3, { shadow: false });
+      box(sg, 2.2, .2, 1.0, 0xeef3f7, 0, .1, -2.9, { shadow: false });
+      for (const s of [-1, 1]) cyl(sg, .5, .62, 1.8, 0x596069, s * .72, -.12, -4.1, { rx: Math.PI / 2, seg: 10, shadow: false });
+      M.bakeRig(sg, []);
+      const fg = new T.Group(); fg.position.set(0, 0, -4.7); sg.add(fg);
+      const fmat = new T.MeshBasicMaterial({ color: 0x9fe2ff, transparent: true, opacity: .7, depthWrite: false, blending: T.AdditiveBlending });
+      const fmat2 = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .8, depthWrite: false, blending: T.AdditiveBlending });
+      const fgeo = new T.ConeGeometry(.95, 3.8, 8, 1, true), fgeo2 = new T.ConeGeometry(.45, 2.2, 8, 1, true);
+      for (const s of [-1, 1]) {
+        const f1 = new T.Mesh(fgeo, fmat); f1.rotation.x = -Math.PI / 2; f1.position.set(s * .72, -.12, 0); fg.add(f1);
+        const f2 = new T.Mesh(fgeo2, fmat2); f2.rotation.x = -Math.PI / 2; f2.position.set(s * .72, -.12, 0); fg.add(f2);
+      }
+      fg.visible = false;
+      grp.add(sg);
+      shuttles.push({ g: sg, flame: fg, pose: null });
+    }
+    // 🔭 심우주 천문대 — 회전하는 대형 전파망원경 접시 + 관측 비콘 빔
+    (function observDyn() {
+      const a = 30 * Math.PI / 180, P = habWorld(Math.sin(a) * WING_R, 0, Math.cos(a) * WING_R);
+      const obs = new T.Group(); obs.position.set(P[0], P[1], P[2]); obs.rotation.y = HAB_YAW + a; grp.add(obs);
+      dishYaw = new T.Group(); dishYaw.position.set(0, 39.6, 0); obs.add(dishYaw);
+      dishTilt = new T.Group(); dishTilt.rotation.x = .72; dishYaw.add(dishTilt);
+      const dgeo = new T.SphereGeometry(18, 24, 10, 0, tau, 0, Math.PI * .38);
+      dgeo.rotateX(Math.PI); dgeo.translate(0, 6.6, 0);
+      const dish = new T.Mesh(dgeo, M.mat(0xf2f6fa, { rough: .5, metal: .2, side: T.DoubleSide }));
+      dish.castShadow = false; dish.receiveShadow = false; dishTilt.add(dish);
+      const rim = new T.Mesh(new T.TorusGeometry(16.7, .4, 6, 40), M.mat(0xf3c24e, { rough: .5, metal: .3 }));
+      rim.rotation.x = Math.PI / 2; rim.position.y = .05; rim.castShadow = false; dishTilt.add(rim);
+      for (let i = 0; i < 3; i++) {
+        const b = i * tau / 3 + .5;
+        strut(dishTilt, [Math.sin(b) * 15.2, .4, Math.cos(b) * 15.2], [0, 9.6, 0], .22, 0x9aa5ae);
+      }
+      cyl(dishTilt, .9, .5, 2.0, 0xf3c24e, 0, 9.8, 0, { seg: 10, shadow: false });
+      M.bakeRig(dishTilt, []);
+      beaconGrp = new T.Group(); beaconGrp.position.set(0, 41, 0); obs.add(beaconGrp);
+      const blamp = new T.Mesh(new T.SphereGeometry(1.5, 10, 8), new T.MeshBasicMaterial({ color: 0xcbf3ff }));
+      blamp.castShadow = false; beaconGrp.add(blamp);
+      const bgeo = new T.CylinderGeometry(.35, 4.6, 190, 10, 1, true); bgeo.translate(0, 95, 0);
+      const bmat = new T.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: .10, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
+      const beam = new T.Mesh(bgeo, bmat); beam.rotation.z = -Math.PI / 2 + .30; beam.castShadow = false; beaconGrp.add(beam);
+    })();
+    // ☀ 태양광 발전 윙 — 지구로 내리쬐는 송전 빔 2겹(가산)
+    (function solarDyn() {
+      const a = 90 * Math.PI / 180, P = habWorld(Math.sin(a) * WING_R, 0, Math.cos(a) * WING_R);
+      const sol = new T.Group(); sol.position.set(P[0], P[1] - 10, P[2]); sol.rotation.y = HAB_YAW + a; grp.add(sol);
+      const g1 = new T.CylinderGeometry(1.2, 7.0, 300, 12, 1, true); g1.translate(0, -150, 0);
+      const m1 = new T.MeshBasicMaterial({ color: 0xaef0ff, transparent: true, opacity: .10, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
+      const b1 = new T.Mesh(g1, m1); b1.castShadow = false; sol.add(b1);
+      const g2 = new T.CylinderGeometry(.35, 2.2, 300, 10, 1, true); g2.translate(0, -150, 0);
+      const m2 = new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .22, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide });
+      const b2 = new T.Mesh(g2, m2); b2.castShadow = false; sol.add(b2);
+      solarBeamMats = [m1, m2];
+    })();
+    // ☄ 관측 대상 혜성 — 별밤 위 밝은 머리 + 가산 꼬리
+    (function comet() {
+      const a = 40 * Math.PI / 180, lx = Math.sin(a) * 494, lz = Math.cos(a) * 494;
+      const cp = habWorld(lx, 161, lz);
+      cometGrp = new T.Group(); cometGrp.position.set(cp[0], cp[1], cp[2]); cometY0 = cp[1]; grp.add(cometGrp);
+      const head = new T.Mesh(new T.SphereGeometry(4.6, 12, 8), new T.MeshBasicMaterial({ color: 0xe6f7ff }));
+      head.castShadow = false; cometGrp.add(head);
+      const dir = new T.Vector3(cp[0] - HAB[0], cp[1] - HAB[1], cp[2] - HAB[2]).normalize();
+      const tail = new T.Mesh(new T.ConeGeometry(6.5, 70, 10, 1, true), new T.MeshBasicMaterial({ color: 0x9fdcff, transparent: true, opacity: .22, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+      tail.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
+      tail.position.copy(dir).multiplyScalar(35); tail.castShadow = false; cometGrp.add(tail);
+    })();
+    // 🏷 윙 라벨 스프라이트 6 + 중앙 제목 1 (안내 바의 🏷 라벨 버튼으로 켜고 끈다)
+    spaceLabels = new T.Group(); grp.add(spaceLabels);
+    if (typeof document !== 'undefined' && M.labelSprite) {
+      const mk = function (txt, w, lx, ly, lz, px) {
+        const sp = M.labelSprite(txt, w, { px: px || 96, bg: 'rgba(8,24,44,0.86)', color: '#eaf7ff', border: 'rgba(120,214,255,0.65)' });
+        const wp = habWorld(lx, ly, lz); sp.position.set(wp[0], wp[1], wp[2]);
+        spaceLabels.add(sp);
+      };
+      for (const W of WING_DEFS) {
+        const a = W.a * Math.PI / 180;
+        mk(W.name, 58, Math.sin(a) * WING_R, WING_TOP + 17, Math.cos(a) * WING_R, 84);
+      }
+      mk('🛸 에코 헥사 스카이 시티', 92, 0, DOME_TOP + 26, 0, 96);
+    }
+    return grp;
+  }
+
+  function updateSpaceDyn(clk) {
+    if (!spaceDyn) buildSpaceDyn();
+    if (!spaceDyn) return;
+    const cam = M.camera;
+    let on = false, inRide = false;
+    if (cam) {
+      const dx = cam.position.x - HAB[0], dy = cam.position.y - HAB[1], dz = cam.position.z - HAB[2];
+      inRide = !!(M.loop && M.loop.active && M.loop.active());
+      on = cam.position.y > 420 && (dx * dx + dy * dy + dz * dz) < 3200 * 3200;
+    }
+    if (spaceDyn.visible !== on) spaceDyn.visible = on;
+    // 안내 바 — 우주 마을을 바라보는 무료 궤도 시점(고도 900m+ · 탑승 중 아님)에서만
+    updateSpaceHud(on && !inRide && cam && cam.position.y > 900, clk);
+    if (!on) return;
+    if (clk === spaceDynLastClk) return;
+    spaceDynLastClk = clk;
+    const eul = _seE, q = _seQ, pv = _seP, sv = _seS, mat = _seM;
+    // ① EVA 우주복 로봇 10기 — 330° 윙 바깥을 생명줄에 매달려 떠다닌다
+    const larr = evaLine.userData.arr;
+    for (let i = 0; i < EVA_N; i++) {
+      const ang = (i / (EVA_N - 1) * 200 - 100) * Math.PI / 180;
+      const phi = ang + .16 * Math.sin(clk * .13 + i * 1.7);
+      const rr = 56 + (i % 4) * 9 + 4.5 * Math.sin(clk * .19 + i * .8);
+      const lx = Math.sin(phi) * rr, lz = Math.cos(phi) * rr;
+      const ly = 8 + (i % 5) * 5.4 + 3.2 * Math.sin(clk * .25 + i * 2.1);
+      const wx = EVA_F[0] + lx * EVA_CY + lz * EVA_SY, wy = EVA_F[1] + ly, wz = EVA_F[2] - lx * EVA_SY + lz * EVA_CY;
+      eul.set(.35 * Math.sin(clk * .31 + i), clk * .22 + i * 1.3, .3 * Math.sin(clk * .23 + i * .7));
+      q.setFromEuler(eul); pv.set(wx, wy, wz); sv.set(1.45, 1.45, 1.45);
+      mat.compose(pv, q, sv); evaMesh.setMatrixAt(i, mat);
+      const ax = Math.sin(phi) * 46.5, az = Math.cos(phi) * 46.5;
+      larr[i * 6] = EVA_F[0] + ax * EVA_CY + az * EVA_SY; larr[i * 6 + 1] = EVA_F[1] + 1.0; larr[i * 6 + 2] = EVA_F[2] - ax * EVA_SY + az * EVA_CY;
+      larr[i * 6 + 3] = wx; larr[i * 6 + 4] = wy; larr[i * 6 + 5] = wz;
+    }
+    evaMesh.instanceMatrix.needsUpdate = true;
+    evaLine.geometry.attributes.position.needsUpdate = true;
+    // ② 호텔 손님 로봇 8기 — 무중력 심에서 둥둥
+    for (let i = 0; i < GUEST_N; i++) {
+      const ga = i * tau / GUEST_N + .4 + clk * .05 * (i % 2 ? 1 : -1);
+      const gr = 12 + (i % 3) * 7 + 2.5 * Math.sin(clk * .21 + i * 1.3);
+      const glx = Math.sin(ga) * gr, glz = Math.cos(ga) * gr;
+      const gly = 5.5 + (i % 4) * 5.0 + 2.0 * Math.sin(clk * .3 + i * 1.9);
+      const wx = GUEST_F[0] + glx * GUEST_CY + glz * GUEST_SY, wy = GUEST_F[1] + gly, wz = GUEST_F[2] - glx * GUEST_SY + glz * GUEST_CY;
+      eul.set(.5 * Math.sin(clk * .27 + i * 1.1), clk * .18 + i * .9, .4 * Math.sin(clk * .19 + i));
+      q.setFromEuler(eul); pv.set(wx, wy, wz); sv.set(1.0, 1.0, 1.0);
+      mat.compose(pv, q, sv); guestMesh.setMatrixAt(i, mat);
+    }
+    guestMesh.instanceMatrix.needsUpdate = true;
+    // ③ 왕복 셔틀 2대 — 도킹 항만 ↔ 지구 상공
+    for (let k = 0; k < SHUTTLE_N; k++) {
+      const p = shuttlePose(clk, k), sh = shuttles[k];
+      sh.pose = p;
+      if (!sh.g) continue;
+      sh.g.position.set(p.x, p.y, p.z);
+      sh.g.rotation.y = p.yaw; sh.g.rotation.x = -p.pitch;
+      sh.g.rotation.z = p.phase === 'descend' ? .12 : (p.phase === 'ascend' ? -.08 : 0);
+      sh.flame.visible = p.thrust > .25;
+      if (sh.flame.visible) { const s = .5 + p.thrust * .75; sh.flame.scale.set(1, 1, s); }
+    }
+    // ④ 천문대 접시 회전 · 관측 비콘 스캔 · 송전 빔 명멸 · 혜성 부유
+    if (dishYaw) { dishYaw.rotation.y = clk * .32; dishTilt.rotation.x = .68 + .22 * Math.sin(clk * .21); }
+    if (beaconGrp) beaconGrp.rotation.y = .95 * Math.sin(clk * .27);
+    if (solarBeamMats.length) {
+      const k1 = .5 + .5 * Math.sin(clk * 1.7);
+      solarBeamMats[0].opacity = .07 + .06 * k1; solarBeamMats[1].opacity = .16 + .12 * k1;
+    }
+    if (cometGrp) cometGrp.position.y = cometY0 + 4 * Math.sin(clk * .4);
+    if (spaceLabels) spaceLabels.visible = spaceLabelsOn;
+  }
+
+  // ── v5.9.17 🛸 우주 마을 안내 바 (DOM — 웹 · 안드로이드 WebView 공용) ──────────────
+  const SPACE_CHIPS = ['🌱 스마트팜', '☀ 태양광 발전', '🏨 우주 호텔', '🔭 심우주 천문대', '👩‍🚀 EVA·도킹 항만', '🏘 가든 주거 돔'];
+  const SPACE_GUIDE = [
+    ['🌱', '수경재배 스마트팜 돔', '5단 작물 선반 4동 · 보라/흰 LED 생장등 · 물탱크·배관'],
+    ['☀', '초대형 태양광 발전 윙', '바깥으로 96m 뻗은 태양광 어레이 4쌍(8장) · 송전 빔 힌트'],
+    ['🏨', '무중력 우주 호텔', '통유리 파노라마 객실 3층 · 따뜻한 실내등 · 떠다니는 손님 로봇 8기'],
+    ['🔭', '심우주 천문대', '회전하는 대형 전파망원경 접시 · 관측 비콘 빛 · 혜성 스캔'],
+    ['👩‍🚀', '우주 유영 EVA · 도킹 항만', '생명줄 우주복 로봇 10기 · 스타쉽 도킹 베이 · 왕복 셔틀 2대'],
+    ['🏘', '에코 가든 주거 돔', '캡슐 하우스 8채 · 연못 · 산책로']
+  ];
+  let spaceHud = null, spaceHudLast = -9, spaceWorldW = null;
+  function ensureSpaceHud() {
+    if (spaceHud || typeof document === 'undefined') return;
+    const st = document.createElement('style');
+    st.id = 'spaceHudStyle';
+    st.textContent =
+      '#spaceHud{position:fixed;left:50%;bottom:12.5%;transform:translateX(-50%);z-index:57;width:min(500px,94vw);'
+      + 'background:rgba(6,18,34,.86);border:1px solid rgba(120,214,255,.55);border-radius:16px;padding:8px 11px 9px;'
+      + 'color:#e8f6ff;font:600 12px/1.35 -apple-system,"Roboto","Noto Sans KR",sans-serif;'
+      + 'box-shadow:0 8px 24px rgba(0,8,22,.55);text-align:center;box-sizing:border-box}'
+      + '#spaceHud .sh-t{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;color:#dff4ff;flex-wrap:wrap}'
+      + '#spaceHud .sh-t b{color:#bfe9ff}'
+      + '#spaceHud .sh-b{display:flex;gap:5px}'
+      + '#spaceHud .sh-b button{font:700 11.5px -apple-system,"Roboto","Noto Sans KR",sans-serif;border:0;border-radius:14px;padding:5px 9px;background:#9fd6ff;color:#0d2740}'
+      + '#spaceHud .sh-b button.off{background:#48627a;color:#cfe2f0}'
+      + '#spaceHud .sh-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:6px}'
+      + '#spaceHud .sh-chips span{font:700 10.5px/1.3 -apple-system,"Roboto","Noto Sans KR",sans-serif;background:rgba(90,170,230,.2);border:1px solid rgba(120,200,255,.35);border-radius:10px;padding:3px 7px}'
+      + '#spaceHud .sh-g{margin-top:6px;text-align:left;font:500 11px/1.45 -apple-system,"Roboto","Noto Sans KR",sans-serif;color:#c9e6f7}'
+      + '#spaceHud .sh-p{margin-top:5px;font:600 11px/1.35 -apple-system,"Roboto","Noto Sans KR",sans-serif;color:#ffe6a0}';
+    document.head.appendChild(st);
+    spaceHud = document.createElement('div');
+    spaceHud.id = 'spaceHud';
+    spaceHud.innerHTML = '<div class="sh-t"><b>🛸 우주 마을 · 에코 헥사 스카이 시티</b><span class="sh-b"><button type="button" data-s="guide">📖 안내</button><button type="button" data-s="labels">🏷 라벨</button></span></div>'
+      + '<div class="sh-chips">' + SPACE_CHIPS.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</div>'
+      + '<div class="sh-g">' + SPACE_GUIDE.map(function (g) { return '<div><b>' + g[0] + ' ' + g[1] + '</b> — ' + g[2] + '</div>'; }).join('')
+      + '<div style="color:#9fc6da">중앙 대돔 반지름 96m · 방사형 6윙 225m · 유리 스카이 튜브 6 · 전체 지름 약 640m (10배 우주 도시)</div></div>'
+      + '<div class="sh-p"></div>';
+    document.body.appendChild(spaceHud);
+    spaceHud.style.display = 'none';
+    const btns = spaceHud.querySelectorAll('button');
+    for (let i = 0; i < btns.length; i++) {
+      (function (b) {
+        b.onclick = function () {
+          const what = b.getAttribute('data-s');
+          if (what === 'guide') spaceGuideOn = !spaceGuideOn;
+          else if (what === 'labels') { spaceLabelsOn = !spaceLabelsOn; spaceDynLastClk = -1; }
+          spaceHudLast = -9;
+        };
+      })(btns[i]);
+    }
+  }
+  function updateSpaceHud(show, clk) {
+    if (show && !spaceHud) ensureSpaceHud();
+    if (!spaceHud) return;
+    const disp = show ? 'block' : 'none';
+    if (spaceHud.style.display !== disp) spaceHud.style.display = disp;
+    if (!show) return;
+    if (clk - spaceHudLast < .35) return;
+    spaceHudLast = clk;
+    const g = spaceHud.querySelector('.sh-g'); if (g) g.style.display = spaceGuideOn ? 'block' : 'none';
+    const bg = spaceHud.querySelector('button[data-s="guide"]'); if (bg) bg.className = spaceGuideOn ? '' : 'off';
+    const bl = spaceHud.querySelector('button[data-s="labels"]'); if (bl) bl.className = spaceLabelsOn ? '' : 'off';
+    const pw = spaceWorldW && spaceWorldW.power;
+    const p = spaceHud.querySelector('.sh-p');
+    if (p) p.textContent = pw
+      ? '☀ 궤도 태양광 → 지상 송전 빔 · 지금 지상 전력 자급 ' + Math.round((pw.supplyRate || 0) * 100) + '% (' + Math.round(pw.kw || 0) + 'kW / 수요 ' + Math.round(pw.demand || 0) + 'kW)'
+      : '☀ 궤도 태양광 → 지상 송전 빔 → 지상 전력 자급을 도와요';
   }
   // ── v5.9.9 ✨ 궤도 별무리(별밤 배경) + 돔 둘레 은은한 대기 후광 — 거주지 근처 높이일 때만 보인다 ──
   function buildStars() {
@@ -1106,7 +1702,7 @@
     const pts = new T.Points(geo, mat);
     pts.visible = false; pts.castShadow = false; pts.renderOrder = 1;
     M.actors.add(pts);
-    starsHalo = new T.Mesh(new T.TorusGeometry(57, .85, 6, 60), new T.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: .22, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
+    starsHalo = new T.Mesh(new T.TorusGeometry(HAB_PLAT_R + 2.5, 1.1, 6, 72), new T.MeshBasicMaterial({ color: 0xbfe9ff, transparent: true, opacity: .22, depthWrite: false, blending: T.AdditiveBlending, side: T.DoubleSide }));
     starsHalo.rotation.x = Math.PI / 2; starsHalo.position.set(HAB[0], HAB[1] + 2, HAB[2]);
     starsHalo.visible = false; starsHalo.castShadow = false; M.actors.add(starsHalo);
     return pts;
@@ -2123,7 +2719,7 @@
     M.setSkylineNight = function (k) {
       k = k ? 1 : 0; nightK = k;
       matGlass.emissiveIntensity = k ? 1.55 : 0;
-      matNeon.color.setRGB(k ? 1.5 : 0.56, k ? 1.5 : 0.62, k ? 1.5 : 0.66);
+      if (matNeon && matNeon.color && matNeon.color.setRGB) matNeon.color.setRGB(k ? 1.5 : 0.56, k ? 1.5 : 0.62, k ? 1.5 : 0.66);
     };
     M.skylineNight = function () { return nightK; };
     M.skyline = {
@@ -3351,7 +3947,30 @@
     M.rocketBoosters = rockets.map(function (r) { return r.booster; });
     M.rocketShips = rockets.map(function (r) { return r.ship; });
     M.rocketGondola = cabins;
-    M.habitat = { center: HAB, dock: DOCK, dockY: HAB_DOCK_Y, radius: 46, yaw: HAB_YAW };
+    M.habitat = { center: HAB, dock: DOCK, dockY: HAB_DOCK_Y, radius: HAB_DOME_R, cityRadius: 340, yaw: HAB_YAW,
+      domeR: HAB_DOME_R, wingR: WING_R, wingDomeR: WING_DOME_R, dockR: HAB_DOCK_R, approachR: HAB_APPROACH_R,
+      wings: WING_DEFS.map(function (W) { const a = W.a * Math.PI / 180, p = habWorld(Math.sin(a) * WING_R, 0, Math.cos(a) * WING_R); return { k: W.k, name: W.name, deg: W.a, x: p[0], y: p[1], z: p[2] }; }) };
+    M.spaceCity = {
+      center: HAB, domeR: HAB_DOME_R, platR: HAB_PLAT_R, domeTop: DOME_TOP, wingR: WING_R, wingDomeR: WING_DOME_R, wingPlatR: WING_PLAT_R,
+      wingTop: WING_TOP, tubeY: HAB_TUBE_Y, tubeR: HAB_TUBE_R, tubeR0: HAB_TUBE_R0, tubeR1: HAB_TUBE_R1,
+      dockR: HAB_DOCK_R, approachR: HAB_APPROACH_R, evaN: EVA_N, guestN: GUEST_N, shuttleN: SHUTTLE_N, shuttleCycle: SHUTTLE_CYCLE,
+      wings: WING_DEFS.map(function (W) { const a = W.a * Math.PI / 180, p = habWorld(Math.sin(a) * WING_R, 0, Math.cos(a) * WING_R); return { k: W.k, name: W.name, deg: W.a, x: p[0], y: p[1], z: p[2] }; }),
+      habWorld: habWorld, shuttlePose: shuttlePose,
+      evaAt: function (clk) {
+        if (!spaceDyn) buildSpaceDyn();
+        const o = [];
+        for (let i = 0; i < EVA_N; i++) {
+          const ang = (i / (EVA_N - 1) * 200 - 100) * Math.PI / 180;
+          const phi = ang + .16 * Math.sin(clk * .13 + i * 1.7);
+          const rr = 56 + (i % 4) * 9 + 4.5 * Math.sin(clk * .19 + i * .8);
+          const lx = Math.sin(phi) * rr, lz = Math.cos(phi) * rr;
+          const ly = 8 + (i % 5) * 5.4 + 3.2 * Math.sin(clk * .25 + i * 2.1);
+          o.push([EVA_F[0] + lx * EVA_CY + lz * EVA_SY, EVA_F[1] + ly, EVA_F[2] - lx * EVA_SY + lz * EVA_CY, Math.sin(phi) * 46.5, Math.cos(phi) * 46.5]);
+        }
+        return o;
+      },
+      dyn: function () { if (!spaceDyn) buildSpaceDyn(); return spaceDyn; }
+    };
     updateRocket(0, 0);
     updateGondola(0);
     return M.rocket;
@@ -3457,16 +4076,18 @@
   /** 프레임마다 — 스냅숏 시계를 dt 로 이어 로켓·곤돌라를 움직인다. */
   function rocketFrame(w, dt) {
     if (!w) return;
+    spaceWorldW = w;            // v5.9.17 — 우주 마을 안내 바의 ☀ 지상 전력 자급 표시에 쓴다
     if (lastClock !== w.clock) { elapsed = 0; lastClock = w.clock; }
     elapsed = Math.min(.6, elapsed + Math.min(Math.max(dt || 0, 0), .1));
     const clk = timeOverride !== null ? timeOverride : lastClock + elapsed;
     updateRocket(clk, dt);
     updateGondola(clk);
     updateAirplanes(clk, dt);
+    updateSpaceDyn(clk);        // v5.9.17 — 🛸 우주 마을 동적 연출(EVA · 호텔 손님 · 왕복 셔틀 · 천문대 접시 · 비콘 · 송전 빔) + 안내 바
     // v5.9.9 — 궤도 별무리·후광: 카메라가 거주지 근처 높이(로켓 탑승 상승~우주 시점)일 때만 켠다
     const cam = M.camera;
     if (stars && cam) {
-      const near = Math.hypot(cam.position.x - HAB[0], cam.position.y - HAB[1], cam.position.z - HAB[2]) < 1400;
+      const near = Math.hypot(cam.position.x - HAB[0], cam.position.y - HAB[1], cam.position.z - HAB[2]) < 3200;   // v5.9.17 — 10배 도시 조망(약 1,100m 거리)까지
       const on = cam.position.y > 260 && near;
       stars.visible = on;
       if (starsHalo) { starsHalo.visible = on; if (on) starsHalo.scale.setScalar(1 + .02 * Math.sin(clk * 1.6)); }
@@ -3482,7 +4103,7 @@
       // 고도가 높으면 반구광을 살짝 밝혀 – 우주 거주지 아래쪽 선체·포드가 푸른 지구빛을 받게
       // v5.9.12 — 우주에서 내려오면 반구광 세기를 원래 0.5 로 되돌린다(내려온 뒤 마을이 하얗게 타던 버그 수정)
       if (hi > 0) {
-        M.hemi.intensity = Math.max(M.hemi.intensity, 0.5 + 0.5 * hi);
+        M.hemi.intensity = Math.max(M.hemi.intensity, 0.5 + 0.22 * hi);   // v5.9.17 — 0.5→1.0 은 10배 도시의 흰 외벽·실내가 하얗게 타 버려 0.72 로 낮춘다
         M._hemiUp = 1;
       } else if (M._hemiUp) {
         M._hemiUp = 0; M.hemi.intensity = 0.5;
@@ -3513,7 +4134,7 @@
     const k = watchRocket(clk), bp = boosterPose(rocketTau(clk, k)), sp = shipPose(rocketTau(clk, k), k);
     return { x: bp.x, y: bp.y, z: bp.z, phase: sp.phase, tilt: bp.flip, ship: sp, booster: bp };
   };
-  M.rocketSetTime = function (t) { timeOverride = (t === null || t === undefined) ? null : t; if (timeOverride !== null) updateRocket(timeOverride, 0); return timeOverride; };
+  M.rocketSetTime = function (t) { timeOverride = (t === null || t === undefined) ? null : t; if (timeOverride !== null) { updateRocket(timeOverride, 0); updateSpaceDyn(timeOverride); } return timeOverride; };
   M.rocket = R;
   R.rocketTau = rocketTau; R.shipPose = shipPose; R.boosterPose = boosterPose; R.armPose = armPose; R.armRocket = armRocket;
   R.rideRocket = rideRocket; R.watchRocket = watchRocket; R.untilNextLaunch = untilNextLaunch; R.lanePoint = lanePoint;

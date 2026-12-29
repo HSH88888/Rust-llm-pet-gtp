@@ -514,8 +514,8 @@
       var hiSky = Math.max(0, Math.min(1, (camH - 650) / 650));
       if (MV.setSkyMode) MV.setSkyMode(hiSky > 0.5);
       if (hiSky > 0) {
-        var dNear = Math.max(600, camH * 0.45);
-        var dFar = camH * 1.6 + 1500;
+        var dNear = Math.max(600, camH * 0.45, (app.eye < 0 && app.interior < 0 ? (app.cam.dist || 0) : 0) * 1.35 + 320);
+        var dFar = Math.max(camH * 1.6 + 1500, dNear + 2600);
         scene.fog.near = scene.fog.near + (dNear - scene.fog.near) * hiSky;
         scene.fog.far = scene.fog.far + (dFar - scene.fog.far) * hiSky;
         scene.fog.color.setRGB(0.749 + (0.075 - 0.749) * hiSky, 0.894 + (0.153 - 0.894) * hiSky, 1.0 + (0.306 - 1.0) * hiSky);
@@ -1726,7 +1726,7 @@
     if (MV.sun) {
       MV.sun.intensity = 0.28 + 0.72 * day;
       var sc = MV.sun.color;
-      sc.setRGB(0.62 + 0.38 * day, 0.70 + 0.26 * day, 0.85 + 0.02 * day);
+      if (sc && sc.setRGB) sc.setRGB(0.62 + 0.38 * day, 0.70 + 0.26 * day, 0.85 + 0.02 * day);
     }
     if (MV.hemi) MV.hemi.intensity = 0.18 + 0.32 * day;
     if (MV.fill) MV.fill.intensity = 0.10 + 0.16 * day;
@@ -1742,7 +1742,9 @@
     if (MV.setSkylineNight) MV.setSkylineNight(night ? 1 : 0);
     if (MV.setCloudNight) MV.setCloudNight(night ? 1 : 0);
     var dome = MV.dome;
-    if (dome && dome.material) {
+    // v5.9.17 — 고침: 궤도 비행(orbit.js worldSky)의 하늘 섞기 ShaderMaterial 에는 color 가 없다.
+    //  예전엔 0.5초 스냅숏마다 여기서 'Cannot read properties of undefined (reading setRGB)' 로 장면 JSON 오류가 났다.
+    if (dome && dome.material && dome.material.color && dome.material.color.setRGB) {
       dome.material.color.setRGB(night ? 0.13 : 1, night ? 0.18 : 1, night ? 0.37 : 1);
     }
     // 먼 산맥 — MeshBasicMaterial(빛을 안 받는다)이라 밤에는 재질 색을 곱해 어둡게 낮춘다.
@@ -2747,7 +2749,10 @@
         var HABc = MV.rocket && MV.rocket.HAB;
         if (HABc) {
           MV.loop.select('', app.cam);
-          app.camGoal = { tx: HABc[0], tz: HABc[2], ty: HABc[1], dist: 340, az: 0.62, el: -0.12 };
+          // v5.9.17 — 10배 우주 도시(에코 헥사 스카이 시티 · 지름 약 640m) 전체가 한눈에 들어오도록
+          //  화면 가로 폭에 맞춰 거리를 자동으로 잡는다(좁은 화면일수록 더 멀리 — 최소 1,150m).
+          var fitD = Math.max(1150, 330 / (Math.tan(camera.fov * Math.PI / 360) * Math.max(0.42, camera.aspect || 0.8)));
+          app.camGoal = { tx: HABc[0], tz: HABc[2], ty: HABc[1] + 6, dist: fitD, az: 0.62, el: 0.15 };
           return;
         }
       }

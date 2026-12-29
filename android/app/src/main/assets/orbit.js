@@ -766,17 +766,27 @@
     }
   }
   // v5.9.16 — 고도에 따라 하늘을 부드럽게: 파랑(지상) → 짙은 남색 → 검정 별밤. M.dome 셰이더가 낮↔우주 텍스처를 섞는다.
+  // v5.9.17 — 고침: 지상 구간(고도 380m 미만 · e=0)에서는 하늘 돔을 원래 재질 그대로 둔다.
+  //   예전엔 이륙 시작(고도 20m)부터 곧바로 하늘 섞기 ShaderMaterial 로 바꿔 버려서, 0.5초마다 오는 스냅숏의 applyTime 이
+  //   dome.material.color.setRGB(...) 를 부르다 'Cannot read properties of undefined (reading setRGB)' 로 장면 JSON 오류가 났다.
+  //   (셰이더에는 color 가 없다 — 색은 skyK 로만 섞는다.) 이제 고도가 380m 를 넘으면 그때만 셰이더로 바꾸고,
+  //   내려오면 원래 재질로 되돌린다(pet3d.js applyTime 도 dome.material.color 존재를 확인하고 칠한다).
   function worldSky(camY) {
     var u = clamp01((camY - SKY_LO) / (SKY_HI - SKY_LO));
     var e = ease(u);
     if (G.skyMix && M.dome) {
-      if (M.dome.material !== G.skyMix) M.dome.material = G.skyMix;
-      G.skyMix.uniforms.skyK.value = e;
+      if (e <= 1e-4) {
+        G.skyMix.uniforms.skyK.value = 0;
+        if (G.domeMat && M.dome.material !== G.domeMat) { M.dome.material = G.domeMat; G.domeMat.needsUpdate = true; }
+      } else {
+        if (M.dome.material !== G.skyMix) M.dome.material = G.skyMix;
+        G.skyMix.uniforms.skyK.value = e;
+      }
     } else if (M.setSkyMode) {
       M.setSkyMode(u > 0.5);
     }
     var fog = M.scene && M.scene.fog;
-    if (fog) {
+    if (fog && fog.color && fog.color.setRGB) {
       var fr, fg, fb;
       if (u < 0.5) { var k1 = ease(u / 0.5); fr = lerp(0.749, 0.070, k1); fg = lerp(0.894, 0.150, k1); fb = lerp(1.0, 0.360, k1); }
       else { var k2 = ease((u - 0.5) / 0.5); fr = lerp(0.070, 0.016, k2); fg = lerp(0.150, 0.026, k2); fb = lerp(0.360, 0.060, k2); }

@@ -1506,7 +1506,7 @@
   MV.setCloudNight = function (k) {
     k = k ? 1 : 0;
     for (var i = 0; i < MV.cloudMats.length; i++) {
-      MV.cloudMats[i].color.setRGB(1 - 0.82 * k, 1 - 0.79 * k, 1 - 0.68 * k);
+      if (MV.cloudMats[i] && MV.cloudMats[i].color && MV.cloudMats[i].color.setRGB) MV.cloudMats[i].color.setRGB(1 - 0.82 * k, 1 - 0.79 * k, 1 - 0.68 * k);
       MV.cloudMats[i].opacity = 0.92 * (1 - 0.38 * k);
     }
   };

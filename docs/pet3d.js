@@ -592,6 +592,14 @@
         app.camGoal = null;
       }
     }
+    // v5.9.20 — 🌐 멀티: 접속자가 조종 중이면 그 로봇을 3인칭으로 부드럽게 따라간다(끌어서 돌리면 그 둘레를 돈다).
+    var mfol = window.PetMulti && window.PetMulti.followTarget ? window.PetMulti.followTarget() : null;
+    if (mfol) {
+      var mk = clamp((dt || 0.016) * 9, 0, 1);
+      c2.tx += (mfol.x - c2.tx) * mk;
+      c2.tz += (mfol.z - c2.tz) * mk;
+      c2.ty = 0.6 + ((mfol.y || 0) - (MV.ridgeHeight ? MV.ridgeHeight(mfol.x, mfol.z) : 0));
+    }
     c2.dist   = clamp(c2.dist, 2.0, MAX_DIST);
     c2.el = orbitElevation(c2.el);
     var target = new T.Vector3(c2.tx, c2.ty === undefined ? 0.6 : c2.ty, c2.tz);
@@ -670,6 +678,7 @@
   }
 
   function panCamera(dx, dy) {
+    if (window.PetMulti && window.PetMulti.panHook && window.PetMulti.panHook(dx, dy)) return;   // v5.9.20 — 🌐 조종 중 한 손가락 끌기 = 내 로봇 둘레 회전
     if(MV.loop.active()){MV.loop.drag(dx,dy);return;}
     // v5.9.12 — 🛸 우주 마을(시선 중심이 1,800m 상공)에서는 한 손가락 드래그도 지도 이동 대신 **궤도 회전**.
     //  (예전처럼 ty 가 0.6 으로 가라앉지 않고 거주지 둘레를 자유롭게 돌며 내려다본다)
@@ -2057,7 +2066,23 @@
       // v5.9.3 — 버스 기사로 일하는 로봇은 버스 안(운전석)에 앉아 있으니 도로의 배우 로봇은 숨긴다.
       if (busDrivers && (busDrivers[p.id] || busDrivers[i])) hidden = true;
 
-      if (app.interior >= 0) {
+      // v5.9.20 — 🌐 웹 멀티(multi.js): ① 내가 이 로봇을 직접 조종 중이면 자율 AI 대신 내 위치를 따라간다
+      //   ② 다른 접속자가 이 로봇을 조종 중이면 이 NPC 는 숨긴다(그 자리엔 접속자 로봇이 대신 선다).
+      var PM = window.PetMulti;
+      var pil = (PM && PM.pilotFor) ? PM.pilotFor(i) : null;
+      if (pil) hidden = false;
+      else if (PM && PM.isRemotePossessed && PM.isRemotePossessed(i)) hidden = true;
+
+      if (pil) {
+        // 접속자가 몰고 있는 로봇 — 자율 이동(경로·좌석·집)을 잠시 멈추고 접속자 자리를 따라간다.
+        r.driven = true;
+        r.seated = false;
+        if (r.tilt) r.tilt = 0;
+        if (g.scale.x !== 1) g.scale.setScalar(1);
+        r.follow(pil.x, pil.y, pil.z, !pil.snap, pil.snap === true);
+        r.targetFace = pil.face;
+        if (pil.snap === true) r.face = pil.face;
+      } else if (app.interior >= 0) {
         if (inRoom) {
           var base = interiorOrigin(app.interiorBuilding);
           r.driven = false;
@@ -2120,7 +2145,7 @@
       var far = false;
       var inCer = CER.active && CER.ids && CER.ids[p.id];
       var isSel = i === app.selected;
-      if (!hidden && visible && app.interior < 0 && !p.driving && !seat && !inCer && !isSel && !talk) {
+      if (!hidden && visible && app.interior < 0 && !p.driving && !seat && !inCer && !isSel && !talk && !pil) {
         var dx = g.position.x - camera.position.x, dz = g.position.z - camera.position.z;
         var d2 = dx * dx + dz * dz;
         var back = lodFar * 0.88;
@@ -2154,7 +2179,7 @@
       //  무거운 리그를 갱신한다(위치·방향 보간은 늘 매 프레임 — 걷는 움직임은 끊기지 않는다).
       var cdx = g.position.x - camera.position.x, cdz = g.position.z - camera.position.z;
       var cd2 = cdx * cdx + cdz * cdz;
-      var fullRate = isSel || !!talk || !!seat || !!p.driving || !!inCer || cd2 < RIG_FULL_RATE_DIST * RIG_FULL_RATE_DIST;
+      var fullRate = isSel || !!talk || !!seat || !!p.driving || !!inCer || !!pil || cd2 < RIG_FULL_RATE_DIST * RIG_FULL_RATE_DIST;
       var rigDt = 0;
       if (fullRate) { rigDt = dt; r.rigAcc = 0; }
       else {
@@ -2164,6 +2189,8 @@
       // 가슴 LED 캔버스 갱신 간격 — 가까우면 매번, 멀수록 성기게.
       r.chestGap = fullRate ? 0 : (cd2 < 28 * 28 ? 220 : 600);
       r.update(dt, nowMs, isSel, talk, other, looks, rigDt);
+      // v5.9.20 — 🌐 멀티: 조종 중인 로봇의 손 흔들기 같은 몸짓을 리그 위에 얹는다.
+      if (pil && PM.afterPilot) PM.afterPilot(i, r, dt, nowMs);
       // 시상식 — 우승자는 포디움 위에서 깡증깡증(팔은 응원 상태가 이미 들고 있다).
       if (CER.active && CER.winner === p.id) {
         g.position.y += Math.abs(Math.sin(nowMs * 0.006)) * 0.24;
@@ -2206,7 +2233,7 @@
       }
       // 이름표·이모지는 로봇이 설 때만, 화면을 향하게(먼 대체 메시에는 붙이지 않는다).
       // v5.8.1 — 멀리 축소한 조감(1,800m 밖)에서는 250개 이름표·감정 아이콘을 숨긴다(그리기 호출·겹침 감소).
-      var showLabel = visible && app.interior < 0 && !p.ride && !(app.eye < 0 && app.cam.dist > 1800);
+      var showLabel = visible && app.interior < 0 && !p.ride && !(app.eye < 0 && app.cam.dist > 1800) && !pil;   // v5.9.20 — 조종 중이면 이름표는 multi.js 의 HTML 태그로
       r.label.visible = showLabel;
       r.iconHolder.visible = showLabel;
       if (showLabel) {
@@ -3252,6 +3279,60 @@
   }
   window.__showGoods = showGoods;
   window.__goodsOpen = function () { var e = document.getElementById('goods'); return !!(e && !e.hidden); };
+
+  // v5.9.20 — 🌐 웹 멀티(multi.js)가 쓰는 최소 연결부 — 화면 투영 · 지면/다리 높이 · 카메라 시점 · 로봇 손잡이.
+  var stageV = new T.Vector3();
+  window.PetStage = {
+    /** 월드 좌표 → 화면 CSS px([x, y]) 또는 카메라 뒤면 null */
+    project: function (x, y, z) {
+      stageV.set(x, y, z).project(camera);
+      if (stageV.z < -1 || stageV.z > 1) return null;
+      var rect = canvas.getBoundingClientRect();
+      return [(stageV.x * 0.5 + 0.5) * rect.width + rect.left, (-stageV.y * 0.5 + 0.5) * rect.height + rect.top];
+    },
+    /** 발밑 높이 — 마을 땅(외곽 언덕 포함)과 한옥 아치 다리 위를 그대로 쓴다. */
+    groundY: function (x, z) {
+      var h = 0;
+      if (MV.ridgeHeight) h = Math.max(h, MV.ridgeHeight(x, z));
+      if (MV.hanok && MV.hanok.bridgeY) h = Math.max(h, MV.hanok.bridgeY(x, z));
+      return h;
+    },
+    robotPos: function (i) {
+      var r = app.robots[i | 0];
+      if (!r || !r.group) return null;
+      return { x: r.cur.x, y: r.cur.y, z: r.cur.z, face: r.face };
+    },
+    robotGroup: function (i) { var r = app.robots[i | 0]; return r ? r.group : null; },
+    robotSay: function (i, text, ms) { var r = app.robots[i | 0]; if (r && r.say) { r.say(text, ms); return true; } return false; },
+    robotBubble: function (i) { var r = app.robots[i | 0]; return !!(r && r.bubble && r.bubble.visible); },
+    petInfo: function (i) {
+      var p = app.pets[i | 0];
+      return p ? { id: p.id, name: p.name, houseName: p.houseName || '', state: p.state ? p.state.name : '', atHome: !!p.atHome, ride: p.ride || null } : null;
+    },
+    pets: function () { return app.pets; },
+    /** (x,z) 위에 분수·건물 같은 큰 것이 없어 새 로봇을 세울 수 있는 빈 땅인가 — 정적 마을(MV.root)만 본다. */
+    spotFree: function (x, z) {
+      var gy = 0;
+      if (MV.ridgeHeight) gy = Math.max(gy, MV.ridgeHeight(x, z));
+      if (MV.hanok && MV.hanok.bridgeY) gy = Math.max(gy, MV.hanok.bridgeY(x, z));
+      if (!MV.root) return true;
+      var rc = new T.Raycaster(new T.Vector3(x, gy + 4.0, z), new T.Vector3(0, -1, 0), 0, 4.8);
+      var hits = rc.intersectObject(MV.root, true);
+      for (var i = 0; i < hits.length; i++) {
+        if (!hits[i].object.visible) continue;
+        if (hits[i].point.y - gy > 0.8) return false;
+      }
+      return true;
+    },
+    camGet: function () { return { az: app.cam.az, el: app.cam.el, dist: app.cam.dist, tx: app.cam.tx, tz: app.cam.tz, ty: app.cam.ty }; },
+    camSet: function (o) {
+      for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) app.cam[k] = o[k];
+      app.camGoal = null;
+    },
+    selected: function () { return app.selected | 0; },
+    actorRoot: MV.actors,
+    version: '5.9.20'
+  };
 
   setTimeout(function () { bridge('ready'); }, 0);
   requestAnimationFrame(frame);

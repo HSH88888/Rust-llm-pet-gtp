@@ -160,6 +160,8 @@
           cls = 'sig';
         }
       }
+      // v5.9.20 — 🌐 멀티: 내가 조종 중인 로봇의 말풍선은 multi.js 가 그 로봇 머리 위에 따로 띄운다.
+      if (text && window.PetMulti && window.PetMulti.hideHudBubble && window.PetMulti.hideHudBubble(i)) { text = ''; cls = ''; }
       if (bubbleText[i] !== text || bubbleClass[i] !== cls) {
         bubbleText[i] = text;
         bubbleClass[i] = cls;
@@ -366,6 +368,8 @@
     toast('마을로 나왔어요');
   }
   function toggleEye() {
+    // v5.9.20 — 🌐 멀티: 로봇을 몰고 있다면 1인칭(로봇 뷰)으로 넘어가기 전에 조종을 풀어 둔다.
+    if (window.PetMulti && window.PetMulti.isPiloting && window.PetMulti.isPiloting()) window.PetMulti.leave('eye');
     if (eyePet >= 0) { exitEye('마을 시점으로 돌아왔어요'); return; }
     if (inBuilding) exitBuilding();
     setEye(selected);
@@ -391,6 +395,8 @@
   }
   function setFull(on) {
     if (full === on) return;
+    // v5.9.20 — 🌐 멀티: 전체 화면(관찰자 모드)으로 갈 때는 조종을 먼저 풀어 둔다.
+    if (on && window.PetMulti && window.PetMulti.isPiloting && window.PetMulti.isPiloting()) window.PetMulti.leave('full');
     full = on;
     document.body.classList.toggle('full', full);
     $('fullExit').hidden = !full;
@@ -475,6 +481,8 @@
   ];
   function openPanel(mode) {
     if (panelMode === mode) { closePanel(); return; }
+    // v5.9.20 — 🌐 멀티 패널과 다른 패널이 겹치지 않게 한다.
+    if (window.PetMulti && window.PetMulti.closePanel) window.PetMulti.closePanel();
     panelMode = mode;
     renderSkipped = 0;
     renderPanel();
@@ -861,6 +869,7 @@
 
   $('resetBtn').addEventListener('click', function () {
     if (!window.confirm('마을을 처음부터 다시 시작할까요?\n이 브라우저에 저장된 진행이 지워집니다.')) return;
+    if (window.PetMulti && window.PetMulti.leave) window.PetMulti.leave('reset');
     RP.reset();
     closePanel();
     if (eyePet >= 0) setEye(-1);

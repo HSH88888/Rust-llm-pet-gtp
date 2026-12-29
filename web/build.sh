@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 러스트 펫 GTP v5.9.16 — 웹 페이지 빌드
+# 러스트 펫 GTP v5.9.20 — 웹 페이지 빌드
 #
 #   web/wasm (순수 러스트, 외부 크레이트 0개) → wasm32-unknown-unknown
 #   android/app/src/main/assets 의 v5.9.16 3D 리소스를 그대로 재사용한다.
@@ -35,7 +35,7 @@ cp "$WASM" "$DIST/rust-pet-web.wasm"
 
 # 3D 마을 — 안드로이드 WebView 와 **같은 파일**을 그대로 쓴다(1안 중앙공원·역 4곳 제거 도로·부드러운 별솔 포함).
 for f in three.min.js core.js houses.js town.js works.js fun.js harbor.js solar.js robot.js audio.js \
-         parks.js north.js ridge.js mirae.js rocket.js orbit.js heli.js hanok.js cruise.js loop.js pet3d.js; do
+         parks.js north.js ridge.js mirae.js rocket.js orbit.js heli.js hanok.js cruise.js loop.js pet3d.js multi.js; do
   cp "$ASSETS/$f" "$DIST/$f"
 done
 cp "$ASSETS/three.LICENSE.txt" "$DIST/three.LICENSE.txt"

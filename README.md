@@ -1,4 +1,34 @@
-# 해솔마을과 미래시 · 5.9.19
+# 해솔마을과 미래시 · 5.9.20
+
+## 5.9.20 — 🌐 웹 멀티플레이 (접속자 = 로봇 1기 조종 · 🤖 새 로봇 입장 + 🎭 기존 AI 로봇 빌려 타기 · Cloudflare Durable Object 릴레이)
+
+황세환 님의 **"어, 웹상에서 멀티플레이어들이 여기에서 로봇처럼 행동하는 거 구현해 줘."** 에 이어 **"근데 버드 파라다이스처럼 내가 로봇을 만들어서 해도 되고, 기존에 있는 로봇을 조종해도 되고, 이런 식으로 가는 게 더 좋지 않을까?"** 를 반영한 버전입니다. `https://rust-llm-pet-gtp.pages.dev` 를 여는 누구든 마을에 들어와 **로봇 한 기**가 되어 걷고·달리고·점프하고·손 흔들고·채팅 말풍선을 띄웁니다. 기존 **400마리 AI 로봇·마을·한옥·우주 마을은 그대로**이며 `HSH88888/update-list` 는 수정하지 않았습니다.
+
+- **🌐 Cloudflare Worker + Durable Object 서버 (`server/` · `HSH88888/bird-heaven` 방식)**
+  - `server/src/room.js` — 방 하나의 규칙(순수 JS · 외부 의존성 0). DO 와 로컬 Node 릴레이가 **같은 코드**를 쓴다(bird-heaven 의 `net` 크레이트와 같은 자리).
+  - `server/src/worker.js` — Worker 라우팅(`/ws` · `/count` · `/health` · `OPTIONS`) + `RoomDO` (Hibernation WebSocket API `acceptWebSocket`·`getWebSockets`·`serializeAttachment`·`deserializeAttachment`, 잠에서 깨면 쪽지로 방 복원, `alarm()` 으로 45초 조용한 소켓 정리 4002). 출처(Origin) 허용: `rust-llm-pet-gtp.pages.dev`·미리보기 도메인·localhost·사설 LAN·앱 WebView(`null`), `ALLOWED_ORIGINS` 로 확장. CORS 열림.
+  - `server/wrangler.toml` — `ROOM → RoomDO` 바인딩 + `new_sqlite_classes` 마이그레이션 · `server/package.json` · `server/README.md`(배포·시험 절차).
+  - `server/local-server.mjs` — 같은 규칙을 이 컴퓨터에서 돌리는 로컬 릴레이(RFC 6455 최소 구현 · 패키지 0).
+  - 전선 위의 말은 JSON(≤1024 B): `hello` · `pose`(앱 85ms≈12Hz · 서버 상한 60ms≈16Hz) · `chat`(80자 · 250ms 쿨다운) · `emote`(wave/jump) · `ping/pong` · `bye` → `welcome` · `join` · `leave` · `state` · `chat` · `emote` · `pong` · `error`. 이름 12자·제어/방향문자 제거(tidy)·색 `#rrggbb`·정원 50명·방 `?room=main`.
+  - **한 로봇을 두 사람이 동시에 못 몬다** — 뒤에 온 사람에게 `error code:"pilot_taken" message:"다른 유저 조종 중"` + 소켓 닫기(4003). 나가면 바로 풀려 다음 사람이 조종한다.
+- **🤖 새 로봇으로 입장 · 🎭 기존 로봇 조종 (`android/app/src/main/assets/multi.js` ≡ `docs/multi.js`)**
+  - 🌐 버튼 + 작은 배지 `🟢 N명 접속`(연결 중 `🟡` · 서버 없음/끊김은 `⚪ 솔로 체험`) + 컴팩트 패널: 닉네임(무작위 한국어 기본 `반짝이는 별봇` 식 · 🎲 · localStorage 저장) · 색상 6종(해바라기·하늘·민트·핑크·보라·주황) · 「🤖 새 로봇」/「🎭 기존 로봇 조종」 탭 · 「🎯 현재 선택 로봇 — 모모」 버튼 + 400마리 이름 검색(datalist) · `서버 주소`(기본 상수 `window.MULTI_WS_URL` · `?ws=` · 패널 입력 localStorage) · 「🤖 새 로봇으로 입장」/「🎭 ○○(으)로 조종 입장」 · 「👀 구경 모드」.
+  - **새 로봇**: 마을 로봇 리그(`PetRig.Robot` — 머리·몸통·바이저 눈·집게 팔·궤도 바퀴)를 그대로 써서 만들고 **발밑 발광 링(3겹)** + **머리 위 HTML 이름표 `⭐닉네임`** + 말풍선. 현재 선택 로봇 곁의 **빈 땅**(분수·건물 회피 `PetStage.spotFree`)에 카메라 쪽으로 서서 마을을 바라본다.
+  - **기존 로봇 조종**: AI 로봇의 자율 이동(경로·집·좌석)을 화면에서만 잠시 멈추고 내 위치를 따라가게 한다(`PetMulti.pilotFor` 훅). 링·이름표 `⭐닉네임 · 모모`·카메라·조이스틱·점프·몸짓·채팅 말풍선이 **그 로봇에 그대로** 붙는다. 다른 접속자 화면에서는 그 자리의 NPC 를 숨기고(`isRemotePossessed`) 조종자 로봇으로 그린다. 「구경 모드」로 나가면 즉시 자율 AI 로 돌아가고 다음 스냅숏을 따라간다.
+  - **조종**: WASD/방향키(카메라 기준 이동) · Shift 달리기(6.4 m/s · 걷기 3.3) · Space 점프(중력 포물선) · E 손 흔들기 · Enter 채팅 · 터치 화면에는 **조이스틱**(끝까지 밀면 달리기) + 👋/⤒ 버튼. 3인칭 카메라가 로봇을 부드럽게 따라가며 끌면 그 둘레를 돈다(한 손가락/마우스 드래그 = 회전). 발밑 높이는 마을 땅 + **한옥 아치 다리 높이**(`MV.hanok.bridgeY`)까지 쓴다.
+  - **원격 접속자**: 위치·yaw 12Hz 동기화(서버 14Hz 상한), 속도 추정 외삽 + 리그 스프링 보간, 걷기 바퀴/팔 움직임, 발밑 링, 머리 위 이름표 `닉 · 모모`, 채팅 말풍선(6.5초), 점프/손 흔들기 몸짓, 나가면 즉시 제거.
+  - **오프라인/솔로 폴백**: 서버 주소가 없거나 닿지 않아도 **솔로 체험 모드**로 똑같이 논다(새 로봇·기존 로봇 조종·걷기·점프·몸짓·채팅 말풍선 모두 로컬 · 콘솔 오류 0). 재연결은 지수 백오프 4회로 제한.
+- **훅(최소)** — `pet3d.js`: `PetMulti.pilotFor / isRemotePossessed / followTarget / panHook / afterPilot / hideHudBubble` + `window.PetStage`(project · groundY · robotPos · robotGroup · robotSay · robotBubble · petInfo · pets · spotFree · camGet · camSet · selected). `hud.js`: 다른 패널과 안 겹침 · 1인칭(👁)/전체화면/리셋 때 조종 해제 · 조종 로봇 말풍선 중복 방지. `index.html` · `pet3d.html`: `multi.js` 로드 · 🌐 버튼 · 배지 · `window.MULTI_WS_URL` 상수. `web/build.sh` 가 `multi.js` 도 복사.
+- **검증 (모두 실제 실행)**
+  - **서버 시험** `node server/test/smoke.mjs` **25/25 통과** — 규칙 단위시험 12(닉 다듬기·색·possess 중복 `pilot_taken`·정원 50·pose 60ms 제한·chat 80자/250ms·emote·45초 stale·restore·junk) + **실제 WebSocket 클라이언트 3명**(A·B 접속 welcome/join → 이동 state 속도 제한 → 채팅 → 몸짓 → C 기존로봇 5(모모) possess join 전파 → D 같은 로봇 pilot_taken·4003 종료 → C 이동·채팅 → B/C leave → 다시 조종 가능 → `/count`·`/health`·CORS → 출처 403).
+  - **정적 검사** `node tools/multi-check.cjs` **14/14 통과** — assets↔docs 바이트 일치 · index/pet3d.html 스크립트 · 훅 · multi.js↔room.js 규칙(12Hz 안쪽·80자·12자·말풍선 6~8초·두 모드) · server 구성/DO · 버전 5.9.20/610 일치.
+  - **기존 JS 검사** `hanok-check` · `loop-check` · `heli-check` · `orbit-check` · `roadlink-check` · `spacecity-check` · `audio-smoke` 14/14 모두 통과.
+  - **Playwright WebGL2 (`docs/` · v5.9.20 · 400마리 · 콘솔/페이지 오류 0)**: 진짜 마을 탭(1120×700) + 두 번째 **브라우저 탭**(같은 `docs/multi.js`·`docs/robot.js` 를 싣고 3D 마을만 뺀 최소 무대 — 4GB 서버에서 2.2GB 짜리 마을 화면 두 장을 동시에 못 띄워 이렇게 했다)이 로컬 릴레이에 동시 접속 — 🌐 패널·배지 `🟢 1명 접속` → A 「🤖 새 로봇으로 입장」 클릭(배지 `🟢 2명 접속`) → W 1.9초에 **3.47m 이동·속도 3.3**·3인칭 카메라 추격(tx,tz 따라옴·dist 8.5) → 점프·손 흔들기 → B 「🎭 기존 로봇 조종」으로 모모(#0) possess → A 가 `pilotId:0·pilotName:'모모'` 로 받고 NPC0 숨김 → B Shift+W 로 모모가 A 앞까지 이동 → **양쪽 채팅이 서로의 로봇 위 말풍선으로 보임**(A own ✓ B own ✓ A sees B '모모 조종 중이야!' ✓ B sees A '안녕! 같이 놀자' ✓) → B 나가자 A 의 NPC0 이 다시 자율 스냅숏을 따라 이동 → 둘 다 모모를 노리자 A 가 `🔒 다른 유저 조종 중 — ○○ 님이 조종하고 있어요` 토스트·패널 잠금 → B 가 나간 뒤 A 조종 성공 → 서버 없는 **솔로 폴백**(`serverState:'solo'` · 배지 `⚪ 솔로 체험` · 이동 · 말풍선) 오류 0. 그리기 호출(1120×700 수동 프레임): 기본 마을 865~935 · 전체 조감 1,537~1,607 · 한옥 조망 1,504~1,596 · 우주 마을 135.
+  - **Rust lib** `cargo test --release --lib -- --skip seventy_two_hours`: **324 통과 + 사전 실패 1건 그대로**(`a_whole_day_of_village_life_is_abundant_and_happy` · 「한 로봇이 오래 시무룩하다: 0.24276602」 — v5.9.19 와 같은 테스트·같은 수치) · **Android `testDebugUnitTest` 70/70** · `librust_pet.so` 2,420,464 B(버전 문자열만 갱신).
+- **버전** — `versionName 5.9.20` · `versionCode 610` · WASM `rust-pet-web.wasm` 1,895,618 B (SHA-256 `7f48a77b60b4bc2ee02a1dbaafd5a7092f5b6b2e0df3cf613f4a64697c0f41b4` — Rust 로직 변화 없음 · Cargo 버전만 5.9.20) · `multi.js` 67,537 B(assets=docs=APK) · APK `rust-pet-gtp-v5.9.20.apk` **3,330,723 B**(SHA-256 `d0cb358fbf51d7a0086d932fd802592165128be42c09574d438e8927adf59d06` · 서명 `67:02:4F:F3:…:3E:99:D4`=`67024ff3…13e99d4` 동일 · 5.9.20/610 · `update-list` 수정 없음).
+- **캡처** (`/workspace/downloads/`) — `rust-pet-v5920-multi-entry.png`(🌐 패널 열림 · `🟢 1명 접속` 배지 · 새 로봇/기존 로봇 조종 탭 · 닉네임·6색) · `rust-pet-v5920-multi-robot-walk.png`(새 로봇이 분수 곁을 3인칭으로 걷기 · 발밑 금빛 링 · `⭐이름표` · 채팅 바 · `🟢 2명 접속`) · `rust-pet-v5920-multi-two-players.png`(두 접속자 — 내 로봇 앞에 조종 중인 모모 · `닉 · 모모` 이름표 · 두 말풍선 `안녕! 같이 놀자` / `모모 조종 중이야!`) · `rust-pet-v5920-regression-check.png`(기본 해솔마을 · 전체 조감 · 한옥 강변 마을 · 우주 마을 4컷 회귀 — 회귀 없음).
+- **⚠️ 배포 메모** — 이 작업 환경에는 Cloudflare 자격 증명이 없어 **Worker 는 아직 배포되지 않았습니다**. 지금 live 인 `rust-llm-pet-gtp.pages.dev` 는 새 클라이언트·🌐 패널·솔로 체험까지 전부 올라가 있고, 함께 놀려면 한 번만:
+  `cd server && npx wrangler login && npx wrangler deploy` → 나온 `wss://rust-pet-gtp-multi.<계정>.workers.dev/ws` 를 ① `web/site/index.html` 의 `window.MULTI_WS_URL` 상수에 넣고 `./web/publish.sh`(정적 사이트는 Pages 가 계속 서빙 — Worker 는 `/ws` 만) 또는 ② 🌐 패널 `서버 주소`에 붙여 넣기(그 브라우저 저장) 또는 ③ `?ws=wss://…/ws` 로 시험. 자세한 절차·로컬 시험은 `server/README.md`.
 
 ## 5.9.19 — 🏯 한옥 강변 마을 전면 리메이크 (일자 막대 → 유기적 분산 100채 · ㄱ/ㄷ자 안채·사랑채 · 돌담 마당·대문·텃밭·장독대 · 굽은 돌길 4,995m · 연꽃 연못 4 · 팔각 정자 4 · 물레방아 2 · 나루터 3 · 나룻배 6 · 나무 447그루 + 덤불 1,350 · 높은 아치 나무 다리 2개)
 

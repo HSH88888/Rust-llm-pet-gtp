@@ -148,22 +148,35 @@
     for(let j=0;j<pts.length;j++){const p=pts[(start+j)%pts.length]; if(p[1]<=0.171) run.push([p[0],p[2]]); else { if(run.length>1) runs.push(run); run=[]; }}
     if(run.length>1) runs.push(run);
     const off=(a,o)=>a.map((p,i)=>{const q=a[Math.max(0,i-1)],r=a[Math.min(a.length-1,i+1)];const tx=r[0]-q[0],tz=r[1]-q[1],l=Math.hypot(tx,tz)||1;return [p[0]-tz/l*o,p[1]+tx/l*o];});
-    for(const a of runs){
-      M.ribbon(root,a,ROAD_HALF,.182,0x55636f,{rough:.95});
-      M.ribbon(root,a,ROAD_HALF-.35,.187,0x5c6a77,{rough:.94});
-      const dashes=[];
+    const dashes=[];   // v5.9.16 — 본길·연결로의 점선 차선을 한 인스턴스 메시로 모은다.
+    const laneRibbons=(a,mid,y)=>{      // 아스팔트 2겹(a 전체) + 가장자리·중앙선·점선(mid — 합류부에서는 본길 선을 열어 둔다)
+      M.ribbon(root,a,ROAD_HALF,y,0x55636f,{rough:.95});
+      M.ribbon(root,a,ROAD_HALF-.35,y+.005,0x5c6a77,{rough:.94});
+      if(mid.length<2)return;
       for(const s of [-1,1]){
-        M.ribbon(root,off(a,s*EDGE_LINE),.085,.193,0xf4f2e8,{rough:.8});
-        M.ribbon(root,off(a,s*CENTER_GAP),.06,.193,0xf5c93f,{rough:.8});
-        const line=off(a,s*LANE_DASH);
+        M.ribbon(root,off(mid,s*EDGE_LINE),.085,y+.011,0xf4f2e8,{rough:.8});
+        M.ribbon(root,off(mid,s*CENTER_GAP),.06,y+.011,0xf5c93f,{rough:.8});
+        const line=off(mid,s*LANE_DASH);
         let acc=0, next=1.6;
         for(let i=1;i<line.length;i++){
           const dx=line[i][0]-line[i-1][0], dz=line[i][1]-line[i-1][1], d=Math.hypot(dx,dz); acc+=d;
-          if(acc>=next){ dashes.push({x:line[i][0],y:.193,z:line[i][1],ry:-Math.atan2(dz,dx)}); next+=8; }
+          if(acc>=next){ dashes.push({x:line[i][0],y:y+.011,z:line[i][1],ry:-Math.atan2(dz,dx)}); next+=8; }
         }
       }
-      if(dashes.length) M.inst(root,M.boxGeo(3,.012,.14),M.mat(0xf4f2e8,{rough:.8}),dashes,{shadow:false});
+    };
+    for(const a of runs) laneRibbons(a,a,.182);
+    // v5.9.16 — 🌉 미래시 강가 빈터 4차선 연결로: 큰다리 길(z=-110) 커브(미래 버스 차고지 옆) ↔ 작은다리 길(z=-50) 커브(고래 물빛 분수 광장 앞).
+    //  같은 폭(반폭 6.5m) · 같은 마킹(가장자리 흰 실선 ±6.0 · 중앙 노란 복선 ±0.17 · 흰 점선 ±3.2) · 같은 초록 잔디 사이를 휘어 지나간다.
+    //  강가 나무 줄(445..505, -199..-80)과 분수 마당 d=5(548,-33 r27)를 피한다. 본길보다 12mm 위(.194/.199/.205)라
+    //  합류부에서 본길 차선을 덮으며 Z-fighting 없이 이어진다(본길과 같은 재질 버켓 → 굽기 후 그리기 호출 추가 0).
+    {
+      const linkCtrl=[[531.5,-110.2],[534.6,-98],[532.2,-83],[525,-67],[517.5,-54],[513.6,-45],[513.5,-36.4]];
+      const link=new T.CatmullRomCurve3(linkCtrl.map(p=>new T.Vector3(p[0],0,p[1]))).getPoints(44).map(v=>[v.x,v.z]);
+      const routeDist=(x,z)=>{let m=1e9;for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i];if(a[1]>0.171||b[1]>0.171)continue;const dx=b[0]-a[0],dz=b[2]-a[2],l2=dx*dx+dz*dz||1;const t=Math.max(0,Math.min(1,((x-a[0])*dx+(z-a[2])*dz)/l2));m=Math.min(m,Math.hypot(x-(a[0]+dx*t),z-(a[2]+dz*t)));}return m;};
+      const linkMid=link.filter(p=>routeDist(p[0],p[1])>ROAD_HALF+.06);
+      laneRibbons(link,linkMid,.194);
     }
+    if(dashes.length) M.inst(root,M.boxGeo(3,.012,.14),M.mat(0xf4f2e8,{rough:.8}),dashes,{shadow:false});
   }
   function road(pts,w,c=0xe6d7ba,y=.12){
     const curve=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(p[0],0,p[1])));

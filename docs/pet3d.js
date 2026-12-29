@@ -2537,6 +2537,11 @@
       var hsrc = MV.heli.audioSources();
       for (i = 0; i < hsrc.length; i++) srcs.push(hsrc[i]);
     }
+    // 14) v5.9.16 — 🌍 궤도 비행 전용 로켓: 전용 궤도 발사장 점화·수직 이륙·중력 턴·착륙 굉음(기존 rocket 보이스 재사용)
+    if (MV.orbit && MV.orbit.audioSource) {
+      var osrc = MV.orbit.audioSource();
+      if (osrc) srcs.push(osrc);
+    }
     // 카메라 오른쪽 벡터 — 좌우(팬) 계산용
     audioRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
     app.audioPlan = AUDIO.tick(dt, camera.position, srcs, { x: audioRight.x, z: audioRight.z });

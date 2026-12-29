@@ -1,13 +1,17 @@
-// orbit.js : v5.9.14 🌍 지구 연장 — 로켓을 타고 지구 궤도 한 바퀴
+// orbit.js : v5.9.16 🌍 궤도 비행 — 전용 궤도 발사장에서 중력 턴으로 이륙 → 지구 400km 궤도 한 바퀴 → 전용 발사대로 복귀
 //
+//  · v5.9.16 — 「궤도 비행 전용 로켓」이 메카질라 타워 ↔ 하늘공항 활주로 사이의 **전용 궤도 발사장**(rocket.js buildOrbitSite)에
+//    상시 서 있다(첫 프레임에 1번만 만든다 · 굽은 동체 1메시). 클릭하면 🌍 궤도 비행에 탑승한다.
+//  · 순환: 점화·카운트다운(3.2s) → 수직 이륙(4.6s, 520m) → 중력 턴(9.0s, 62° 눕으며 1,600m 전진·고도 2,500m)
+//          → [장면 치환] 지구 400km 궤도 상승(5.0s) → 궤도 순항 40,075km 한 바퀴(1× 80초 / 5× 16초) → 하강(5.0s)
+//          → [장면 치환] 중력 턴 귀환(6.0s) → 수직 착륙(4.6s) → 발사대 주차 → 완주.
+//  · 고도가 오르면 하늘 돔(M.dome)을 셰이더로 낮↔우주 텍스처를 섞어 파랑 → 짙은 남색 → 검정 별밤으로 부드럽게 바꾼다.
 //  · 기존 마을(해솔·미래시·금융허브·로켓 마을·하늘공항·수덕사·우주 돔 1,800m)은 그대로 두고,
 //    그 위에 **실제 지구 크기 구체**(반지름 R_EARTH = 6,371,000 m)를 얹어 궤도 비행 시점만 새로 연다.
 //  · 좌표는 모두 f64(JS number = IEEE-754 64비트) 구면 좌표(위도·경도·고도)로 계산하고,
 //    WebGL 에 넘기기 직전에만 **카메라 기준 상대 f32**(Floating Origin)로 바꾼다 → 좌표 지터·떨림 0.
-//  · 궤도 모드가 아닐 때는 지구 메시를 아예 만들지도, 그리지도 않는다 → 기본 마을 시점 그리기 호출 +0.
+//  · 궤도 장면이 아닐 때는 지구 메시를 아예 만들지도, 그리지도 않는다 → 기본 마을 시점 그리기 호출 +0.
 //  · 지구는 처음 궤도 비행을 시작할 때 한 번만 만든다(캔버스 텍스처 3장: 낮 대륙·바다 / 밤 도시 불빛 / 구름).
-//  · 순환: 발사대(로켓 마을) 상승 → 1,800m 에코 헥사 우주 돔을 지나 2,150m → 대기권 밖 400km 궤도
-//          → 지구 한 바퀴(40,075km · 타임워프 1× = 80초) → 하강 → 발사대 착륙(한반도 위치 표식).
 (function (M, T) {
   'use strict';
 
@@ -21,10 +25,21 @@
   var KOREA = { lat: 36.5, lon: 127.5 };   // 로봇 마을 = 한반도
   var SUN_GEO = { lat: 12, lon: 95 };      // 태양 아래 지점 — 동아시아는 낮, 태평양·아메리카는 밤
   var HEADING = 38 * D2R;                   // 발사 뒤 북동쪽(38°)으로 도는 대권 궤도
-  var WORLD_TOP = 2150;                     // 1,800m 우주 돔 위 — 여기서 궤도 장면(지구)으로 바뀐다
-  var ASCENT_T = 5.0, RISE_T = 4.0, DESCENT_T = 5.0, LANDING_T = 2.8, WIPE_T = 0.75;
-  var LAUNCH = (M.rocket && M.rocket.LAUNCH) || [1262, -180];
-  var PAD_X = LAUNCH[0], PAD_Z = LAUNCH[1], PAD_Y = 0.46;
+  var TURN_TOP = 2500;                      // v5.9.16 — 세계 장면의 끝(중력 턴 완료 고도) — 여기서 궤도 장면(지구)으로 바뀐다
+  var SKY_LO = 380, SKY_HI = 2150;          // 하늘 파랑 → 짙은 남색 → 검정 별밤으로 바뀌는 카메라 고도
+  var CD_T = 3.2, LO_T = 4.6, PO_T = 9.0;   // 점화 카운트다운 · 수직 이륙 · 중력 턴
+  var RISE_T = 5.0, DESCENT_T = 5.0;        // 궤도 장면 상승·하강
+  var FALL_T = 6.0, TOUCH_T = 4.6;          // 세계 장면 중력 턴 귀환 · 수직 착륙
+  var LIFT_ALT = 520, TURN_D = 1600;        // 수직 이륙 상한 고도 · 중력 턴 동안의 수평 이동(m)
+  var TILT_MAX = 62 * D2R;                  // 중력 턴 끝 자세(수직에서 62° 기울어짐)
+  var WIPE_T = 0.75;
+  var SITE = (M.orbitSite && M.orbitSite.PAD) || [1320, -162];   // rocket.js 전용 궤도 발사장
+  var PAD_X = SITE[0], PAD_Z = SITE[1], PAD_Y = 1.7;              // 로켓 엔진 끝(정지 높이 — 받침 접시 위)
+  var SHIP_LEN = 57;                                              // 로켓 길이(m) — 꼬리 0 → 꼬리끝 57
+  // 중력 턴 방향 — 발사장에서 서쪽-남서(해솔·미래시 마을 상공)로 기운다
+  var HL = Math.hypot(-0.98, 0.20) || 1;
+  var HX = -0.98 / HL, HZ = 0.20 / HL;        // 진행 방향(수평) · 오른쪽 S = (-HZ, 0, HX)
+  var SX = -HZ, SZ = HX;
 
   // ── 2. 벡터·좌표 도우미 (f64) ────────────────────────────────────────────────
   function V3(x, y, z) { return { x: x, y: y, z: z }; }
@@ -72,11 +87,11 @@
   // ── 4. 상태 ─────────────────────────────────────────────────────────────────
   var O = {
     built: false, active: false,
-    phase: 'idle',           // idle | ascent | rise | cruise | descent | landing | done
+    phase: 'idle',           // idle | countdown | liftoff | pitchover | rise | cruise | descent | fall | touch | done
     t: 0, theta: 0, alt: 0, progress: 0, laps: 0, speedIdx: 0,
     view: 'ride',            // ride = 1인칭 창밖 · chase = 3인칭 궤도 관람
     yaw: 0, pitch: -0.16,    // 1인칭 시선(드래그 반전 — 다른 탑승물과 같다)
-    chaseAz: 0, chaseEl: 0.20, chaseDist: 250,
+    chaseAz: 0, chaseEl: 0.20, chaseDist: 170,
     wipe: 0, freeze: false, clock: 0, lastHud: -9, opts: null
   };
   var G = {};   // 만든 3D 물건들 (ensure 에서 채운다)
@@ -402,6 +417,98 @@
     '}'
   ].join('\n');
 
+  // ── 6.5 v5.9.16 — 🌍 궤도 비행 전용 로켓(발사대 상시 주차 · 이륙·궤도·착륙 공용 모델) + 하늘 섞기 셰이더 + 연기 ──
+  var _shipBuilt = false;
+  function ensureShip() {
+    if (_shipBuilt || !M.scene) return;
+    _shipBuilt = true;
+    var scene = M.scene;
+    var g = new T.Group();
+    // 모든 부품을 같은 거칠기·금속도로 → bakeRig 가 정점 색 1메시로 굽는다(주차 상태 드로우콜 1).
+    var MO = { rough: 0.55, metal: 0.18 };
+    var WH = 0xf6f8fb, BLU = 0x2b63b8, CYN = 0x8fd6ff, SLV = 0x9aa5ae, DRK = 0x3c4756, ORG = 0xf28b4b, GLD = 0xf3c24e;
+    // 엔진 스커트 · 1단 본체(5..41) · 끈 · 2단 노즈콘(41..55) · 꼬리 안테나
+    M.cyl(g, 4.5, 4.85, 4.4, SLV, 0, 2.2, 0, { seg: 28, rough: MO.rough, metal: MO.metal });
+    M.cyl(g, 4.6, 4.6, 36, WH, 0, 23.0, 0, { seg: 28, rough: MO.rough, metal: MO.metal });
+    M.cyl(g, 4.66, 4.66, 3.2, BLU, 0, 9.2, 0, { seg: 28, rough: MO.rough, metal: MO.metal });
+    M.cyl(g, 4.66, 4.66, 1.8, CYN, 0, 31.0, 0, { seg: 28, rough: MO.rough, metal: MO.metal });
+    M.cyl(g, 4.66, 4.66, 0.85, GLD, 0, 41.1, 0, { seg: 28, rough: MO.rough, metal: MO.metal });
+    M.cone(g, 4.6, 14.2, WH, 0, 48.6, 0, { seg: 28, rough: MO.rough, metal: MO.metal });
+    M.cyl(g, 0.16, 0.3, 2.6, CYN, 0, 56.2, 0, { seg: 8, rough: MO.rough, metal: MO.metal });
+    // 꼬리 날개 4장(대각선) — 파랑
+    for (var fi = 0; fi < 4; fi++) {
+      var fa = fi * Math.PI / 2 + Math.PI / 4;
+      M.box(g, .34, 5.4, 3.6, BLU, Math.sin(fa) * 5.8, 5.8, Math.cos(fa) * 5.8, { ry: fa, rough: MO.rough, metal: MO.metal });
+    }
+    // 보조 부스터 2기 (좌우 ±X) — 흰 원통 + 주황 노즈 + 파랑 띠 + 작은 노즐
+    for (var sb = -1; sb <= 1; sb += 2) {
+      M.cyl(g, 2.05, 2.2, 24, 0xf1f4f8, sb * 5.9, 14.2, 0, { seg: 16, rough: MO.rough, metal: MO.metal });
+      M.cone(g, 2.05, 5.6, ORG, sb * 5.9, 29.0, 0, { seg: 16, rough: MO.rough, metal: MO.metal });
+      M.cyl(g, 2.14, 2.14, 1.7, BLU, sb * 5.9, 6.4, 0, { seg: 16, rough: MO.rough, metal: MO.metal });
+      M.cyl(g, .9, 1.45, 2.2, DRK, sb * 5.9, 1.1, 0, { seg: 12, rough: MO.rough, metal: MO.metal });
+    }
+    // 메인 엔진 노즐 3기 · 꽁무니 바닥 판
+    for (var nz = 0; nz < 3; nz++) {
+      var na = nz * PI2 / 3 + Math.PI / 6;
+      M.cyl(g, 1.0, 1.65, 2.4, DRK, Math.cos(na) * 2.5, 1.2, Math.sin(na) * 2.5, { seg: 12, rough: MO.rough, metal: MO.metal });
+    }
+    M.cyl(g, 4.3, 4.3, .3, 0x39424d, 0, .4, 0, { seg: 28, rough: MO.rough, metal: MO.metal });
+    M.bakeRig(g, []);
+    M.noShadowCast(g);
+    g.traverse(function (o) { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
+    // 배기 불꽃 — 가산 혼합 원뿔 2겹(추력 0 이면 숨김)
+    var fMat = new T.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.92, blending: T.AdditiveBlending, depthWrite: false, fog: false });
+    var flame = new T.Mesh(new T.ConeGeometry(4.4, 46, 18, 1, true), fMat);
+    flame.rotation.x = Math.PI; flame.position.y = -23; flame.visible = false; g.add(flame);
+    var fMat2 = new T.MeshBasicMaterial({ color: 0xfff2cf, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false, fog: false });
+    var core = new T.Mesh(new T.ConeGeometry(2.3, 28, 14, 1, true), fMat2);
+    core.rotation.x = Math.PI; core.position.y = -14; core.visible = false; g.add(core);
+    scene.add(g);
+    G.ship = g; G.flame = flame; G.flameCore = core;
+    // ── 지면 화염 섬광 + 연기 기둥 (점화·이륙·착륙 순간에만 보인다 — 평소 드로우콜 0) ──
+    G.burst = new T.Mesh(new T.SphereGeometry(1, 14, 10), new T.MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: .42, depthWrite: false }));
+    G.burst.visible = false; G.burst.renderOrder = 7; G.burst.castShadow = false;
+    M.actors.add(G.burst);
+    (function buildOrbitSmoke() {
+      var sg = new T.Group();
+      var geo = new T.SphereGeometry(1, 8, 6);
+      var matA = new T.MeshBasicMaterial({ color: 0xfff6ee, transparent: true, opacity: .5, depthWrite: false });
+      var matB = new T.MeshBasicMaterial({ color: 0xe9e3da, transparent: true, opacity: .38, depthWrite: false });
+      G.puffs = []; G.smokeMats = [matA, matB];
+      for (var i = 0; i < 16; i++) {
+        var m = new T.Mesh(geo, i % 2 ? matB : matA);
+        m.castShadow = false; m.receiveShadow = false; m.visible = false; m.renderOrder = 3;
+        sg.add(m);
+        G.puffs.push({ m: m, a: (i * 2.399) % PI2, r0: 4.5 + (i % 5) * 2.4, up: (i % 4) * 2.6, ph: (i % 7) / 7 });
+      }
+      sg.visible = false;
+      M.actors.add(sg);
+      G.smoke = sg;
+    })();
+    // ── 하늘 돔 낮↔우주 텍스처 섞기 셰이더(v5.9.16) — 파랑 → 짙은 남색 → 검정 별밤 ──
+    if (M.dome && M.skyTexSpace) {
+      G.domeMat = M.dome.material;
+      G.skyMix = new T.ShaderMaterial({
+        uniforms: { dayTex: { value: M.skyTex }, spaceTex: { value: M.skyTexSpace }, skyK: { value: 0 } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: 'uniform sampler2D dayTex; uniform sampler2D spaceTex; uniform float skyK; varying vec2 vUv; void main(){ vec4 a = texture2D(dayTex, vUv); vec4 b = texture2D(spaceTex, vUv); gl_FragColor = vec4(mix(a.rgb, b.rgb, skyK), 1.0); }',
+        side: T.BackSide, depthWrite: false, depthTest: false, fog: false
+      });
+    }
+    parkShip();
+  }
+  /** 전용 궤도 발사대 위에 로켓을 세워 둔다(수직 · 불꽃 꺼짐 · 그림자 없음). */
+  function parkShip() {
+    if (!G.ship) return;
+    G.ship.position.set(PAD_X, PAD_Y, PAD_Z);
+    G.ship.quaternion.setFromAxisAngle(new T.Vector3(0, 1, 0), Math.atan2(-HX, -HZ));
+    G.ship.visible = true;
+    if (G.flame) G.flame.visible = false;
+    if (G.flameCore) G.flameCore.visible = false;
+    if (G.smoke) G.smoke.visible = false;
+    if (G.burst) G.burst.visible = false;
+  }
+
   // ── 7. 3D 물건 만들기 (처음 궤도 비행을 시작할 때 한 번만) ────────────────────
   function ensure() {
     if (O.built) return;
@@ -512,39 +619,8 @@
       G.stars = pts;
     })();
 
-    // ── 궤도 로켓 (스타쉽) ──
-    (function buildShip() {
-      var g = new T.Group();
-      var hull = new T.MeshStandardMaterial({ color: 0xd7e1ec, roughness: 0.36, metalness: 0.6 });
-      var dark = new T.MeshStandardMaterial({ color: 0x1b2028, roughness: 0.55, metalness: 0.35 });
-      var steel = new T.MeshStandardMaterial({ color: 0x8f9cad, roughness: 0.5, metalness: 0.65 });
-      var win = new T.MeshBasicMaterial({ color: 0x9fd8ff });
-      var body = new T.Mesh(new T.CylinderGeometry(6, 6, 60, 28, 1, true), hull); g.add(body);
-      var nose = new T.Mesh(new T.ConeGeometry(6, 26, 28), hull); nose.position.y = 43; g.add(nose);
-      var shield = new T.Mesh(new T.CylinderGeometry(6.14, 6.14, 60, 20, 1, true, Math.PI * 0.5, Math.PI), dark); g.add(shield);
-      // 꽁무니 — 어두운 바닥 판 + 엔진 노즐 3기(위에서 보면 밝은 원판이 번쩍이지 않게)
-      var base = new T.Mesh(new T.CircleGeometry(6, 28), new T.MeshStandardMaterial({ color: 0x2a2f38, roughness: 0.7, metalness: 0.25 }));
-      base.rotation.x = Math.PI / 2; base.position.y = -30.02; g.add(base);
-      for (var nz = 0; nz < 3; nz++) {
-        var na = nz * PI2 / 3;
-        var noz = new T.Mesh(new T.CylinderGeometry(1.35, 2.05, 5.5, 12, 1, true), steel);
-        noz.position.set(Math.cos(na) * 2.9, -32.6, Math.sin(na) * 2.9); g.add(noz);
-      }
-      for (var s = -1; s <= 1; s += 2) {
-        var af = new T.Mesh(new T.BoxGeometry(1.4, 11, 7), dark); af.position.set(s * 7.4, -25, 0); af.rotation.z = s * 0.12; g.add(af);
-        var ff = new T.Mesh(new T.BoxGeometry(1.2, 8, 4.6), dark); ff.position.set(s * 6.6, 24, 0); ff.rotation.z = s * 0.1; g.add(ff);
-      }
-      var band = new T.Mesh(new T.CylinderGeometry(6.06, 6.06, 1.6, 28, 1, true), win); band.position.y = 26; g.add(band);
-      var fMat = new T.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.92, blending: T.AdditiveBlending, depthWrite: false, fog: false });
-      var flame = new T.Mesh(new T.ConeGeometry(4.6, 46, 18, 1, true), fMat); flame.rotation.x = Math.PI; flame.position.y = -53; g.add(flame);
-      var fMat2 = new T.MeshBasicMaterial({ color: 0xfff2cf, transparent: true, opacity: 0.95, blending: T.AdditiveBlending, depthWrite: false, fog: false });
-      var core = new T.Mesh(new T.ConeGeometry(2.4, 30, 14, 1, true), fMat2); core.rotation.x = Math.PI; core.position.y = -45; g.add(core);
-      flame.visible = false; core.visible = false;
-      g.visible = false;
-      g.traverse(function (o) { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
-      scene.add(g);
-      G.ship = g; G.flame = flame; G.flameCore = core;
-    })();
+    // ── 궤도 로켓 (v5.9.16 — 전용 궤도 로켓과 같은 모델: 꼬리 y=0 · 꼬리끝 y=57 · 꼬리 → +Y 노즈) ──
+    ensureShip();
 
     G.saved = null;
     G.sceneOn = false;
@@ -594,23 +670,57 @@
   // ── 9. 상태 진행 ─────────────────────────────────────────────────────────────
   function setPhase(p) {
     O.phase = p; O.t = 0;
-    if (p === 'rise' || p === 'landing') O.wipe = WIPE_T;
+    if (p === 'rise' || p === 'fall') O.wipe = WIPE_T;   // 장면 치환(마을 ↔ 지구) 순간에만 부드러운 섬광
   }
   function progressNow() {
     if (O.phase === 'cruise') return clamp01(O.theta / PI2);
-    if (O.phase === 'descent' || O.phase === 'landing' || O.phase === 'done') return 1;
+    if (O.phase === 'descent' || O.phase === 'fall' || O.phase === 'touch' || O.phase === 'done') return 1;
     return 0;
   }
+
+  // ── v5.9.16 — 세계 장면 궤적: 점화·카운트다운 → 수직 이륙 → 중력 턴(火) / 재진입 중력 턴 귀환 → 수직 착륙 → 주차 ──
+  //   반환: 발사대 위 로켓 꼬리(엔진 끝)의 세계 좌표 x·y·z · tilt(수직=0 .. 62°=TILT_MAX) · throttle(0..1)
+  function worldPose(phase, t) {
+    var u, e1, e2;
+    if (phase === 'countdown') {
+      return { x: PAD_X, y: PAD_Y, z: PAD_Z, tilt: 0, throttle: clamp01((t - 1.3) / 1.7) * 0.55 };
+    }
+    if (phase === 'liftoff') {
+      u = clamp01(t / LO_T);
+      return { x: PAD_X, y: PAD_Y + (LIFT_ALT - PAD_Y) * Math.pow(u, 2.05), z: PAD_Z, tilt: 0, throttle: 1 };
+    }
+    if (phase === 'pitchover') {
+      u = clamp01(t / PO_T); e1 = Math.pow(u, 1.35); e2 = Math.pow(u, 2.15);
+      return { x: PAD_X + HX * TURN_D * e2, y: LIFT_ALT + (TURN_TOP - LIFT_ALT) * e1, z: PAD_Z + HZ * TURN_D * e2,
+        tilt: TILT_MAX * ease(u), throttle: 1 };
+    }
+    if (phase === 'fall') {
+      u = clamp01(t / FALL_T); e1 = Math.pow(1 - u, 1.35); e2 = Math.pow(1 - u, 2.15);
+      return { x: PAD_X + HX * TURN_D * e2, y: LIFT_ALT + (TURN_TOP - LIFT_ALT) * e1, z: PAD_Z + HZ * TURN_D * e2,
+        tilt: TILT_MAX * ease(1 - u), throttle: u > 0.5 ? ease((u - 0.5) / 0.5) : 0 };
+    }
+    if (phase === 'touch') {
+      u = clamp01(t / TOUCH_T); e1 = Math.pow(1 - u, 2.6);
+      return { x: PAD_X, y: PAD_Y + (LIFT_ALT - PAD_Y) * e1, z: PAD_Z, tilt: 0,
+        throttle: u < 0.86 ? 1 : Math.max(0, (1 - u) / 0.14) };
+    }
+    return { x: PAD_X, y: PAD_Y, z: PAD_Z, tilt: 0, throttle: 0 };   // done · idle(주차)
+  }
+
   function advance(dt) {
     if (O.freeze) return;
     O.clock += dt;
     if (O.wipe > 0) O.wipe = Math.max(0, O.wipe - dt);
     O.t += dt;
-    if (O.phase === 'ascent') {
-      if (O.t >= ASCENT_T) setPhase('rise');
+    if (O.phase === 'countdown') {
+      if (O.t >= CD_T) setPhase('liftoff');
+    } else if (O.phase === 'liftoff') {
+      if (O.t >= LO_T) setPhase('pitchover');
+    } else if (O.phase === 'pitchover') {
+      if (O.t >= PO_T) setPhase('rise');            // 여기서 궤도 장면(지구)으로 — 2,500m · 1,600m 전진한 자리
     } else if (O.phase === 'rise') {
       var u = clamp01(O.t / RISE_T);
-      O.alt = WORLD_TOP + (ORBIT_ALT - WORLD_TOP) * ease(u);
+      O.alt = TURN_TOP + (ORBIT_ALT - TURN_TOP) * ease(u);
       O.theta = 0;
       if (O.t >= RISE_T) { O.alt = ORBIT_ALT; setPhase('cruise'); }
     } else if (O.phase === 'cruise') {
@@ -620,25 +730,15 @@
       if (O.theta >= PI2) { O.theta = PI2; O.laps++; setPhase('descent'); }
     } else if (O.phase === 'descent') {
       var ud = clamp01(O.t / DESCENT_T);
-      O.alt = ORBIT_ALT + (WORLD_TOP - ORBIT_ALT) * ease(ud);
+      O.alt = ORBIT_ALT + (TURN_TOP - ORBIT_ALT) * ease(ud);
       O.theta = PI2;
-      if (O.t >= DESCENT_T) { O.alt = WORLD_TOP; setPhase('landing'); }
-    } else if (O.phase === 'landing') {
-      if (O.t >= LANDING_T) { setPhase('done'); if (O.opts && O.opts.onDone) O.opts.onDone(); }
+      if (O.t >= DESCENT_T) { O.alt = TURN_TOP; setPhase('fall'); }   // 다시 마을 장면으로 — 중력 턴 역순 귀환
+    } else if (O.phase === 'fall') {
+      if (O.t >= FALL_T) setPhase('touch');
+    } else if (O.phase === 'touch') {
+      if (O.t >= TOUCH_T) { setPhase('done'); if (O.opts && O.opts.onDone) O.opts.onDone(); }
     }
     O.progress = progressNow();
-  }
-
-  function worldShipPos() {
-    var y = PAD_Y;
-    if (O.phase === 'ascent') { var u = clamp01(O.t / ASCENT_T); y = PAD_Y + (WORLD_TOP - PAD_Y) * Math.pow(u, 2.1); }
-    else if (O.phase === 'landing') { var u2 = ease(clamp01(O.t / LANDING_T)); y = WORLD_TOP + (PAD_Y - WORLD_TOP) * u2; }
-    return V3(PAD_X, y, PAD_Z);
-  }
-  function worldFlame() {
-    if (O.phase === 'ascent') { var u = O.t / ASCENT_T; return u < 0.07 ? Math.min(1, u / 0.04) : 1; }
-    if (O.phase === 'landing') { var u2 = O.t / LANDING_T; return u2 < 0.8 ? 1 : Math.max(0, (1 - u2) / 0.2); }
-    return 0;
   }
   function orbitFlame() {
     if (O.phase === 'rise') return O.t < RISE_T * 0.55 ? 1 - (O.t / (RISE_T * 0.55)) * 0.8 : 0;
@@ -647,7 +747,7 @@
   }
   function hazeAt(alt) {
     if (alt >= 150000) return 0;
-    return Math.min(1, Math.exp(-Math.max(0, alt - WORLD_TOP) / 9000));
+    return Math.min(1, Math.exp(-Math.max(0, alt - TURN_TOP) / 9000));
   }
 
   // ── 10. 카메라·장면 배치 (매 프레임) ────────────────────────────────────────
@@ -665,18 +765,33 @@
       cam.fov = fov; cam.near = near; cam.far = far; cam.updateProjectionMatrix();
     }
   }
+  // v5.9.16 — 고도에 따라 하늘을 부드럽게: 파랑(지상) → 짙은 남색 → 검정 별밤. M.dome 셰이더가 낮↔우주 텍스처를 섞는다.
   function worldSky(camY) {
-    var hi = Math.max(0, Math.min(1, (camY - 650) / 650));
-    if (M.setSkyMode) M.setSkyMode(hi > 0.5);
+    var u = clamp01((camY - SKY_LO) / (SKY_HI - SKY_LO));
+    var e = ease(u);
+    if (G.skyMix && M.dome) {
+      if (M.dome.material !== G.skyMix) M.dome.material = G.skyMix;
+      G.skyMix.uniforms.skyK.value = e;
+    } else if (M.setSkyMode) {
+      M.setSkyMode(u > 0.5);
+    }
     var fog = M.scene && M.scene.fog;
     if (fog) {
-      var near = Math.max(460, camY * 1.3);
-      var far = Math.max(1400, 2200 + camY * 4.2);
-      var dNear = Math.max(600, camY * 0.45), dFar = camY * 1.6 + 1500;
-      fog.near = near + (dNear - near) * hi;
-      fog.far = far + (dFar - far) * hi;
-      fog.color.setRGB(0.749 + (0.075 - 0.749) * hi, 0.894 + (0.153 - 0.894) * hi, 1.0 + (0.306 - 1.0) * hi);
+      var fr, fg, fb;
+      if (u < 0.5) { var k1 = ease(u / 0.5); fr = lerp(0.749, 0.070, k1); fg = lerp(0.894, 0.150, k1); fb = lerp(1.0, 0.360, k1); }
+      else { var k2 = ease((u - 0.5) / 0.5); fr = lerp(0.070, 0.016, k2); fg = lerp(0.150, 0.026, k2); fb = lerp(0.360, 0.060, k2); }
+      fog.color.setRGB(fr, fg, fb);
+      fog.near = Math.max(460, camY * 0.42);
+      fog.far = Math.max(1400, 1500 + camY * 2.4);
     }
+  }
+  /** 마을 하늘로 되돌린다 — 궤도 비행을 끝내거나 떠날 때. */
+  function restoreSky() {
+    if (G.skyMix && M.dome) {
+      G.skyMix.uniforms.skyK.value = 0;
+      if (G.domeMat && M.dome.material === G.skyMix) { M.dome.material = G.domeMat; G.domeMat.needsUpdate = true; }
+    }
+    if (M.setSkyMode) M.setSkyMode(false);
   }
 
   function camera(cam) {
@@ -689,10 +804,10 @@
       var th = O.theta, alt = O.alt;
       var up = radialAt(th), fwd = forwardAt(th), right = vcross(fwd, up);
       var P = orbitPoint(th, alt);                 // 로켓 — 지구 중심 기준 ECEF (f64 · m)
-      // 자세: 상승(수직) → 순항(진행 방향) → 하강(수직)
+      // 자세: 상승(중력 턴 62°에서 시작해 서서히 눕는다) → 순항(진행 방향) → 하강(다시 62°로 선다)
       var tilt = 0;
-      if (O.phase === 'rise') tilt = (Math.PI / 2) * (1 - ease(clamp01(O.t / (RISE_T * 0.62))));
-      else if (O.phase === 'descent') tilt = (Math.PI / 2) * ease(clamp01(((O.t / DESCENT_T) - 0.5) / 0.5));
+      if (O.phase === 'rise') tilt = TILT_MAX * (1 - ease(clamp01(O.t / (RISE_T * 0.62))));
+      else if (O.phase === 'descent') tilt = TILT_MAX * ease(clamp01(((O.t / DESCENT_T) - 0.5) / 0.5));
       var sa2 = Math.sin(tilt), ca2 = Math.cos(tilt);
       var nose = vnorm(V3(up.x * sa2 + fwd.x * ca2, up.y * sa2 + fwd.y * ca2, up.z * sa2 + fwd.z * ca2));
       var dorsal = vnorm(vcross(right, nose));
@@ -706,7 +821,7 @@
         C = vadd(P, dir, O.chaseDist);
       } else {
         // 1인칭 창밖 — 로켓 앞유리(뱃머리 바로 앞)에서 본다: 기체가 시야를 가리지 않는다
-        C = vadd(vadd(P, nose, 57), dorsal, 2.4);
+        C = vadd(vadd(P, nose, SHIP_LEN + 2), dorsal, 2.4);
       }
       // ── Floating Origin: 카메라 기준 상대 f64 차분 → f32 ──
       G.root.position.set(-C.x, -C.y, -C.z);
@@ -739,7 +854,7 @@
       cam.position.set(0, 0, 0);
       cam.up.set(up.x, up.y, up.z);
       if (O.view === 'chase') {
-        cam.lookAt(spx, spy, spz);
+        cam.lookAt(spx + nose.x * 24, spy + nose.y * 24, spz + nose.z * 24);   // v5.9.16 — 기체 중심(꼬리 0 → 57m)을 본다
         setLens(cam, 52, 1.0, 3.0e7);
       } else {
         var cy = Math.cos(O.yaw), sy = Math.sin(O.yaw), cp = Math.cos(O.pitch), spp = Math.sin(O.pitch);
@@ -749,39 +864,116 @@
       }
       O.dbg = { camEcef: [C.x, C.y, C.z], shipRel: [spx, spy, spz], earthRel: [-C.x, -C.y, -C.z], alt: alt, thetaDeg: th * R2D };
     } else {
-      // ── 마을 구간: 발사대 상승(ascent) · 발사대 착륙(landing) · 완주 대기(done) ──
-      var sph = worldShipPos();
-      G.ship.position.set(sph.x, sph.y, sph.z);
-      G.ship.quaternion.identity();
-      G.ship.visible = O.phase !== 'done';
-      setFlame(G.ship, G.flame, G.flameCore, worldFlame(), O.clock);
-      var baseAz = Math.atan2(55, 84);
-      var waz = baseAz + O.yaw, wel = Math.max(-0.05, Math.min(1.1, 0.24 - O.pitch * 0.5));
-      var r = 118;
-      var wx = sph.x + Math.sin(waz) * Math.cos(wel) * r, wy = sph.y + Math.sin(wel) * r + 6, wz = sph.z + Math.cos(waz) * Math.cos(wel) * r;
-      cam.position.set(wx, wy, wz);
-      cam.up.set(0, 1, 0);
-      cam.lookAt(sph.x, sph.y + 22, sph.z);
-      setLens(cam, 62, 0.3, 9000);
+      // ── 세계 구간 (v5.9.16): 점화 카운트다운 · 수직 이륙 · 중력 턴 · 재진입 · 착륙 · 주차 ──
+      var wp = worldPose(O.phase, O.t);
+      var ct2 = Math.cos(wp.tilt), st2 = Math.sin(wp.tilt);
+      var nx = HX * st2, ny = ct2, nz = HZ * st2;              // 로켓 노즈(+Y 로컬)
+      var dxx = -HX * ct2, dyy = st2, dzz = -HZ * ct2;         // 등면(+Z 로컬) — 수직일 때 뒤쪽, 누우면 위쪽
+      G.ship.position.set(wp.x, wp.y, wp.z);
+      _vx.set(SX, 0, SZ); _vy.set(nx, ny, nz); _vz.set(dxx, dyy, dzz);
+      _m4.makeBasis(_vx, _vy, _vz);
+      G.ship.quaternion.setFromRotationMatrix(_m4);
+      G.ship.visible = true;
+      setFlame(G.ship, G.flame, G.flameCore, wp.throttle, O.clock);
+      var camY;
+      if (O.view === 'chase') {
+        // 3인칭 관람 — 비행 방향 뒤·위에서 로켓을 따라간다(드래그로 방위·고도 회전)
+        var waz = O.chaseAz, wel = Math.max(-0.35, Math.min(1.2, O.chaseEl));
+        var wce = Math.cos(wel), wse = Math.sin(wel), wca = Math.cos(waz), wsa = Math.sin(waz);
+        var wdist = 92 + Math.max(0, wp.y - 60) * 0.034;
+        var wcx = wp.x + (-HX * wca * wce + SX * wsa * wce) * wdist;
+        var wcy = wp.y + 22 + wse * wdist;
+        var wcz = wp.z + (-HZ * wca * wce + SZ * wsa * wce) * wdist;
+        if (wcy < 4) wcy = 4;
+        cam.position.set(wcx, wcy, wcz);
+        cam.up.set(0, 1, 0);
+        cam.lookAt(wp.x + nx * 25, wp.y + ny * 25 + 4, wp.z + nz * 25);
+        setLens(cam, 54, 0.5, 22000);
+        camY = wcy;
+      } else {
+        // 1인칭 창밖 — 로켓 꼬리끝 바로 앞에서 보며, 시선은 세계 수평선 기준(진행 방향 ±yaw · 상하 elev = 0.18 + pitch)
+        //  수직 이륙 중에도 하늘만 보지 않고 발사장 너머 마을을 내려다보듯 — 궤도 장면의 창밖 시점과도 이어진다(기본 elev −0.24rad).
+        var off = SHIP_LEN + 2.0;
+        var rcx = wp.x + nx * off + dxx * 2.6, rcy = wp.y + ny * off + dyy * 2.6, rcz = wp.z + nz * off + dzz * 2.6;
+        var cwy = Math.cos(O.yaw), swy = Math.sin(O.yaw);
+        var elev = Math.max(-1.1, Math.min(1.15, -0.08 + O.pitch));
+        var cev = Math.cos(elev), sev = Math.sin(elev);
+        var dxh = HX * cwy - SX * swy, dzh = HZ * cwy - SZ * swy;
+        cam.position.set(rcx, rcy, rcz);
+        cam.up.set(0, 1, 0);
+        cam.lookAt(rcx + dxh * cev, rcy + sev, rcz + dzh * cev);
+        setLens(cam, 62, 0.5, 22000);
+        camY = rcy;
+      }
       if (M.dome) M.dome.position.copy(cam.position);
       if (M.skyStars && M.skyStars.group) M.skyStars.group.position.copy(cam.position);
-      worldSky(wy);
+      worldSky(camY);
+      O.dbg = { world: [wp.x, wp.y, wp.z], tilt: wp.tilt, camY: camY };
     }
   }
 
+  // 순수 WebAudio 연료 — 궤도 비행 전용 로켓의 점화·이륙·착륙 굉음(audio-plan 이 부른다)
+  function audioSource() {
+    if (!O.active || inOrbit()) return null;
+    var wp = worldPose(O.phase, O.t);
+    if (wp.throttle < 0.02) return null;
+    return { id: 'orbitRocket', kind: 'rocket', x: wp.x, y: wp.y + 20, z: wp.z, speed: wp.throttle, ride: O.view === 'ride' };
+  }
+
   // ── 11. 매 프레임 ────────────────────────────────────────────────────────────
+  function smokePower() {
+    if (O.phase === 'countdown') return Math.max(0, (O.t - 1.2) / (CD_T - 1.2)) * 0.8;
+    if (O.phase === 'liftoff') return Math.max(0.35, 1 - (O.t / LO_T) * 0.65);
+    if (O.phase === 'pitchover') return Math.max(0, 0.35 * (1 - O.t / 1.8));
+    if (O.phase === 'touch') return O.t > TOUCH_T * 0.5 ? ease(clamp01((O.t / TOUCH_T - 0.5) / 0.5)) * 0.9 : 0;
+    if (O.phase === 'done') return Math.max(0, 0.9 * (1 - O.t / 1.8));
+    return 0;
+  }
+  function updateSmoke() {
+    if (!G.smoke) return;
+    var p = O.active ? smokePower() : 0;
+    G.smoke.visible = p > 0.02;
+    var burstOn = false, bth = 0;
+    if (O.active) {
+      if (O.phase === 'liftoff' && O.t < 2.6) { burstOn = true; bth = Math.max(0, 1 - O.t / 2.6); }
+      else if (O.phase === 'touch' && O.t > TOUCH_T - 1.5) { burstOn = true; bth = clamp01(1 - (TOUCH_T - O.t) / 1.5); }
+      else if (O.phase === 'countdown' && O.t > CD_T - 0.7) { burstOn = true; bth = (O.t - (CD_T - 0.7)) / 0.7 * 0.8; }
+    }
+    if (G.burst) {
+      G.burst.visible = burstOn;
+      if (burstOn) {
+        var bs = 11 + bth * 10 + 0.5 * Math.sin(O.clock * 37);
+        G.burst.position.set(PAD_X, 1.2, PAD_Z);
+        G.burst.scale.set(bs, bs * .5, bs);
+        G.burst.material.opacity = .28 + bth * .28;
+      }
+    }
+    if (!G.smoke.visible) return;
+    if (G.smokeMats) { G.smokeMats[0].opacity = 0.62 * p; G.smokeMats[1].opacity = 0.48 * p; }
+    for (var i = 0; i < G.puffs.length; i++) {
+      var pf = G.puffs[i];
+      var prog = (O.clock * 0.24 + pf.ph) % 1;
+      var rad = pf.r0 * (0.6 + prog * 1.55) * (0.5 + p * 0.85);
+      pf.m.position.set(PAD_X + Math.sin(pf.a) * rad * 1.25, 1.0 + prog * (7 + pf.up) * p + pf.up * 0.4, PAD_Z + Math.cos(pf.a) * rad * 1.25);
+      var sc = (1.7 + prog * 4.4) * (0.5 + p * 0.85);
+      pf.m.scale.set(sc, sc * 0.82, sc);
+      pf.m.visible = prog < 0.93;
+    }
+  }
   function tick(dt, now) {
+    if (M.scene) ensureShip();       // v5.9.16 — 전용 발사대 위에 상시 서 있는 궤도 로켓(첫 프레임에 1번)
     if (!O.active) return;
     advance(dt);
+    updateSmoke();
     updateHud();
   }
 
   // ── 12. 조작 ─────────────────────────────────────────────────────────────────
   function drag(dx, dy) {
     if (!O.active) return;
-    if (O.view === 'chase' && inOrbit()) {
+    if (O.view === 'chase') {                       // 3인칭 관람 — 궤도든 세계 구간이든 방위·고도 회전
       O.chaseAz -= dx * 0.005;
-      O.chaseEl = Math.max(-0.75, Math.min(1.2, O.chaseEl + dy * 0.004));
+      O.chaseEl = Math.max(-0.35, Math.min(1.2, O.chaseEl + dy * 0.004));
     } else {
       O.yaw += dx * 0.007;
       O.pitch = Math.max(-1.15, Math.min(0.7, O.pitch - dy * 0.004));
@@ -830,8 +1022,16 @@
   function hudNote() {
     var p = Math.round(O.progress * 100);
     var km = Math.round(O.progress * (LAP_M / 1000));
-    if (O.phase === 'ascent') return '🚀 발사 — 로켓 마을 발사대에서 상승 중 · 고도 ' + Math.round(worldShipPos().y).toLocaleString() + 'm';
-    if (O.phase === 'rise') return '🌍 대기권 탈출 — 1,800m 우주 돔 위 · 고도 ' + Math.round(O.alt).toLocaleString() + 'm → 400km 궤도';
+    if (O.phase === 'countdown') {
+      var n = Math.max(1, Math.ceil(CD_T - O.t));
+      return O.t > 1.3 ? '🔥 점화! 발사대 고정 해제 — ' + n + '…' : '🚀 전용 궤도 발사장 · 점화 카운트다운 ' + n + '…';
+    }
+    if (O.phase === 'liftoff') return '🚀 수직 이륙 — 전용 궤도 발사대에서 상승 중 · 고도 ' + Math.round(worldPose('liftoff', O.t).y).toLocaleString() + 'm';
+    if (O.phase === 'pitchover') {
+      var wp = worldPose('pitchover', O.t);
+      return '🛫 중력 턴 — 기울며 가속 중 · 고도 ' + Math.round(wp.y).toLocaleString() + 'm · 기울기 ' + Math.round(wp.tilt * R2D) + '°';
+    }
+    if (O.phase === 'rise') return '🌍 대기권 탈출 — 고도 ' + Math.round(O.alt).toLocaleString() + 'm → 400km 궤도';
     if (O.phase === 'cruise') {
       var ll = latLonOf(orbitPoint(O.theta, ORBIT_ALT));
       var sp = SPEEDS[O.speedIdx];
@@ -841,8 +1041,9 @@
         + Math.abs(ll.lon).toFixed(1) + '°' + (ll.lon >= 0 ? 'E' : 'W') + ' · 남은 ' + remain + '초';
     }
     if (O.phase === 'descent') return '🛬 궤도 하강 — 한반도 상공 · 고도 ' + Math.round(O.alt).toLocaleString() + 'm';
-    if (O.phase === 'landing') return '🚀 발사대로 귀환 중 — 고도 ' + Math.round(worldShipPos().y).toLocaleString() + 'm';
-    return '지구 한 바퀴 40,075km 완주! 발사대에 무사히 돌아왔어요.';
+    if (O.phase === 'fall') return '🛬 재진입 — 전용 궤도 발사장으로 접근 중 · 고도 ' + Math.round(worldPose('fall', O.t).y).toLocaleString() + 'm';
+    if (O.phase === 'touch') return '🚀 착륙 — 전용 궤도 발사대 · 고도 ' + Math.round(worldPose('touch', O.t).y).toLocaleString() + 'm';
+    return '지구 한 바퀴 40,075km 완주! 전용 궤도 발사대에 무사히 돌아왔어요.';
   }
   function updateHud() {
     if (!hud) return;
@@ -868,7 +1069,7 @@
 
   // ── 14. 시작·정지·점프 ───────────────────────────────────────────────────────
   function resetJourney() {
-    O.phase = 'ascent'; O.t = 0; O.theta = 0; O.alt = WORLD_TOP; O.progress = 0; O.laps = 0;
+    O.phase = 'countdown'; O.t = 0; O.theta = 0; O.alt = 0; O.progress = 0; O.laps = 0;
     O.yaw = 0; O.pitch = -0.16; O.chaseAz = 0; O.chaseEl = 0.20; O.wipe = 0; O.freeze = false;
     O.lastHud = -9; O.dbg = null;
   }
@@ -879,15 +1080,14 @@
     O.active = true;
     O.view = O.view === 'chase' ? 'chase' : 'ride';
     resetJourney();
-    if (G.ship) G.ship.visible = true;
-    setScene(false);          // 먼저 마을에서 발사(ascent) — rise 에서 궤도 장면으로
+    setScene(false);          // 마을 장면 — 전용 궤도 발사대에서 점화·이륙한다
+    updateSmoke();
     updateHud();
     return true;
   }
   function restart() {
     if (!O.active) { start(O.opts); return; }
     resetJourney();
-    if (G.ship) G.ship.visible = true;
     updateHud();
   }
   function stop() {
@@ -895,9 +1095,8 @@
     O.active = false;
     O.phase = 'idle'; O.t = 0; O.freeze = false;
     setScene(false);
-    if (G.ship) G.ship.visible = false;
-    if (G.flame) G.flame.visible = false;
-    if (G.flameCore) G.flameCore.visible = false;
+    restoreSky();
+    parkShip();               // 로켓은 전용 발사대에 다시 서 있다 — 평소에도 보인다
     if (hud) hud.style.display = 'none';
     if (wipeEl) wipeEl.style.opacity = '0';
   }
@@ -911,10 +1110,10 @@
     o = o || {};
     if (!O.active) start();
     O.freeze = o.freeze !== false;      // 기본: 그 자세로 멈춰 선다
-    if (o.phase) O.phase = o.phase;
-    if (o.thetaDeg !== undefined) O.theta = o.thetaDeg * D2R;
-    else if (o.theta !== undefined) O.theta = o.theta;
+    if (o.phase) { O.phase = o.phase; O.t = 0; }
     if (O.phase === 'cruise') {
+      if (o.thetaDeg !== undefined) O.theta = o.thetaDeg * D2R;
+      else if (o.theta !== undefined) O.theta = o.theta;
       if (o.thetaDeg === undefined && o.theta === undefined) O.theta = O.theta || 0;
       O.alt = o.alt !== undefined ? o.alt : ORBIT_ALT;
       O.progress = clamp01(O.theta / PI2);
@@ -922,10 +1121,11 @@
       O.t = o.t !== undefined ? o.t : 0;
       var u = clamp01(O.t / (O.phase === 'rise' ? RISE_T : DESCENT_T));
       var e = ease(u);
-      O.alt = O.phase === 'rise' ? WORLD_TOP + (ORBIT_ALT - WORLD_TOP) * e : ORBIT_ALT + (WORLD_TOP - ORBIT_ALT) * e;
+      O.alt = O.phase === 'rise' ? TURN_TOP + (ORBIT_ALT - TURN_TOP) * e : ORBIT_ALT + (TURN_TOP - ORBIT_ALT) * e;
+      O.theta = O.phase === 'rise' ? 0 : PI2;
       O.progress = O.phase === 'rise' ? 0 : 1;
-    } else if (O.phase === 'ascent' || O.phase === 'landing') {
-      O.t = o.t !== undefined ? o.t : 0;
+    } else {
+      O.t = o.t !== undefined ? o.t : 0;   // countdown · liftoff · pitchover · fall · touch · done
     }
     if (o.view) O.view = o.view;
     if (o.yaw !== undefined) O.yaw = o.yaw;
@@ -936,6 +1136,7 @@
     if (o.speedIdx !== undefined) O.speedIdx = o.speedIdx;
     if (o.alt !== undefined && O.phase === 'cruise') O.alt = o.alt;
     O.wipe = 0; O.lastHud = -9;
+    updateSmoke();
     updateHud();
     return state();
   }
@@ -952,8 +1153,11 @@
     if (inOrbit()) {
       var ll = latLonOf(orbitPoint(O.theta, O.alt));
       s.lat = ll.lat; s.lon = ll.lon;
+    } else {
+      var wp = worldPose(O.phase, O.t);
+      s.wx = wp.x; s.wy = wp.y; s.wz = wp.z; s.tilt = wp.tilt; s.throttle = wp.throttle;
     }
-    if (O.dbg) { s.camEcef = O.dbg.camEcef; s.shipRel = O.dbg.shipRel; s.earthRel = O.dbg.earthRel; }
+    if (O.dbg) { s.camEcef = O.dbg.camEcef; s.shipRel = O.dbg.shipRel; s.earthRel = O.dbg.earthRel; if (O.dbg.world) { s.world = O.dbg.world; s.camY = O.dbg.camY; } }
     return s;
   }
 
@@ -961,10 +1165,13 @@
     start: start, stop: stop, exit: exit, restart: restart,
     active: function () { return O.active; },
     tick: tick, camera: camera, drag: drag,
-    jump: jump, state: state,
+    jump: jump, state: state, worldPose: worldPose, audioSource: audioSource,
+    padGroup: function () { return (!O.active && G.ship) ? G.ship : null; },
+    ship: function () { return G.ship || null; },
     setSpeed: function (i) { O.speedIdx = Math.max(0, Math.min(SPEEDS.length - 1, i | 0)); O.lastHud = -9; updateHud(); },
     toggleView: function () { onHudButton('view'); },
-    constants: { R_EARTH: R_EARTH, ORBIT_ALT: ORBIT_ALT, LAP_M: LAP_M, LAP_SEC: LAP_SEC, SPEEDS: SPEEDS, KOREA: KOREA, SUN_GEO: SUN_GEO, WORLD_TOP: WORLD_TOP },
+    constants: { R_EARTH: R_EARTH, ORBIT_ALT: ORBIT_ALT, LAP_M: LAP_M, LAP_SEC: LAP_SEC, SPEEDS: SPEEDS, KOREA: KOREA, SUN_GEO: SUN_GEO, TURN_TOP: TURN_TOP, TILT_MAX: TILT_MAX },
+    timeline: { CD_T: CD_T, LO_T: LO_T, PO_T: PO_T, RISE_T: RISE_T, DESCENT_T: DESCENT_T, FALL_T: FALL_T, TOUCH_T: TOUCH_T, LIFT_ALT: LIFT_ALT, TURN_D: TURN_D, TURN_TOP: TURN_TOP, TILT_MAX: TILT_MAX, PAD: [PAD_X, PAD_Z], REST_Y: PAD_Y, SHIP_LEN: SHIP_LEN, SKY_LO: SKY_LO, SKY_HI: SKY_HI, HEADING: [HX, HZ] },
     geo: { unit: geoUnit, pos: geoPos, latLon: latLonOf, orbitPoint: orbitPoint, radialAt: radialAt, forwardAt: forwardAt }
   };
 })(window.MV, window.THREE);

@@ -48,6 +48,131 @@
   const PHASES = ['idle', 'countdown', 'ignition', 'ascent', 'space', 'descent', 'landing', 'done'];
 
   // ═══════════════════════════════════════════════════════════════════════════
+  // v5.9.16 — 🌍 전용 궤도 발사장(궤도 발사대): 메카질라 타워(1280,-168) ↔ 하늘공항 활주로(x 1370..1392) 사이 빈터.
+  //   · 콘크리트 발사 패드 (1320,-162 · r 16.5) · 화염 덕트(남쪽 z −152..−126) · 전용 급유·탑승 타워 (1320,-188 · 62m,
+  //     보도교·급유 암 포함) · 액체 연료 탱크 2기(구형 1299,-138 · 원통 1299,-152)+배관 · 소형 관제 부스 (1338,-126)
+  //     · `🌍 궤도 발사장` 표지판 (1320,-112).
+  //   · 겹침 0: 활주로 서쪽 가장자리 1370(여유 28m+) · 메카질라 기단(1280±5.4 · 여유 25m+) · 에코 헥사 원(r 106 · 여유 40m+)
+  //     · 흰 보행로(x ≤ 1232 · 여유 60m+) · 기존 발사대·착륙장·태양광 판(z ≤ −224) · 순환열차 선로(z ≤ −306).
+  //   · 「궤도 비행 전용 로켓」은 orbit.js 가 이 발사대 위에 항상 세워 두고, 클릭(피킹)하면 🌍 궤도 비행에 탑승한다.
+  // ═══════════════════════════════════════════════════════════════════════════
+  const OS = {
+    PAD: [1320, -162], PAD_R: 16.5, MOUNT_Y: 1.6,
+    TOWER: [1320, -188], TOWER_H: 62,
+    TRENCH: [1320, -139, 9, 26],
+    TANK_A: [1299, -138, 4.4], TANK_B: [1299, -152, 3.1, 11],
+    BOOTH: [1338, -126, 7, 3.6, 5], SIGN: [1320, -112],
+    APRON: [1292, 1349, -206, -104],
+    EXCLUDE: [1288, -246, 1352, -98]
+  };
+  R.ORBIT_SITE = OS; M.orbitSite = OS;   // orbit.js 가 발사대 좌표를 읽는다(로켓 정지 높이 = MOUNT_Y + 0.1)
+
+  // ── v5.9.16 🌍 전용 궤도 발사장 정적 시설 → zoneA(기존 발사대와 같은 굽기 덩어리, 추가 드로우콜 0) ──
+  function buildOrbitSite(zone) {
+    const [px, pz] = OS.PAD, PR = OS.PAD_R, CONC_L = 0xc9cdd2, CONC_D = 0x8e97a0, STEEL_D = 0x4b5560, STEEL_L = 0x95a1ad, BLU = 0x2b63b8, CYAN = 0x8fd6ff;
+    // 0) 콘크리트 발사장 슬래브 — 윗면 y 0.10 (잔디 판 y 0.01 위 — 겹침 없음, 3D 상자라 Z-fighting 없음)
+    const [ax0, ax1, az0, az1] = OS.APRON;
+    box(zone, ax1 - ax0, .1, az1 - az0, 0x9aa3ac, (ax0 + ax1) / 2, .05, (az0 + az1) / 2, { shadow: false });
+    // 슬래브 바깥 테두리 — 밝은 콘크리트 연석 4줄 + 노란 안전선(y 0.14 · 양수 polygonOffset [1,1])
+    box(zone, ax1 - ax0, .16, .7, 0xd5d8db, (ax0 + ax1) / 2, .08, az0 + .35, { shadow: false });
+    box(zone, ax1 - ax0, .16, .7, 0xd5d8db, (ax0 + ax1) / 2, .08, az1 - .35, { shadow: false });
+    box(zone, .7, .16, az1 - az0, 0xd5d8db, ax0 + .35, .08, (az0 + az1) / 2, { shadow: false });
+    box(zone, .7, .16, az1 - az0, 0xd5d8db, ax1 - .35, .08, (az0 + az1) / 2, { shadow: false });
+    for (const s of [-1, 1]) {
+      box(zone, 3.6, .05, .42, 0xf2c94c, px + s * 9.6, .13, pz, { ry: Math.PI / 2, shadow: false, polyOffset: [1, 1] });
+    }
+    // 1) 콘크리트 발사 패드 — 2겹 원판(짙은 테두리 + 밝은 윗판) · 금빛 링 · 흰 방사선 8 · 발사 받침대·클램프 4
+    cyl(zone, PR, PR + .35, .5, CONC_D, px, .25, pz, { seg: 56 });
+    cyl(zone, PR - 1.1, PR - .9, .62, 0xd5d8db, px, .31, pz, { seg: 56 });
+    const oring = new T.Mesh(new T.TorusGeometry(PR - 3.1, .30, 6, 56), M.mat(GOLD));
+    oring.rotation.x = Math.PI / 2; oring.position.set(px, .66, pz); zone.add(oring);
+    for (let i = 0; i < 8; i++) {
+      const a = i * tau / 8 + Math.PI / 8;
+      box(zone, 1.7, .06, 6.2, 0xf4f1e6, px + Math.sin(a) * 9.3, .64, pz + Math.cos(a) * 9.3, { ry: a, shadow: false, polyOffset: [1, 1] });
+    }
+    box(zone, 10.5, 1.1, 10.5, 0xb7b0a2, px, 1.05, pz);
+    for (const [ox, oz] of [[-3.1, 0], [3.1, 0], [0, -3.1], [0, 3.1]]) box(zone, 1.0, 1.4, 1.0, DARK, px + ox, 2.2, pz + oz);
+    box(zone, 2.6, .18, 2.6, 0x2a323c, px, 1.69, pz, { shadow: false });   // 엔진 받침 접시 — 로켓 엔진 끝(y 1.7)이 여기 선다
+    for (const [ox, oz] of [[-2.2, -2.2], [2.2, -2.2], [-2.2, 2.2], [2.2, 2.2]]) {
+      cyl(zone, .16, .2, 2.6, 0x8c96a1, px + ox, 2.7, pz + oz, { seg: 5 });
+      box(zone, .5, .32, .5, 0xfff2b8, px + ox, 4.1, pz + oz, { shadow: false });
+    }
+    // 2) 화염 덕트(트렌치) — 남쪽으로 뻗은 배기로: 어두운 바닥 · 콘크리트 양벽 · 끝 턱 · 쇠살대 덮개
+    const [tjx, tjz, tjw, tjl] = OS.TRENCH;
+    box(zone, tjw, .34, tjl, 0x39424d, tjx, .15, tjz, { shadow: false });
+    for (const s of [-1, 1]) box(zone, .55, 1.15, tjl, 0xb9bdc2, tjx + s * (tjw / 2 + .27), .62, tjz);
+    box(zone, tjw + 1.25, 1.15, .55, 0xb9bdc2, tjx, .62, tjz + tjl / 2 + .27);
+    for (let i = 0; i < 7; i++) box(zone, tjw - 1.2, .1, .32, 0x6d7783, tjx, .52, tjz - tjl / 2 + 1.8 + i * 1.2, { shadow: false });
+    for (const s of [-1, 1]) box(zone, .3, 1.5, 3.2, 0xe0483f, tjx + s * (tjw / 2 + .27), .62, tjz + tjl / 2 - 1.5, { shadow: false });
+    // 3) 전용 급유·탑승 타워 (1320,-188) — 강철 격자 62m · 크레인 · 피뢰침 · 보도교(크루 액세스 암) · 급유 암
+    const [tx0, tz0] = OS.TOWER, TH = OS.TOWER_H, h3 = 2.6;
+    box(zone, 8.6, 1.3, 8.6, 0xb7b0a2, tx0, .65, tz0);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(zone, .62, TH, .62, 0x7b8794, tx0 + sx * h3, TH / 2 + 1.3, tz0 + sz * h3);
+    box(zone, 1.6, 1.6, 1.6, STEEL_L, tx0, 1.1, tz0);
+    const cor = (y) => [[tx0 - h3, y, tz0 - h3], [tx0 + h3, y, tz0 - h3], [tx0 + h3, y, tz0 + h3], [tx0 - h3, y, tz0 + h3]];
+    for (let y = 7.4; y + 6.4 <= TH + 1.4; y += 6.4) {
+      for (const s of [-1, 1]) { box(zone, h3 * 2 + .4, .36, .3, 0x7b8794, tx0, y, tz0 + s * h3); box(zone, .3, .36, h3 * 2 + .4, 0x7b8794, tx0 + s * h3, y, tz0); }
+      const a0 = cor(y), a1 = cor(y + 6.4);
+      for (let f = 0; f < 4; f++) { const b0 = a0[f], b1 = a0[(f + 1) % 4], c0 = a1[f], c1 = a1[(f + 1) % 4]; strut(zone, b0, c1, .2, STEEL_L); strut(zone, b1, c0, .2, STEEL_L); }
+    }
+    box(zone, 7.0, .7, 7.0, STEEL_D, tx0, TH + 1.65, tz0);
+    box(zone, 1.2, 7.5, 1.2, 0x7b8794, tx0, TH + 5.8, tz0);
+    box(zone, 10.0, .5, .6, 0x7b8794, tx0 - 3.4, TH + 9.3, tz0);
+    cyl(zone, .1, .18, 6, STEEL_L, tx0, TH + 12.4, tz0, { seg: 6 });
+    box(zone, .8, .45, .8, GOLD, tx0, TH + 15.6, tz0);
+    for (const y of [20, 40, 56]) box(zone, 5.6, .28, 5.6, STEEL_D, tx0, y, tz0);
+    // 보도교(크루 액세스 암) — 타워 남쪽 면 → 로켓 상단(연결부) y 39 · 흰 방 + 난간 · 아래 급유 암 y 20 + 호스
+    const armY = 39, armZ0 = tz0 + h3, armZ1 = pz - 5.0, armL = armZ1 - armZ0, armC = (armZ0 + armZ1) / 2;
+    box(zone, 2.2, .32, armL, 0xdfe4e8, tx0, armY, armC);
+    for (const s of [-1, 1]) box(zone, .1, .78, armL, 0xf4f7fa, tx0 + s * 1.05, armY + .55, armC, { shadow: false });
+    box(zone, 2.9, 2.7, 2.5, 0xf4f7fa, tx0, armY + 1.5, armZ1 - .6);
+    box(zone, 2.95, .95, 2.55, BLU, tx0, armY + 1.65, armZ1 - .6, { shadow: false });
+    for (let i = 0; i < 4; i++) { const zz = armZ0 + 2.2 + i * 4.0; strut(zone, [tx0 - 1.05, armY - 2.2, zz], [tx0 - 1.05, armY, zz + 1.6], .16, 0x7b8794); }
+    box(zone, .55, .55, 17.0, 0x9aa5ae, tx0, 20, tz0 + 2.6 + 8.5);
+    cyl(zone, .16, .16, 4.6, 0x56636f, tx0 + .2, 17.8, pz - 5.6, { seg: 6 });
+    // 4) 액체 연료 탱크 2기 + 배관 — 구형(1299,-138 r4.4) · 원통형(1299,-152 r3.1 h11)
+    const [sax, saz, sar] = OS.TANK_A;
+    M.sph(zone, sar, WHITE, sax, 4.2 + sar * .55, saz, { wseg: 18, hseg: 12 });
+    const sband = new T.Mesh(new T.TorusGeometry(sar * .93, .22, 6, 24), M.mat(CYAN));
+    sband.rotation.x = Math.PI / 2; sband.position.set(sax, 4.2 + sar * .55, saz); zone.add(sband);
+    for (let i = 0; i < 4; i++) { const a = i * tau / 4 + .4; cyl(zone, .18, .22, 4.4, 0x8e9aa6, sax + Math.sin(a) * sar * .72, 2.2, saz + Math.cos(a) * sar * .72, { seg: 6 }); }
+    const [sbx, sbz, sbr, sbh] = OS.TANK_B;
+    cyl(zone, sbr, sbr, sbh, 0xf1f4f7, sbx, sbh / 2 + .2, sbz, { seg: 20 });
+    M.sph(zone, sbr, 0xf1f4f7, sbx, sbh + .2, sbz, { wseg: 16, hseg: 8, sy: .42 });
+    cyl(zone, sbr + .05, sbr + .05, 1.5, BLU, sbx, sbh * .68, sbz, { seg: 20 });
+    cyl(zone, sbr * .5, sbr * .5, .55, 0x9aa5ae, sbx, sbh + .2 + sbr * .42 + .22, sbz, { seg: 12 });
+    for (let i = 0; i < 4; i++) { const a = i * tau / 4 + .2; cyl(zone, .12, .14, 1.7, 0x8e9aa6, sbx + Math.sin(a) * sbr * .7, .85, sbz + Math.cos(a) * sbr * .7, { seg: 5 }); }
+    function pipe(x0, z0, x1, z1, y, w, h, color) {
+      const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
+      box(zone, w, h, len, color, (x0 + x1) / 2, y, (z0 + z1) / 2, { ry: Math.atan2(dx, dz), shadow: false });
+    }
+    pipe(sax, saz - sar + .2, sax, sbz + sbr - .2, .42, .55, .42, 0x9aa5ae);                // 탱크 A ↔ B
+    pipe(sax, saz, px - 7.6, pz + 12.4, .34, .7, .34, 0x9aa5ae);                           // 탱크 A → 발사대 서남 가장자리
+    pipe(sbx + sbr - .2, sbz, px - 8.2, pz + 6.4, .30, .6, .30, 0x8794a0);                 // 탱크 B → 발사대 서쪽 가장자리
+    cyl(zone, .5, .5, .9, 0x8e9aa6, px - 8.2, .55, pz + 6.4, { seg: 10 });
+    // 5) 소형 관제 부스 (1338,-126) — 7×3.6×5 흰 상자 + 통유리 띠 + 파랑 처마 + 안테나 접시
+    const [bx0, bz0, bw, bh0, bd] = OS.BOOTH;
+    box(zone, bw + 1.0, .3, bd + 1.0, 0x8e97a0, bx0, .2, bz0);
+    rbox(zone, bw, bh0, bd, .45, 0xf1f4f6, bx0, bh0 / 2 + .35, bz0);
+    box(zone, bw + .04, 1.05, bd + .04, 0x86cfe8, bx0, bh0 * .62 + .35, bz0, { shadow: false });
+    box(zone, bw + .5, .3, bd + .5, BLU, bx0, bh0 + .5, bz0);
+    box(zone, 1.5, 2.1, .12, 0x2f5d86, bx0 - 1.4, 1.45, bz0 + bd / 2 + .04, { shadow: false });
+    cyl(zone, .12, .16, 3.2, 0x8e9aa6, bx0 + 2.2, bh0 + 2.1, bz0 - 1.4, { seg: 6 });
+    const dish = M.sph(zone, 1.15, 0xf4f7fa, bx0 + 2.2, bh0 + 3.9, bz0 - 1.4, { wseg: 12, hseg: 8 });
+    dish.scale.set(1, .45, 1); dish.rotation.x = -.6;
+    // 6) 🌍 궤도 발사장 표지판 (1320,-112) — 기둥 2 · 파랑 널판 + 글자판
+    const [sgx, sgz] = OS.SIGN;
+    for (const s of [-1, 1]) cyl(zone, .2, .26, 5.4, DARK, sgx + s * 5.2, 2.7, sgz, { seg: 6 });
+    box(zone, 11.6, .35, .5, BLU, sgx, 5.65, sgz);
+    M.textPlane(zone, ['🌍 궤도 발사장'], 11.0, sgx, 4.5, sgz + .08, { color: '#fff', bg: '#123248', px: 92 });
+    // 7) 발사장 조명탑 4 (발사대 밖 네 모서리 · 8m)
+    for (const [ox, oz] of [[-20, -14], [20, -14], [20, 14], [-20, 14]]) {
+      cyl(zone, .22, .3, 8, 0x6f7b88, px + ox, 4, pz + oz, { seg: 6 });
+      box(zone, .85, .5, .85, 0xfff2b8, px + ox, 8.2, pz + oz, { shadow: false });
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
   // v5.9.9 — 🚀 스타쉽(Starship 상단) + 슈퍼헤비(Super Heavy 부스터) + 메카질라 캐치 타워
   //   & 🛸 에코 헥사 궤도 거주지 — 2기가 60초씩 엇갈려 도는 120초 연속 사이클.
   //   · 항상 1기는 우주 거주지 도킹 패드에 머물고, 다른 1기는 발사→2단 분리→부스터 젓가락 캐치
@@ -2870,6 +2995,8 @@
       M.textPlane(zoneA, ['로켓 마을 · Rocket Village', '🌿 에코 헥사 콜로니'], 16, 1118, 5.6, -70, { color: '#fff', bg: '#123248', px: 92 });
       cyl(zoneA, .22, .3, 5.6, DARK, 1110, 2.8, -70, { seg: 6 });
       cyl(zoneA, .22, .3, 5.6, DARK, 1126, 2.8, -70, { seg: 6 });
+      // v5.9.16 — 🌍 전용 궤도 발사장(콘크리트 패드·화염 덕트·급유·탑승 타워·탱크 2기·관제 부스·표지판) — 같은 zoneA 에 굽는다
+      buildOrbitSite(zoneA);
     })();
     M.bakeStatic(zoneA, []);
 
@@ -3126,6 +3253,7 @@
       function rnd() { seed[0] = (seed[0] * 16807) % 2147483647; return seed[0] / 2147483647; }
       const blocked = (x, z) => {
         if (Math.hypot(x - R.LAUNCH[0], z - R.LAUNCH[1]) < 24) return true;
+        if (x > OS.EXCLUDE[0] && x < OS.EXCLUDE[2] && z > OS.EXCLUDE[1] && z < OS.EXCLUDE[3]) return true;   // v5.9.16 🌍 전용 궤도 발사장 터
         if (Math.hypot(x - R.LANDING[0], z - R.LANDING[1]) < 21) return true;
         if (Math.hypot(x - R.VILLAGE_CX, z - R.VILLAGE_CZ) < 106) return true; // v5.8.2 에코 헥사 콜로니 전체(순환 산책로·온실)
         if (Math.hypot(x - R.GONDOLA_FROM[0], z - R.GONDOLA_FROM[1]) < 13.5) return true; // v5.9.3 정상 곤돌라 아래 승강장

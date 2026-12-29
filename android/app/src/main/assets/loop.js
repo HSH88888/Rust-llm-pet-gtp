@@ -102,9 +102,11 @@
     }
   }
   // v5.9.14 — 🌍 궤도 비행(지구 한 바퀴): 발사대 → 1,800m 우주 돔 → 400km 궤도 한 바퀴 → 발사대 귀환.
+  // v5.9.16 — 전용 궤도 발사장(전용 로켓)에서 점화·수직 이륙 → 중력 턴 → 400km 궤도 한 바퀴 → 발사대 복귀.
   function boardOrbit(cam){
     if(rocketRide<0) remember(cam);
     if(panel) panel.style.display='none';
+    if(heliOn()){ M.heli.stop(); heliRide=-1; }
     ride=-1;busRide=-1;gondolaRide=-1;planeRide=-1;rocketRide=3;
     if(M.orbit) M.orbit.start({ onExit:function(){ rocketRide=-1; Object.assign(cam,previous); } });
   }
@@ -175,6 +177,8 @@
     if(M.rocketGondola)M.rocketGondola.forEach((g,k)=>test(g,1.6,-0.3,1.6,300+k,-3.95));
     // v5.9.15 — 🚁 관광 헬기 2기(정차·순환 비행 중 클릭 탑승)
     if(M.heli && M.heli.groups) M.heli.groups().forEach((g,k)=>test(g,2.2,3.1,5.3,500+k));
+    // v5.9.16 — 🌍 전용 궤도 발사장에 상시 서 있는 「궤도 비행 전용 로켓」(클릭 → 🌍 궤도 비행 탑승)
+    if(M.orbit && M.orbit.padGroup){ const opg=M.orbit.padGroup(); if(opg) test(opg,8.4,58,8.4,600,0); }
     if(M.tour){
       test(M.tour.ship,3.6,6.7,10,4);
       for(const p of M.tour.ports)test(p.g,10,5,7,4);
@@ -183,6 +187,12 @@
     if(choice===undefined){if(panel)panel.style.display='none';return false;}
     if(choice===200){
       controls('🚀 스타쉽 · 메카질라',[['관람',()=>boardRocket(0,cam)],['탑승',()=>boardRocket(1,cam)],['우주 거주지',()=>boardRocket(2,cam)],['🌍 궤도 비행',()=>boardRocket(3,cam)],['닫기',()=>panel.style.display='none']],rocketNote());
+      return true;
+    }
+    // v5.9.16 — 🌍 궤도 비행 전용 로켓(전용 발사장) 탑승
+    if(choice===600){
+      controls('🚀 궤도 비행 전용 로켓 · 궤도 발사장',[['🌍 궤도 비행',()=>boardOrbit(cam)],['닫기',()=>panel.style.display='none']],
+        '전용 궤도 발사장 → 점화·수직 이륙 → 중력 턴 → 지구 400km 궤도 한 바퀴 → 발사대 복귀');
       return true;
     }
     // v5.9.15 — 🚁 관광 헬기 탑승
@@ -826,7 +836,9 @@
       if(name==='spaceHab'||name==='orbitHab'){boardRocket(2,cam);return true;}
       // v5.9.12 — 🛸 우주 마을 바로가기(부드러운 비행은 pet3d.js PetApp.look 의 camGoal — 여기는 즉시 이동 대비)
       if(name==='spaceVillage'||name==='space'){const H=(M.rocket&&M.rocket.HAB)||[1205,1800,-60];Object.assign(cam,{tx:H[0],tz:H[2],ty:H[1],dist:340,az:.62,el:-.12});return true;}
-      // v5.8.0 — 🚀 로켓 마을 시점들
+      // v5.9.9 — 🚀 로켓 마을 시점들
+      // v5.9.16 — 🌍 전용 궤도 발사장(전용 발사대·궤도 로켓) 시점
+      if(name==='orbitPad'||name==='orbitSite'){Object.assign(cam,{tx:1322,tz:-158,ty:18,dist:132,az:-0.62,el:0.33});return true;}
       if(name==='rocket'){Object.assign(cam,{tx:1186,tz:-45,ty:6,dist:255,az:-0.55,el:.62});return true;}
       if(name==='rocketVillage'){Object.assign(cam,{tx:1128,tz:36,ty:4,dist:215,az:-0.42,el:.56});return true;}
       if(name==='rocketPad'){Object.assign(cam,{tx:1235,tz:-165,ty:18,dist:120,az:-0.6,el:.32});return true;}

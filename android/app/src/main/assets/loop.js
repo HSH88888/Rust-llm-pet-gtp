@@ -198,8 +198,8 @@
     // v5.9.15 — 🚁 관광 헬기 탑승
     if(typeof choice==='number'&&choice>=500&&choice<510){
       const k=choice-500;
-      controls('🚁 관광 헬기 '+(k+1)+'호',[['탑승',()=>boardHeli(k,cam)],['닫기',()=>panel.style.display='none']],
-        '금융허브 H 헬리패드 출발 → 맨해튼 · 금융허브 중앙역 · 로켓마을 · 하늘공항 · 수덕사 · 윤슬호 순환 · 1인칭 조종석');
+      controls('🚁 관광 헬기 '+(k+1)+'호 · '+(M.heli&&M.heli.LIVERY?M.heli.LIVERY[k%M.heli.LIVERY.length][2]:''),[['탑승',()=>boardHeli(k,cam)],['닫기',()=>panel.style.display='none']],
+        '헬리패드 10곳 순환 — 증권 타워 → 강변 마천루 → 수덕사 → 솔빛산 정상 → 해솔마을 → 해솔 강변 → 미래시 → 하늘공항 → 로켓마을 → 맨해튼 · 1인칭 조종석');
       return true;
     }
     // v5.9.8 — ✈️ 하늘공항 여객기 탑승

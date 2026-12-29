@@ -1,64 +1,65 @@
-// heli.js : v5.9.15 🚁 관광 헬기 — 금융허브 H 헬리패드 출발 순환 비행 + 1인칭 조종석
+// heli.js : v5.9.21 🚁 관광 헬기 4기 — 헬리패드 10곳을 순환하며 수직 이착륙 + 1인칭 조종석
 //
-//  · 기존 마을(해솔·미래시·금융허브 맨해튼 102동·금융허브 중앙역·로켓 마을·하늘공항·수덕사·윤슬호)은
-//    그대로 두고, 금융허브 증권 타워(940,665) 옥상 H 헬리패드 위에 **관광 헬기 2기**를 띄운다.
-//    (rocket.js securitiesTower — 옥상 55.4 · H 패드 55.95~56.1 · 패드 원 반지름 5.6)
-//  · 순환 노선(닫힌 Catmull-Rom 곡선 5,3km · 순항 33m/s):
-//      H 헬리패드 수직 이륙 → 맨해튼 102동 스카이라인 상공(최고 223m 위 246~270m) → 금융허브 중앙역
-//      → 로켓마을 발사대·메카질라 → 하늘공항 → 수덕사 → 윤슬호 → 금융허브 상공 → H 헬리패드 수직 착륙
-//    → 잠시 정차(7초) 후 다시 이륙하는 연속 순환. 2기는 반 주기 엇갈려 돈다.
-//    모든 경유지 고도는 맨해튼(최고 222.9m)·메카질라(103m)·중앙역(38.5m)·관제탑(38.5m)·수덕사·정상 곤돌라
-//    케이블(경유점 48m)과의 여유를 50m 이상 두고 검증했다(tools/heli-check.cjs · Playwright 실씬 검증).
-//  · 1인칭 조종석: 캔버스 계기판(수평계·고도계·속도계 · 야간 백라이트) · 조종간(사이클릭) · 콜렉티브 레버 ·
-//    머리 위 스위치 패널 · 유리 캐노피 프레임 · 위로 보이는 회전 로터 그림자. 3인칭 추격 시점 전환·드래그 시선.
-//  · 외부에서는 조종석 내부·계기판을 그리지 않고(LOD), 헬기 메시는 화면 밖이면 프러스텀 컬링된다 → 기본 시점 +0콜.
-//  · 소리는 PetAudio(audio.js) 의 'heli' 음색(저주파 로터 두두두두 펄스 + 터빈 윙)을 rides 로 부스트한다.
+//  · 헬리패드 10곳(기존 금융허브 증권 타워(940,665) 옥상 H 패드 포함)을 하나의 노선으로 잇는다.
+//      0 증권 타워(기존) → 1 강변 마천루 옥상(530,632 · 덱 91.5m) → 2 수덕사(434.8,449)
+//      → 3 솔빛산 정상(66.5,398 · 데크 305.25m · 산비탈에 박은 받침대) → 4 해솔마을(162,28)
+//      → 5 해솔 강변(253.6,-151.9) → 6 미래시(854,-130) → 7 하늘공항(1470,-30)
+//      → 8 로켓마을(1262,-23) → 9 맨해튼 옥상(1280,464 · 덱 43.0m) → 다시 0.
+//  · 구간마다 닫히지 않은 Catmull-Rom 곡선(centripetal) 한 개 · 순항 33m/s · 이착륙은 헬리패드 위 수직 62m.
+//    솔빛산을 오르내리는 2·3 구간만 경유점으로 산비탈 여유(≥47m)를 둔다.
+//    모든 구간을 지상(ridgeHeight) · 맨해튼 96동 · 구조물 · 곤돌라 케이블에서 검증한다(tools/heli-check.cjs).
+//  · 관광 헬기 4기(반... 4분의 1 주기씩 엇갈림) — 주황·산호(기존) + 초록·자주(신규). 피킹·🧭 목적지·HUD 「🔁 다른 헬기」로 기체 선택.
+//  · 1인칭 조종석(캔버스 계기판·조종간·콜렉티브·스위치 패널·로터 그림자) · 3인칭 추격 · 드래그 시선 · PetAudio 로터 음색.
+//  · 새 헬리패드는 공용 캔버스 H 표식 디스크 1콜 + 콘크리트 드럼 1콜 + 모서리 등 1콜 + 바람자루 2콜(총 5콜)로 굽는다.
 (function (M, T) {
   'use strict';
 
   var PI = Math.PI, TAU = PI * 2;
   var V3 = T.Vector3;
 
-  // ── 1. 치수·시간 상수 ──────────────────────────────────────────────────────────
-  var PAD = { x: 940, z: 665, y: 56.15 };          // 증권 타워 옥상 H 헬리패드(스키드 바닥 높이)
-  var CLIMB_Y = 122;                                // 수직 이륙이 끝나는 호버 고도
-  var DWELL_T = 7.0;                                // H 패드 정차 시간
+  // ── 1. 헬리패드 10곳 · 4기 · 시간 상수 ─────────────────────────────────────────
+  //  y = 스키드가 닿는 착륙면(덱 윗면 + 0.05). kind: existing(기존 옥상 H) · roof(마천루 옥상 덱) · mountain(정상 데크) · ground(지상 슬래브)
+  var PADS = [
+    { id: 'hub',       name: '금융허브 증권 타워', x: 940,   z: 665,    y: 56.15,  kind: 'existing', disc: 5.6 },
+    { id: 'riverside', name: '강변 마천루',        x: 537,   z: 639.5,  y: 91.5,   kind: 'roof',     disc: 8.8, roofTop: 87.9, towerX: 530, towerZ: 632 },  // (530,632) 마천루 중앙 안테나 옆 — 4m 캔틸레버 덱
+    { id: 'sudeoksa',  name: '수덕사',             x: 434.8, z: 449,    y: 0.33,   kind: 'ground',   disc: 8.2 },
+    { id: 'summit',    name: '솔빛산 정상',        x: 66.5,  z: 398,    y: 307.5,  kind: 'mountain', disc: 9.2, baseY: 276 },
+    { id: 'haesolW',   name: '해솔마을',           x: 162,   z: 28,     y: 0.33,   kind: 'ground',   disc: 8.2 },
+    { id: 'haesolE',   name: '해솔 강변',          x: 253.6, z: -151.9, y: 0.33,   kind: 'ground',   disc: 8.2 },
+    { id: 'mirae',     name: '미래시',             x: 854,   z: -130,   y: 0.33,   kind: 'ground',   disc: 8.2 },
+    { id: 'airport',   name: '하늘공항',           x: 1470,  z: -30,    y: 0.33,   kind: 'ground',   disc: 8.2 },
+    { id: 'rocket',    name: '로켓마을',           x: 1262,  z: -23,    y: 0.33,   kind: 'ground',   disc: 8.2 },
+    { id: 'manhattan', name: '맨해튼',             x: 1280,  z: 464,    y: 43.0,   kind: 'roof',     disc: 8.8, roofTop: 39.9 }
+  ];
+  var PAD_N = PADS.length;
+  var PAD = PADS[0];                                // 기존 호환 — 금융허브 증권 타워 옥상 H 헬리패드
+  var CLIMB = 62;                                   // 헬리패드 위 수직 상승·하강 높이(m)
+  var DWELL_T = 6.0;                                // 헬리패드 정차 시간
   var LIFT_T = 3.6, LAND_T = 4.0;                   // 수직 이륙 · 착륙 시간
   var TOUR_SPEED = 33;                              // 순항 33 m/s (≈ 119 km/h)
-  var EASE_SPAN = 0.055, MIN_RATE = 0.30;           // 이륙 직후·착륙 직전 감속
-  var HELI_N = 2;                                   // 관광 헬기 2기(반 주기 엇갈림)
+  var EASE_SPAN = 0.12, MIN_RATE = 0.35;            // 이륙 직후·착륙 직전 감속
+  var HELI_N = 4;                                   // 관광 헬기 4기 (1/4 주기 엇갈림)
   var MAX_BANK = 0.46;                              // 최대 뱅크 약 26°
+  var LIVERY = [[0xffb02e, 0x2e6fb5, '주황'], [0xff6f4d, 0x1e8f95, '산호'], [0x35c96a, 0x1d4e89, '초록'], [0xb06cf0, 0xd6a02f, '자주']];
 
-  // 곡선 제어점 — [x, 스키드 고도 y, z, 경유지 이름 | null]
-  var CP = [
-    [940, CLIMB_Y, 665, null],                      // 0  H 헬리패드 상공(수직 이륙 끝 · 착륙 시작)
-    [1008, 174, 622, null],                         // 1  금융허브 위로 솟구침
-    [1102, 246, 512, '맨해튼'],                     // 2  맨해튼 스카이라인 진입
-    [1168, 270, 430, null],                         // 3  맨해튼 최고봉(222.9m) 상공
-    [1018, 230, 408, null],                         // 4  스카이라인을 벗어나 서쪽으로
-    [846, 148, 466, '금융허브 중앙역'],             // 5  초대형 금융허브 중앙역 위
-    [912, 142, 342, null],                          // 6
-    [1000, 130, 250, null],                         // 7
-    [1096, 134, 60, null],                          // 8
-    [1206, 142, -246, '로켓마을'],                  // 9  발사대·메카질라 남서쪽
-    [1375, 128, -232, null],                        // 10
-    [1505, 126, -100, '하늘공항'],                  // 11 여객 터미널·주기장 위
-    [1040, 112, 112, null],                         // 12 곤돌라 아래 승강장 위(높이 5.7m 케이블)
-    [745, 104, 250, null],                          // 13
-    [445, 100, 385, '수덕사'],                      // 14 수덕사 위
-    [560, 106, 245, null],                          // 15 케이블이 낮은 곳(≈48m)을 넉넉히 넘어
-    [320, 104, 80, null],                           // 16
-    [25, 104, -235, '윤슬호'],                      // 17 윤슬호 남쪽 물가 위
-    [450, 120, 183, null],                          // 18 미래시 위를 가로질러
-    [850, 132, 576, null]                           // 19 금융허브 센트럴파크 상공 → H 헬리패드
+  // 구간 경유점 — 헬리패드 i → (i+1)%10 비행 구간의 [x, y, z]. 솔빛산(정상 305m)을 오르내리는 2·3 구간만 산비탈 여유를 둔다.
+  var LEG_VIA = [
+    [],                                                                       // 0 증권 타워 → 강변 마천루
+    [],                                                                       // 1 강변 마천루 → 수덕사
+    [[385,105,410],[345,154,350],[300,211,280],[250,267,215],[200,306,185],[150,341,195],[110,369.5,240],[90,369.5,300],[80,369.5,350],[73,369.5,375]],   // 2 수덕사 → 솔빛산 정상 — 동쪽·북쪽 절벽을 돌아 완만히(최대 36°) 오른다
+    [[122,332,342],[152,278,268],[160,222,200],[152,178,140],[132,143,95],[112,110,55],[118,93,30]],   // 3 솔빛산 정상 → 해솔마을
+    [],                                                                       // 4 해솔마을 → 해솔 강변
+    [],                                                                       // 5 해솔 강변 → 미래시
+    [],                                                                       // 6 미래시 → 하늘공항
+    [],                                                                       // 7 하늘공항 → 로켓마을
+    [],                                                                       // 8 로켓마을 → 맨해튼
+    []                                                                        // 9 맨해튼 → 증권 타워
   ];
-  var STOP_NAMES = ['맨해튼', '금융허브 중앙역', '로켓마을', '하늘공항', '수덕사', '윤슬호'];
 
-  // ── 2. 곡선 · 시간표 (순수 계산 — DOM 없이도 돈다) ──────────────────────────────
-  var curve = null, CURVE_L = 0, TOUR_T = 0, CYCLE_T = 0;
-  var TIMES = new Float32Array(1201);
-  var STOPS = [];                                   // [{u, name}]
-  var YAW0 = 0;
+  // ── 2. 노선 곡선 · 시간표 (순수 계산 — DOM 없이도 돈다) ─────────────────────────
+  var LEGS = [];                                    // [{curve, len, times, T, yaw0, from, to}]
+  var SEQ = [];                                     // [{type:'dwell'|'lift'|'tour'|'land', pad, from, to, t0, t1}]
+  var CYCLE_T = 0;
 
   function clamp01(u) { return u < 0 ? 0 : (u > 1 ? 1 : u); }
   function ease(u) { u = clamp01(u); return u * u * (3 - 2 * u); }
@@ -69,58 +70,46 @@
     return MIN_RATE + (1 - MIN_RATE) * Math.min(a, b);
   }
   (function buildRoute() {
-    var pts = CP.map(function (c) { return new V3(c[0], c[1], c[2]); });
-    curve = new T.CatmullRomCurve3(pts, true, 'centripetal', 0.5);
-    curve.arcLengthDivisions = 2000;
-    CURVE_L = curve.getLength();
-    var N = TIMES.length - 1, acc = 0;
-    TIMES[0] = 0;
-    for (var i = 0; i < N; i++) {
-      var u = (i + 0.5) / N;
-      acc += (1 / N) / (rateAt(u) * TOUR_SPEED / CURVE_L);
-      TIMES[i + 1] = acc;
-    }
-    TOUR_T = acc;
-    CYCLE_T = DWELL_T + LIFT_T + TOUR_T + LAND_T;
-    // 경유지 u — 이름 있는 제어점마다 곡선 위 가장 가까운 u
-    var S = 4000;
-    CP.forEach(function (c) {
-      if (!c[3]) return;
-      var best = 1e9, bu = 0;
-      for (var j = 0; j < S; j++) {
-        var p = curve.getPointAt(j / S);
-        var d = Math.hypot(p.x - c[0], p.y - c[1], p.z - c[2]);
-        if (d < best) { best = d; bu = j / S; }
+    var TN = 240;
+    for (var i = 0; i < PAD_N; i++) {
+      var a = PADS[i], b = PADS[(i + 1) % PAD_N];
+      var pts = [new V3(a.x, a.y + CLIMB, a.z)];
+      for (var v = 0; v < LEG_VIA[i].length; v++) pts.push(new V3(LEG_VIA[i][v][0], LEG_VIA[i][v][1], LEG_VIA[i][v][2]));
+      pts.push(new V3(b.x, b.y + CLIMB, b.z));
+      var curve = new T.CatmullRomCurve3(pts, false, 'centripetal', 0.5);
+      curve.arcLengthDivisions = 800;
+      var len = curve.getLength();
+      var times = new Float32Array(TN + 1), acc = 0; times[0] = 0;
+      for (var j = 0; j < TN; j++) {
+        var u = (j + 0.5) / TN;
+        acc += (1 / TN) / (rateAt(u) * TOUR_SPEED / len);
+        times[j + 1] = acc;
       }
-      STOPS.push({ u: bu, name: c[3] });
-    });
-    STOPS.sort(function (a, b) { return a.u - b.u; });
-    var t0 = curve.getTangentAt(0.0005);
-    YAW0 = Math.atan2(t0.x, t0.z);
+      var t0 = curve.getTangentAt(0.0005);
+      LEGS.push({ curve: curve, len: len, times: times, T: acc, yaw0: Math.atan2(t0.x, t0.z), from: i, to: (i + 1) % PAD_N });
+    }
+    var t = 0;
+    for (var k = 0; k < PAD_N; k++) {
+      SEQ.push({ type: 'dwell', pad: k, from: k, to: k, t0: t, t1: t + DWELL_T }); t += DWELL_T;
+      SEQ.push({ type: 'lift', pad: k, from: k, to: k, t0: t, t1: t + LIFT_T }); t += LIFT_T;
+      SEQ.push({ type: 'tour', pad: k, from: k, to: (k + 1) % PAD_N, t0: t, t1: t + LEGS[k].T }); t += LEGS[k].T;
+      SEQ.push({ type: 'land', pad: (k + 1) % PAD_N, from: k, to: (k + 1) % PAD_N, t0: t, t1: t + LAND_T }); t += LAND_T;
+    }
+    CYCLE_T = t;
   })();
 
-  function timeAtU(u) {             // 곡선 u → 비행 경과 시간(초)
-    u = clamp01(u);
-    var f = u * (TIMES.length - 1), i = Math.floor(f);
-    if (i >= TIMES.length - 1) return TOUR_T;
-    return TIMES[i] + (TIMES[i + 1] - TIMES[i]) * (f - i);
-  }
-  function uAtTime(tt) {            // 비행 경과 시간(초) → 곡선 u
+  function uAtTime(leg, tt) {                        // 비행 경과 시간(초) → 곡선 u
     if (tt <= 0) return 0;
-    if (tt >= TOUR_T) return 1;
-    var lo = 0, hi = TIMES.length - 1;
-    while (lo + 1 < hi) { var mid = (lo + hi) >> 1; if (TIMES[mid] <= tt) lo = mid; else hi = mid; }
-    var d = TIMES[hi] - TIMES[lo];
-    return (lo + (d < 1e-9 ? 0 : (tt - TIMES[lo]) / d)) / (TIMES.length - 1);
+    if (tt >= leg.T) return 1;
+    var TM = leg.times, lo = 0, hi = TM.length - 1;
+    while (lo + 1 < hi) { var mid = (lo + hi) >> 1; if (TM[mid] <= tt) lo = mid; else hi = mid; }
+    var d = TM[hi] - TM[lo];
+    return (lo + (d < 1e-9 ? 0 : (tt - TM[lo]) / d)) / (TM.length - 1);
   }
-  /** heli k 가 사이클 안 시각 tau 일 때의 전역 clock(0..CYCLE_T). */
-  function clockFor(k, tau) { return mod(tau - k * CYCLE_T / 2, CYCLE_T); }
-  function tauFor(k, phase, value) {
-    if (phase === 'dwell') return value !== undefined ? value : DWELL_T * 0.5;
-    if (phase === 'lift') return DWELL_T + (value !== undefined ? value : 0.5) * LIFT_T;
-    if (phase === 'tour') return DWELL_T + LIFT_T + timeAtU(value !== undefined ? value : 0);
-    if (phase === 'land') return DWELL_T + LIFT_T + TOUR_T + (value !== undefined ? value : 0.5) * LAND_T;
-    return 0;
+  function timeAtU(leg, u) {                         // 곡선 u → 비행 경과 시간(초)
+    u = clamp01(u);
+    var TM = leg.times, f = u * (TM.length - 1), i = Math.min(TM.length - 2, Math.floor(f));
+    return TM[i] + (TM[i + 1] - TM[i]) * (f - i);
   }
 
   // ── 3. 상태 ────────────────────────────────────────────────────────────────────
@@ -130,66 +119,75 @@
     riding: false, which: 0, view: 'cockpit',      // cockpit | chase
     lookYaw: 0, lookPitch: -0.06,
     chaseAz: 0, chaseEl: 0.24, chaseDist: 15,
-    spin: [0.7, 2.1], tailSpin: [0.4, 1.3],
+    spin: [0.7, 1.1, 1.5, 1.9], tailSpin: [0.4, 0.7, 1.0, 1.3],
     opts: null, lastHud: -9
   };
-  var G = { helis: [], hud: null };
+  var G = { helis: [], hud: null, padGroup: null };
 
   // ── 4. 포즈 계산 ──────────────────────────────────────────────────────────────
   var _tmpA = new V3(), _tmpB = new V3(), _tmpC = new V3();
 
+  function segAt(tau) {
+    var lo = 0, hi = SEQ.length - 1;
+    while (lo + 1 < hi) { var mid = (lo + hi) >> 1; if (SEQ[mid].t0 <= tau) lo = mid; else hi = mid; }
+    while (lo + 1 < SEQ.length && tau >= SEQ[lo].t1) lo++;
+    return SEQ[lo];
+  }
+
   /** heli k 의 clock 시각 자세. out 에 채워 돌려준다. */
   function poseAt(k, clock, out) {
     out = out || {};
-    var tau = mod(clock + k * CYCLE_T / 2, CYCLE_T);
+    var tau = mod(clock + k * CYCLE_T / HELI_N, CYCLE_T);
     out.k = k; out.tau = tau; out.u = 0; out.speed = 0;
-    var tourStart = DWELL_T + LIFT_T, tourEnd = tourStart + TOUR_T;
-    if (tau < DWELL_T) {
-      out.phase = 'dwell';
-      out.x = PAD.x; out.y = PAD.y; out.z = PAD.z;
-      out.yaw = YAW0; out.pitch = 0; out.roll = 0; out.throttle = 0.12;
-    } else if (tau < tourStart) {
-      var ul = (tau - DWELL_T) / LIFT_T, e = ease(ul);
-      out.phase = 'lift';
-      out.x = PAD.x; out.y = PAD.y + (CLIMB_Y - PAD.y) * e; out.z = PAD.z;
-      out.yaw = YAW0; out.pitch = 0.05 * Math.sin(PI * ul); out.roll = 0;
-      out.throttle = 0.55 + 0.45 * ul;
-    } else if (tau < tourEnd) {
-      var tt = tau - tourStart;
-      var u = uAtTime(tt), du = 0.0012;
-      out.phase = 'tour'; out.u = u; out.tt = tt;
-      var p = curve.getPointAt(u, _tmpA);
+    var seg = segAt(tau);
+    var u = (tau - seg.t0) / Math.max(1e-6, seg.t1 - seg.t0);
+    out.phase = seg.type; out.pad = seg.pad; out.from = seg.from; out.to = seg.to;
+    var pa = PADS[seg.pad];
+    if (seg.type === 'dwell') {
+      out.x = pa.x; out.y = pa.y; out.z = pa.z;
+      out.yaw = LEGS[seg.pad].yaw0; out.pitch = 0; out.roll = 0; out.throttle = 0.12;
+    } else if (seg.type === 'lift') {
+      var e = ease(u);
+      out.x = pa.x; out.y = pa.y + CLIMB * e; out.z = pa.z;
+      out.yaw = LEGS[seg.pad].yaw0; out.pitch = 0.05 * Math.sin(PI * u); out.roll = 0;
+      out.throttle = 0.55 + 0.45 * u;
+    } else if (seg.type === 'land') {
+      var e2 = ease(u);
+      out.x = pa.x; out.y = pa.y + CLIMB * (1 - e2); out.z = pa.z;
+      out.yaw = LEGS[seg.pad].yaw0; out.pitch = 0.05 * Math.sin(PI * u); out.roll = 0;
+      out.throttle = 1 - 0.45 * u;
+    } else {
+      var leg = LEGS[seg.from], tt = tau - seg.t0;
+      var uu = uAtTime(leg, tt);
+      out.u = uu; out.tt = tt;
+      var p = leg.curve.getPointAt(uu, _tmpA);
       out.x = p.x; out.y = p.y; out.z = p.z;
-      var ua = Math.max(0, u - du), ub = Math.min(1, u + du);
-      var pa = curve.getPointAt(ua, _tmpB), pb = curve.getPointAt(ub, _tmpC);
-      var tx = pb.x - pa.x, ty = pb.y - pa.y, tz = pb.z - pa.z;
+      var du = 0.0016;
+      var ua = Math.max(0, uu - du), ub = Math.min(1, uu + du);
+      var p0 = leg.curve.getPointAt(Math.max(0, ua - du)), pA = leg.curve.getPointAt(ua);
+      var pB = leg.curve.getPointAt(ub), p1 = leg.curve.getPointAt(Math.min(1, ub + du));
+      var tx = pB.x - pA.x, ty = pB.y - pA.y, tz = pB.z - pA.z;
       var hl = Math.hypot(tx, tz) || 1;
       out.yaw = Math.atan2(tx, tz);
       out.pitch = Math.atan2(ty, hl);
       // 뱅크 — 곡률(방위 변화율) × 속도² / g.  오른쪽 선회(방위 감소) = 오른쪽 날개 아래(roll +)
-      var y0 = Math.atan2(pa.x - curve.getPointAt(Math.max(0, ua - du)).x, pa.z - curve.getPointAt(Math.max(0, ua - du)).z);
-      var y1 = Math.atan2(curve.getPointAt(Math.min(1, ub + du)).x - pb.x, curve.getPointAt(Math.min(1, ub + du)).z - pb.z);
+      var y0 = Math.atan2(pA.x - p0.x, pA.z - p0.z);
+      var y1 = Math.atan2(p1.x - pB.x, p1.z - pB.z);
       var dyaw = mod(y1 - y0 + PI, TAU) - PI;
-      var ds = Math.max(0.01, curve.getLength() * (ub - ua) + curve.getLength() * du);
-      var spd = TOUR_SPEED * rateAt(u);
+      var ds = Math.max(0.01, Math.hypot(pB.x - pA.x, pB.y - pA.y, pB.z - pA.z));
+      var spd = TOUR_SPEED * rateAt(uu);
       var omega = (dyaw / ds) * spd;
       out.roll = clamp(-Math.atan(spd * omega / 9.81), -MAX_BANK, MAX_BANK);
       out.speed = spd; out.throttle = 1;
-    } else {
-      var ud = (tau - tourEnd) / LAND_T, e2 = ease(ud);
-      out.phase = 'land';
-      out.x = PAD.x; out.y = CLIMB_Y + (PAD.y - CLIMB_Y) * e2; out.z = PAD.z;
-      out.yaw = YAW0; out.pitch = 0.05 * Math.sin(PI * ud); out.roll = 0;
-      out.throttle = 1 - 0.45 * ud;
     }
     out.alt = out.y;
     return out;
   }
 
-  /** u 이후의 아직 지나지 않은 경유지 이름 목록. */
-  function remainingStops(u) {
+  /** from 구간을 떠난 뒤 아직 들르지 않은 헬리패드 이름 목록 (from+1 … from-1). */
+  function remainingNames(from) {
     var out = [];
-    for (var i = 0; i < STOPS.length; i++) if (STOPS[i].u > u + 0.004) out.push(STOPS[i].name);
+    for (var j = 1; j < PAD_N; j++) out.push(PADS[(from + j) % PAD_N].name);
     return out;
   }
 
@@ -355,8 +353,8 @@
   function makeHeli(k) {
     var g = new T.Group();
     g.rotation.order = 'YXZ';
-    var accent = k === 0 ? 0xffb02e : 0xff6f4d;
-    var accent2 = k === 0 ? 0x2e6fb5 : 0x1e8f95;
+    var lv = LIVERY[k % LIVERY.length];
+    var accent = lv[0], accent2 = lv[1];
 
     // ── 동체 · 파일럿(외관) — 정점 색으로 구워 1메시 ──
     var body = new T.Group(); g.add(body);
@@ -542,9 +540,109 @@
     return { k: k, g: g, glass: glass, pilot: pilot, rotor: rotor, tail: tail, blur: blur, livery: livery, beacon: beacon, ck: ck, panelMesh: pm, panelCanvas: pc, panelCtx: pctx, panelTex: ptex, rotorShadow: rsh, blob: blob, pose: null };
   }
 
+  // ── 6-1. 헬리패드 10곳 — 공용 캔버스 H 표식 + 콘크리트 드럼 + 모서리 등 + 바람자루 (5콜) ──────
+  var padTex = null;
+  function padTopTexture() {
+    if (padTex) return padTex;
+    var c = document.createElement('canvas'); c.width = c.height = 512;
+    var g = c.getContext('2d'), cx = 256, cy = 256;
+    g.clearRect(0, 0, 512, 512);
+    g.beginPath(); g.arc(cx, cy, 250, 0, TAU); g.fillStyle = '#5d6873'; g.fill();          // 짙은 아스팔트 원판
+    g.strokeStyle = 'rgba(150,162,174,.42)'; g.lineWidth = 3;
+    [0.52, 0.78].forEach(function (f) { g.beginPath(); g.arc(cx, cy, 250 * f, 0, TAU); g.stroke(); });
+    for (var k = 0; k < 12; k++) {
+      var a = k * TAU / 12;
+      g.beginPath(); g.moveTo(cx + Math.cos(a) * 130, cy + Math.sin(a) * 130); g.lineTo(cx + Math.cos(a) * 246, cy + Math.sin(a) * 246); g.stroke();
+    }
+    g.lineWidth = 14; g.strokeStyle = '#c9d1d8'; g.beginPath(); g.arc(cx, cy, 241, 0, TAU); g.stroke();
+    g.lineWidth = 22; g.strokeStyle = '#f4c542'; g.beginPath(); g.arc(cx, cy, 186, 0, TAU); g.stroke();
+    g.lineWidth = 8; g.strokeStyle = '#f8f8f2'; g.setLineDash([26, 18]); g.beginPath(); g.arc(cx, cy, 150, 0, TAU); g.stroke(); g.setLineDash([]);
+    g.fillStyle = '#ffffff';
+    var hw = 56, hh = 150, gap = 48;
+    g.fillRect(cx - gap - hw / 2, cy - hh / 2, hw, hh);
+    g.fillRect(cx + gap - hw / 2, cy - hh / 2, hw, hh);
+    g.fillRect(cx - gap - hw / 2, cy - hw / 2, gap * 2 + hw, hw);
+    padTex = new T.CanvasTexture(c);
+    padTex.anisotropy = 4; if (T.SRGBColorSpace) padTex.colorSpace = T.SRGBColorSpace;
+    return padTex;
+  }
+
+  function buildPads() {
+    var grp = new T.Group(); grp.name = 'helipads'; M.actors.add(grp);
+    var NEW = [], i;
+    for (i = 0; i < PAD_N; i++) if (PADS[i].kind !== 'existing') NEW.push(PADS[i]);
+    var n = NEW.length;
+    var m4 = new T.Matrix4(), q = new T.Quaternion(), q2 = new T.Quaternion(), v = new T.Vector3(), sc = new T.Vector3(), col = new T.Color();
+    // ① H 표식 디스크 — 원형 캔버스 텍스처(노란 링 + 흰 H) 인스턴스 1콜
+    var decGeo = new T.CircleGeometry(1, 40); decGeo.rotateX(-PI / 2);
+    var decMat = new T.MeshStandardMaterial({ map: padTopTexture(), roughness: .86, metalness: .02 });
+    var dec = new T.InstancedMesh(decGeo, decMat, n);
+    // ② 콘크리트 드럼(지상 슬래브 · 옥상 덱 · 정상 받침대) 인스턴스 1콜 — 색은 인스턴스 색
+    var drum = new T.InstancedMesh(new T.CylinderGeometry(1, 1, 1, 30), new T.MeshStandardMaterial({ color: 0xffffff, roughness: .9, metalness: .02 }), n);
+    // ③ 모서리 등 8개×n — 인스턴스 1콜
+    var lts = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: 0xfff0b0 }), n * 8);
+    // ④ 바람자루(지상·정상) — 기둥 1콜 · 자루 1콜
+    var WS = [];
+    NEW.forEach(function (p) { if (p.kind === 'ground' || p.kind === 'mountain') WS.push(p); });
+    var poles = new T.InstancedMesh(new T.CylinderGeometry(1, 1, 1, 6), M.mat(0xd8dde3, { metal: .3, rough: .45 }), WS.length);
+    var socks = new T.InstancedMesh(new T.ConeGeometry(1, 1, 8), M.mat(0xf07a2a, { rough: .8 }), WS.length);
+    for (var j = 0; j < n; j++) {
+      var p = NEW[j], disc = p.disc || 8.4, topY = p.y - 0.05;      // topY = 덱 윗면(착륙면)
+      var bottomY, dRad, dCol;
+      if (p.kind === 'roof') { bottomY = p.roofTop - 0.12; dRad = disc + 0.35; dCol = 0xb3bac2; }
+      else if (p.kind === 'mountain') { bottomY = p.baseY; dRad = disc + 0.5; dCol = 0xb9bfc5; }
+      else { bottomY = -0.12; dRad = disc + 0.35; dCol = 0xbfc4c8; }
+      q.identity();
+      v.set(p.x, topY + 0.02, p.z); sc.set(disc, 1, disc); m4.compose(v, q, sc); dec.setMatrixAt(j, m4);
+      var h = topY - bottomY;
+      v.set(p.x, bottomY + h / 2, p.z); sc.set(dRad, h, dRad); m4.compose(v, q, sc); drum.setMatrixAt(j, m4);
+      col.setHex(dCol); drum.setColorAt(j, col);
+      for (var l = 0; l < 8; l++) {
+        var la = l * TAU / 8 + TAU / 16;
+        v.set(p.x + Math.sin(la) * (disc - 0.35), topY + 0.09, p.z + Math.cos(la) * (disc - 0.35));
+        sc.set(0.34, 0.16, 0.34); m4.compose(v, q, sc); lts.setMatrixAt(j * 8 + l, m4);
+      }
+    }
+    // ⑤ 옥상 덱 캔틸레버 받침 — 마천루 중심 안테나를 피해 옮긴 덱을 옥상 가장자리에서 비스듬히 받치는 강철 버팀대
+    var BR = [];
+    NEW.forEach(function (p) { if (p.towerX !== undefined) for (var k = -1; k <= 1; k++) BR.push({ p: p, k: k }); });
+    var braces = new T.InstancedMesh(new T.CylinderGeometry(1, 1, 1, 6), M.mat(0x8d98a3, { metal: .4, rough: .45 }), BR.length);
+    for (var bi = 0; bi < BR.length; bi++) {
+      var bp = BR[bi].p, bdx = bp.x - bp.towerX, bdz = bp.z - bp.towerZ, bl = Math.hypot(bdx, bdz) || 1;
+      var ba0 = Math.atan2(bdx, bdz) + BR[bi].k * 0.34;
+      var b0 = [bp.towerX + Math.sin(ba0) * 12.3, bp.roofTop + 0.1, bp.towerZ + Math.cos(ba0) * 12.3];
+      var b1 = [bp.x + Math.sin(ba0) * 8.6, bp.y - 0.12, bp.z + Math.cos(ba0) * 8.6];
+      var dv = new V3(b1[0] - b0[0], b1[1] - b0[1], b1[2] - b0[2]), dl = dv.length();
+      q.setFromUnitVectors(new V3(0, 1, 0), dv.clone().normalize());
+      v.set((b0[0] + b1[0]) / 2, (b0[1] + b1[1]) / 2, (b0[2] + b1[2]) / 2); sc.set(0.16, dl, 0.16);
+      m4.compose(v, q, sc); braces.setMatrixAt(bi, m4);
+    }
+    braces.instanceMatrix.needsUpdate = true;
+    for (var w = 0; w < WS.length; w++) {
+      var pw = WS[w], wd = pw.disc || 8.4, wtop = pw.y - 0.05;
+      var wa = 0.9 + w * 0.45, wx = pw.x + Math.sin(wa) * (wd + 0.55), wz = pw.z + Math.cos(wa) * (wd + 0.55);
+      q.identity(); v.set(wx, wtop + 1.25, wz); sc.set(0.05, 2.5, 0.05); m4.compose(v, q, sc); poles.setMatrixAt(w, m4);
+      var sa = w * 1.1 + 0.4;                                       // 자루가 바람에 날리는 방향
+      q.setFromEuler(new T.Euler(0, 0, PI / 2 - 0.22));             // 원뿔 끝(+Y) → +X 로 눕힘
+      q2.setFromAxisAngle(new V3(0, 1, 0), sa); q.premultiply(q2);
+      v.set(wx + Math.cos(sa) * 0.62, wtop + 2.38, wz - Math.sin(sa) * 0.62);
+      sc.set(0.42, 1.15, 0.42); m4.compose(v, q, sc); socks.setMatrixAt(w, m4);
+    }
+    dec.instanceMatrix.needsUpdate = true;
+    drum.instanceMatrix.needsUpdate = true; if (drum.instanceColor) drum.instanceColor.needsUpdate = true;
+    lts.instanceMatrix.needsUpdate = true;
+    poles.instanceMatrix.needsUpdate = true; socks.instanceMatrix.needsUpdate = true;
+    [dec, drum, lts, braces, poles, socks].forEach(function (m) {
+      m.castShadow = false; m.receiveShadow = (m === dec || m === drum); m.frustumCulled = false; grp.add(m);
+    });
+    G.padGroup = grp;
+    return grp;
+  }
+
   function ensureModel() {
     if (G.built || typeof document === 'undefined') return G.built;
     G.built = true; H.built = true; H.ready = true;
+    buildPads();
     for (var k = 0; k < HELI_N; k++) G.helis.push(makeHeli(k));
     return true;
   }
@@ -583,15 +681,16 @@
       var inCockpit = H.riding && H.which === k && H.view === 'cockpit';
       h.ck.visible = inCockpit;
       h.pilot.visible = near && !inCockpit;
-      // 지면 그림자 — H 패드 근처(정차·이륙·착륙)에서만
-      var dpad = Math.hypot(p.x - PAD.x, p.z - PAD.z);
-      var abovePad = p.y - PAD.y;
-      var onPad = dpad < 10 && abovePad < 86;
+      // 지면 그림자 — 가장 가까운 헬리패드 위(정차·이륙·착륙)에서만
+      var np = PADS[0], nd = 1e9;
+      for (var q = 0; q < PAD_N; q++) { var pd = PADS[q]; var dd = Math.hypot(p.x - pd.x, p.z - pd.z); if (dd < nd) { nd = dd; np = pd; } }
+      var abovePad = p.y - np.y;
+      var onPad = nd < 12 && abovePad > -1.5 && abovePad < CLIMB + 10;
       h.blob.visible = onPad;
       if (onPad) {
-        var sc = 1 - 0.42 * (abovePad / 86);
-        h.blob.position.set(p.x, PAD.y + 0.03, p.z);
-        h.blob.scale.set(9.5 * sc, 10.5 * sc, 1);
+        var sc2 = 1 - 0.42 * clamp01(abovePad / (CLIMB + 10));
+        h.blob.position.set(p.x, np.y + 0.07, p.z);
+        h.blob.scale.set(9.5 * sc2, 10.5 * sc2, 1);
       }
       // 계기판 갱신은 HUD 주기와 함께(아래 updateHud)
     }
@@ -674,6 +773,7 @@
       + '<div class="hh-b">'
       + '<button type="button" data-h="cockpit">🪟 조종석</button>'
       + '<button type="button" data-h="chase" class="alt">🎥 3인칭 추격</button>'
+      + '<button type="button" data-h="switch" class="alt">🔁 다른 헬기</button>'
       + '<button type="button" data-h="exit" class="exit">🚪 하차</button>'
       + '</div>';
     document.body.appendChild(hud);
@@ -685,11 +785,11 @@
   }
 
   function nextStopInfo(p) {
-    if (p.phase === 'dwell') return { next: '', list: [], phase: '금융허브 H 헬리패드 정차 중 — 잠시 후 수직 이륙' };
-    if (p.phase === 'lift') return { next: '', list: [], phase: 'H 헬리패드 수직 이륙 중' };
-    if (p.phase === 'land') return { next: '', list: [], phase: 'H 헬리패드 착륙 중' };
-    var rem = remainingStops(p.u);
-    if (!rem.length) return { next: '금융허브 H 헬리패드', list: ['금융허브 H 헬리패드'], all: '금융허브 H 헬리패드' };
+    var name = PADS[p.pad].name;
+    if (p.phase === 'dwell') return { next: '', list: [], phase: name + ' 헬리패드 정차 중 — 잠시 후 수직 이륙' };
+    if (p.phase === 'lift') return { next: '', list: [], phase: name + ' 헬리패드 수직 이륙 중' };
+    if (p.phase === 'land') return { next: '', list: [], phase: name + ' 헬리패드 착륙 중' };
+    var rem = remainingNames(p.from);
     return { next: rem[0], list: rem };
   }
 
@@ -703,21 +803,22 @@
         var h = G.helis[H.which], p = h && h.pose ? h.pose : null;
         if (p) {
           var t = G.hud.querySelector('.hh-t');
-          t.textContent = '🚁 관광 헬기 ' + (H.which + 1) + '호 · ' + (H.view === 'cockpit' ? '1인칭 조종석' : '3인칭 추격');
+          t.textContent = '🚁 관광 헬기 ' + (H.which + 1) + '호 · ' + LIVERY[H.which % LIVERY.length][2] + ' 기체 · ' + (H.view === 'cockpit' ? '1인칭 조종석' : '3인칭 추격');
           var n = G.hud.querySelector('.hh-n');
           var info = nextStopInfo(p);
           if (p.phase === 'tour' && info.list.length) {
-            var html = '다음 경유지: <b>' + info.list[0] + '</b>';
+            var html = '다음 헬리패드: <b>' + info.list[0] + '</b>';
             for (var i = 1; i < info.list.length; i++) html += ' · ' + info.list[i];
             n.innerHTML = html;
-            n.title = '다음 경유지: ' + info.list.join(' · ');
+            n.title = '다음 헬리패드: ' + info.list.join(' · ');
           } else {
-            n.textContent = info.phase || ('다음 경유지: ' + info.next);
+            n.textContent = info.phase || ('다음 헬리패드: ' + info.next);
             n.title = n.textContent;
           }
           var s = G.hud.querySelector('.hh-s');
-          s.textContent = 'H 금융허브 헬리패드' + (p.phase === 'tour' ? ' → ' + STOP_NAMES.join(' → ') + ' → H' : '')
-            + ' · 고도 ' + Math.round(p.y) + 'm · ' + (p.phase === 'tour' ? Math.round(p.speed * 3.6) + 'km/h' : '호버/정차');
+          s.textContent = '헬리패드 ' + PAD_N + '곳 순환 (' + (p.pad + 1) + '/' + PAD_N + ') · 고도 ' + Math.round(p.y) + 'm · '
+            + (p.phase === 'tour' ? Math.round(p.speed * 3.6) + 'km/h' : (p.phase === 'dwell' ? '정차' : '수직 이착륙'))
+            + ' · 헬기 ' + HELI_N + '기 운행';
           var bc = G.hud.querySelector('button[data-h="cockpit"]');
           var bch = G.hud.querySelector('button[data-h="chase"]');
           if (bc) bc.className = H.view === 'cockpit' ? 'on' : '';
@@ -735,6 +836,7 @@
   function onHudButton(a) {
     if (a === 'cockpit') setView('cockpit');
     else if (a === 'chase') setView('chase');
+    else if (a === 'switch') switchHeli();
     else if (a === 'exit') exit();
   }
 
@@ -748,13 +850,12 @@
     H.lastHud = -9;
   }
 
-  /** 지금 H 패드에 가장 가깝거나 비는 헬기를 고른다. */
+  /** 지금 헬리패드에 정차 중이거나 가장 먼저 착륙할 헬기를 고른다. */
   function suggest() {
     if (H.riding) return H.which;
-    // 정차 중(dwell) 이면 그 헬기, 아니면 가장 먼저 착륙할(τ 가 큰) 헬기
     var best = 0, bestD = 1e9;
     for (var k = 0; k < HELI_N; k++) {
-      var tau = mod(H.clock + k * CYCLE_T / 2, CYCLE_T);
+      var tau = mod(H.clock + k * CYCLE_T / HELI_N, CYCLE_T);
       var d = tau < DWELL_T ? -1 : (CYCLE_T - tau);
       if (d < bestD) { bestD = d; best = k; }
     }
@@ -778,6 +879,8 @@
   function stop() {
     if (!H.riding) return;
     H.riding = false;
+    // 조종석에서 기울인 카메라 위쪽(뱅크)을 마을 시점 기본값으로 되돌린다
+    if (M.camera && M.camera.up) M.camera.up.set(0, 1, 0);
     refreshView(); updateHud();
   }
   function exit() {
@@ -790,6 +893,13 @@
     if (v !== 'cockpit' && v !== 'chase') return H.view;
     H.view = v; refreshView(); updateHud();
     return H.view;
+  }
+  /** 지금 탄 헬리기를 다음 기체(1호→2호→3호→4호→1호)로 바꾼다. */
+  function switchHeli() {
+    if (!H.riding) return H.which;
+    H.which = (H.which + 1) % HELI_N;
+    refreshView(); updateHelis(0); updateHud();
+    return H.which;
   }
 
   /** 검사·캡처용 — 원하는 시각·시점으로 바로 옮긴다(앱 동작에는 쓰지 않는다). */
@@ -814,17 +924,20 @@
     var hs = [];
     for (var k = 0; k < HELI_N; k++) {
       var p = poseAt(k, H.clock, {});
-      hs.push({ k: k, phase: p.phase, tau: +p.tau.toFixed(2), x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1), yaw: +p.yaw.toFixed(3), pitch: +p.pitch.toFixed(3), roll: +p.roll.toFixed(3), speed: +p.speed.toFixed(1), u: +p.u.toFixed(4), throttle: +p.throttle.toFixed(2) });
+      hs.push({ k: k, phase: p.phase, pad: p.pad, from: p.from, to: p.to, tau: +p.tau.toFixed(2), x: +p.x.toFixed(1), y: +p.y.toFixed(1), z: +p.z.toFixed(1),
+        yaw: +p.yaw.toFixed(3), pitch: +p.pitch.toFixed(3), roll: +p.roll.toFixed(3), speed: +p.speed.toFixed(1), u: +p.u.toFixed(4), throttle: +p.throttle.toFixed(2) });
     }
+    var tT = 0; for (var s = 0; s < SEQ.length; s++) if (SEQ[s].type === 'tour') tT += SEQ[s].t1 - SEQ[s].t0;
     return {
       riding: H.riding, which: H.which, view: H.view, clock: +H.clock.toFixed(3), frozen: H.freeze, built: G.built,
-      cycle: +CYCLE_T.toFixed(2), tourT: +TOUR_T.toFixed(2), L: +CURVE_L.toFixed(1), dwell: DWELL_T, lift: LIFT_T, land: LAND_T,
+      cycle: +CYCLE_T.toFixed(2), tourT: +tT.toFixed(2), L: +totalLen.toFixed(1), dwell: DWELL_T, lift: LIFT_T, land: LAND_T, climb: CLIMB, pads: PAD_N,
       lookYaw: H.lookYaw, lookPitch: H.lookPitch, chaseAz: H.chaseAz, chaseEl: H.chaseEl, chaseDist: H.chaseDist,
       helis: hs
     };
   }
+  var totalLen = 0; for (var li = 0; li < LEGS.length; li++) totalLen += LEGS[li].len;
 
-  /** PetAudio 에 넘길 소리 발생원 2기. */
+  /** PetAudio 에 넘길 소리 발생원 HELI_N기. */
   function audioSources() {
     var out = [];
     for (var k = 0; k < HELI_N; k++) {
@@ -847,18 +960,31 @@
   M.heli = {
     tick: tick, camera: camera, drag: drag,
     start: start, stop: stop, exit: exit, setView: setView, toggleView: function () { return setView(H.view === 'cockpit' ? 'chase' : 'cockpit'); },
+    switchHeli: switchHeli,
     active: function () { return !!H.riding; }, riding: function () { return !!H.riding; },
     which: function () { return H.which; }, view: function () { return H.view; },
     fov: function () { return H.view === 'cockpit' ? 74 : 58; },
     jump: jump, state: state, audioSources: audioSources,
     groups: function () { return G.helis.map(function (h) { return h.g; }); },
     suggest: suggest,
-    clockAt: function (k, phase, value) { return clockFor(k | 0, tauFor(k | 0, phase, value)); },
-    timeAtU: timeAtU, uAtTime: uAtTime, poseAt: function (k, clock) { return poseAt(k | 0, clock === undefined ? H.clock : clock, {}); },
-    remaining: function (u) { return remainingStops(u); },
-    PAD: PAD, CLIMB_Y: CLIMB_Y, DWELL_T: DWELL_T, LIFT_T: LIFT_T, LAND_T: LAND_T, TOUR_SPEED: TOUR_SPEED, HELI_N: HELI_N,
-    STOPS: STOPS.slice(), STOP_NAMES: STOP_NAMES.slice(), CP: CP,
-    curve: curve,
-    get cycleT() { return CYCLE_T; }, get tourT() { return TOUR_T; }, get curveLen() { return CURVE_L; }
+    clockAt: function (k, padIndex, phase, value) {
+      k = k | 0; padIndex = padIndex | 0;
+      for (var i = 0; i < SEQ.length; i++) {
+        var s = SEQ[i];
+        if (s.type === phase && s.pad === padIndex) {
+          var f = value === undefined ? 0.5 : value;
+          var tau = s.t0 + (phase === 'tour' ? timeAtU(LEGS[s.from], f) : f * (s.t1 - s.t0));
+          return mod(tau - k * CYCLE_T / HELI_N, CYCLE_T);
+        }
+      }
+      return 0;
+    },
+    timeAtU: timeAtU, uAtTime: function (legIdx, tt) { return uAtTime(LEGS[legIdx | 0], tt); },
+    poseAt: function (k, clock) { return poseAt(k | 0, clock === undefined ? H.clock : clock, {}); },
+    remaining: function (from) { return remainingNames(from | 0); },
+    PAD: PAD, PADS: PADS, PAD_N: PAD_N, LEGS: LEGS, SEQ: SEQ, LEG_VIA: LEG_VIA, LIVERY: LIVERY,
+    CLIMB: CLIMB, CLIMB_Y: CLIMB, DWELL_T: DWELL_T, LIFT_T: LIFT_T, LAND_T: LAND_T, TOUR_SPEED: TOUR_SPEED, HELI_N: HELI_N, MAX_BANK: MAX_BANK,
+    get cycleT() { return CYCLE_T; }, get tourT() { var t = 0; for (var i = 0; i < SEQ.length; i++) if (SEQ[i].type === 'tour') t += SEQ[i].t1 - SEQ[i].t0; return t; },
+    get curveLen() { return totalLen; }
   };
 })(window.MV, window.THREE);

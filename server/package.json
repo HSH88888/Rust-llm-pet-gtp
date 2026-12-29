@@ -1,6 +1,6 @@
 {
   "name": "rust-pet-gtp-multi",
-  "version": "5.9.20",
+  "version": "5.9.21",
   "private": true,
   "type": "module",
   "description": "Rust Pet GTP 웹 멀티플레이 — Cloudflare Worker + Durable Object (bird-heaven 방식) · 로컬 Node 릴레이 포함",

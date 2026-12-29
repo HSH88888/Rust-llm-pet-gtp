@@ -1,4 +1,4 @@
-// v5.9.20 — 🌐 웹 멀티플레이(접속자 = 로봇 1기 조종) 정적 검사 (외부 의존성 0) · v5.9.21 헬리패드 10곳·헬기 4기 버전 611
+// v5.9.20 — 🌐 웹 멀티플레이(접속자 = 로봇 1기 조종) 정적 검사 (외부 의존성 0) · v5.9.22 웹 첫 화면·마을 선택·내 집 버전 612
 //
 //   node tools/multi-check.cjs
 //
@@ -8,7 +8,7 @@
 //  · hud.js 훅(멀티 패널과 안 겹침 · 1인칭/전체화면 전환 시 조종 해제 · 말풍선 중복 방지)
 //  · multi.js ↔ server/src/room.js 규칙이 어긋나지 않는다(속도 제한 · 글자 수 · 모드 · 정원)
 //  · server/ (Cloudflare Worker + Durable Object · 로컬 릴레이 · 스모크 시험) 이 갖춰져 있다
-//  · 버전 5.9.21 · versionCode 611 이 앱·웹·Rust·서버에 같다
+//  · 버전 5.9.22 · versionCode 612 이 앱·웹·Rust·서버에 같다
 'use strict';
 
 var fs = require('fs');
@@ -23,7 +23,7 @@ function ok(name, fn) { fn(); passed++; console.log('  ✓ ' + name); }
 // ── 1. 미러(안드로이드 자산 ↔ docs) ───────────────────────────────────────────
 console.log('1) assets ↔ docs 미러');
 var ASSET_MIRROR = ['multi.js', 'pet3d.js', 'core.js', 'robot.js', 'hanok.js', 'loop.js', 'rocket.js'];
-var SITE_MIRROR = ['index.html', 'engine.js', 'hud.js', 'web.css'];
+var SITE_MIRROR = ['index.html', 'engine.js', 'hud.js', 'web.css', 'landing.js'];
 ok('multi.js 포함 핵심 파일이 바이트까지 같다', function () {
   ASSET_MIRROR.forEach(function (f) {
     assert.ok(fs.existsSync(path.join(ROOT, 'docs', f)), 'docs/' + f + ' 없음');
@@ -41,15 +41,15 @@ ok('assets/pet3d.html 에도 multi.js 를 싣는다', function () {
 // ── 2. 웹 index.html · UI ───────────────────────────────────────────────────────
 console.log('2) 웹 페이지 · HUD 창구');
 var html = rd('web/site/index.html');
-ok('index.html — multi.js · 🌐 버튼 · 배지 · MULTI_WS_URL · v5.9.21', function () {
+ok('index.html — multi.js · 🌐 버튼 · 배지 · MULTI_WS_URL · v5.9.22', function () {
   assert.ok(/<script src="multi\.js"><\/script>/.test(html));
   assert.ok(/id="multiBtn"/.test(html), '🌐 버튼 없음');
   assert.ok(/id="multiBadge"/.test(html), '온라인 배지 없음');
   assert.ok(/window\.MULTI_WS_URL/.test(html), 'MULTI_WS_URL 창구 없음');
-  assert.ok(/v5\.9\.21/.test(html), 'index.html 버전');
+  assert.ok(/v5\.9\.22/.test(html), 'index.html 버전');
   assert.ok(!/<script[^>]+src="https?:\/\//.test(html) && !/href="https?:\/\//.test(html), '외부 CDN 금지');
 });
-ok('docs/index.html 도 같은 내용(v5.9.21)', function () {
+ok('docs/index.html 도 같은 내용(v5.9.22)', function () {
   assert.strictEqual(html, rd('docs/index.html'));
 });
 
@@ -65,7 +65,7 @@ ok('pet3d.js — PetMulti 훅 6개와 PetStage 연결부', function () {
   ['project:', 'groundY:', 'robotPos:', 'robotGroup:', 'robotSay:', 'robotBubble:', 'petInfo:', 'pets:', 'spotFree:', 'camGet:', 'camSet:', 'selected:'].forEach(function (k) {
     assert.ok(p3.indexOf(k) >= 0, 'PetStage.' + k + ' 없음');
   });
-  assert.ok(p3.indexOf("version: '5.9.21'") >= 0, 'PetStage 버전');
+  assert.ok(p3.indexOf("version: '5.9.22'") >= 0, 'PetStage 버전');
 });
 ok('hud.js — 멀티 훅(패널 닫기 · 1인칭/전체화면 시 해제 · 말풍선 중복 방지)', function () {
   ['PetMulti.hideHudBubble', 'PetMulti.isPiloting', 'PetMulti.closePanel', "leave('eye')", "leave('full')", "leave('reset')"].forEach(function (k) {
@@ -157,19 +157,20 @@ ok('메시지 종류 — hello/welcome/join/leave/pose→state/chat/emote/ping/p
 });
 
 // ── 6. 버전 5.9.21 · 611 ─────────────────────────────────────────────────────
-console.log('6) 버전 5.9.21 · versionCode 611');
+console.log('6) 버전 5.9.22 · versionCode 612');
 ok('앱 · 웹 · Rust · 서버 버전이 모두 같다', function () {
   var g = rd('android/app/build.gradle.kts');
-  assert.ok(/versionCode = 611/.test(g), 'versionCode 611');
-  assert.ok(/versionName = "5\.9\.21"/.test(g), 'versionName 5.9.21');
-  assert.ok(/^version = "5\.9\.21"/m.test(rd('rust-pet/Cargo.toml')));
-  assert.ok(/^version = "5\.9\.21"/m.test(rd('web/wasm/Cargo.toml')));
-  assert.ok(/version = "5\.9\.21"/.test(rd('rust-pet/Cargo.lock')));
-  assert.ok(/"version": "5\.9\.21"/.test(rd('server/package.json')));
-  assert.ok(/v5\.9\.21/.test(rd('index.html'.replace(/^/, 'web/site/'))));
-  assert.ok(/v5\.9\.21/.test(rd('docs/index.html')));
+  assert.ok(/versionCode = 612/.test(g), 'versionCode 612');
+  assert.ok(/versionName = "5\.9\.22"/.test(g), 'versionName 5.9.22');
+  assert.ok(/^version = "5\.9\.22"/m.test(rd('rust-pet/Cargo.toml')));
+  assert.ok(/^version = "5\.9\.22"/m.test(rd('web/wasm/Cargo.toml')));
+  assert.ok(/version = "5\.9\.22"/.test(rd('rust-pet/Cargo.lock')));
+  assert.ok(/"version": "5\.9\.22"/.test(rd('server/package.json')));
+  assert.ok(/v5\.9\.22/.test(rd('index.html'.replace(/^/, 'web/site/'))));
+  assert.ok(/v5\.9\.22/.test(rd('docs/index.html')));
   // 웹 빌드 스크립트가 multi.js 를 docs/dist 로 복사한다
   assert.ok(/multi\.js/.test(rd('web/build.sh')));
+  assert.ok(/landing\.js/.test(rd('web/build.sh')), 'landing.js 복사');
 });
 
 console.log('\n✅ 웹 멀티플레이 정적 검사 ' + passed + '개 전부 통과');

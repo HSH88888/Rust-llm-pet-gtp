@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 러스트 펫 GTP v5.9.20 — 웹 페이지 빌드
+# 러스트 펫 GTP v5.9.22 — 웹 페이지 빌드
 #
 #   web/wasm (순수 러스트, 외부 크레이트 0개) → wasm32-unknown-unknown
 #   android/app/src/main/assets 의 v5.9.16 3D 리소스를 그대로 재사용한다.
@@ -41,7 +41,7 @@ done
 cp "$ASSETS/three.LICENSE.txt" "$DIST/three.LICENSE.txt"
 
 # 웹 HUD · WASM 경계 · 첫 로딩 안내
-cp "$WEB/site/index.html" "$WEB/site/web.css" "$WEB/site/engine.js" "$WEB/site/hud.js" "$DIST/"
+cp "$WEB/site/index.html" "$WEB/site/web.css" "$WEB/site/engine.js" "$WEB/site/hud.js" "$WEB/site/landing.js" "$DIST/"
 
 echo "== web/dist =="
 ls -la "$DIST" | awk '{print $5, $9}'

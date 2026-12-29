@@ -3295,8 +3295,15 @@
       var h = 0;
       if (MV.ridgeHeight) h = Math.max(h, MV.ridgeHeight(x, z));
       if (MV.hanok && MV.hanok.bridgeY) h = Math.max(h, MV.hanok.bridgeY(x, z));
+      // v5.9.22 — 🛸 우주 마을(에코 헥사 스카이 시티) 중앙 대돔 기단 윗면 — 그 위를 걸을 수 있게
+      if (MV.rocket && MV.rocket.HAB) {
+        var hab = MV.rocket.HAB, hx = x - hab[0], hz = z - hab[2];
+        if (hx * hx + hz * hz < 97 * 97) h = Math.max(h, hab[1] + 0.7);
+      }
       return h;
     },
+    /** 언덕 높이만(우주 마당처럼 언덕이 아닌 발밑은 0) — 카메라 목표 높이 보정용. */
+    ridgeHeight: function (x, z) { return MV.ridgeHeight ? MV.ridgeHeight(x, z) : 0; },
     robotPos: function (i) {
       var r = app.robots[i | 0];
       if (!r || !r.group) return null;
@@ -3331,7 +3338,7 @@
     },
     selected: function () { return app.selected | 0; },
     actorRoot: MV.actors,
-    version: '5.9.21'
+    version: '5.9.22'
   };
 
   setTimeout(function () { bridge('ready'); }, 0);

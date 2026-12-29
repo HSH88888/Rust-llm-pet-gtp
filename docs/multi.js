@@ -169,6 +169,8 @@
     '#multiPanel{position:fixed;z-index:30;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 86px);width:min(322px,calc(100vw - 20px));max-height:calc(100vh - 176px);overflow-y:auto;background:rgba(255,250,240,.97);color:#2c2733;border:1px solid rgba(160,140,100,.5);border-radius:16px;box-shadow:0 14px 36px rgba(30,30,50,.28);padding:12px 13px 13px;font:12px/1.4 -apple-system,"Roboto","Noto Sans KR","Apple SD Gothic Neo",sans-serif;touch-action:pan-y;-webkit-user-select:none;user-select:none}',
     '#multiPanel[hidden]{display:none}',
     '#multiPanel .mhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}',
+    '#multiPanel .mhd .mxwrap{display:flex;gap:4px;flex:none}',
+    '#multiPanel .mx[hidden]{display:none}',
     '#multiPanel .mhd b{font-size:14.5px;letter-spacing:-.01em}',
     '#multiPanel .mx{border:0;background:#efe1c6;color:#5b4a34;border-radius:8px;padding:4px 9px;font:700 12px -apple-system,"Roboto","Noto Sans KR",sans-serif;cursor:pointer}',
     '#multiPanel .mst{font-size:11px;color:#6b6075;margin:3px 0 8px;line-height:1.35}',
@@ -270,7 +272,7 @@
 
     ui.panel = el('div', { id: 'multiPanel', hidden: true });
     ui.panel.innerHTML =
-      '<div class="mhd"><b>🌐 웹 멀티플레이</b><button class="mx" id="multiClose" type="button">닫기</button></div>' +
+      '<div class="mhd"><b>🌐 웹 멀티플레이</b><span class="mxwrap"><button class="mx" id="multiHome" type="button" hidden>🏠 첫 화면</button><button class="mx" id="multiClose" type="button">닫기</button></span></div>' +
       '<div class="mst" id="multiStatus"></div>' +
       '<div id="multiSetup">' +
         '<div class="mtabs"><button type="button" class="mtab on" id="multiTabNew">🤖 새 로봇</button><button type="button" class="mtab" id="multiTabPossess">🎭 기존 로봇 조종</button></div>' +
@@ -352,6 +354,15 @@
 
     // ── 이벤트
     document.getElementById('multiClose').addEventListener('click', closePanel);
+    var homeBtn = document.getElementById('multiHome');
+    if (homeBtn) {
+      homeBtn.addEventListener('click', function () {
+        // v5.9.22 — 🏠 첫 화면(로봇·마을 고르기)으로 돌아간다 — 웹 랜딩(landing.js)이 있을 때만 보인다.
+        if (window.PetLanding && window.PetLanding.openHome) { closePanel(); window.PetLanding.openHome(); }
+        else toast('첫 화면은 웹에서 열 수 있어요');
+      });
+      if (window.PetLanding) homeBtn.hidden = false;
+    }
     ui.tabNew.addEventListener('click', function () { setTab('new'); });
     ui.tabPossess.addEventListener('click', function () { setTab('possess'); });
     ui.dice.addEventListener('click', function () { cfg.nick = randomNick(); ui.nick.value = cfg.nick; saveCfg(); });
@@ -755,6 +766,76 @@
     };
     // 카메라를 그 로봇 뒤에 세운다(드래그하면 그 둘레를 돈다).
     PS.camSet({ az: pilot.face + Math.PI, el: 0.34, dist: 8.5, tx: pos.x, tz: pos.z, ty: 0.6 });
+    afterEnter();
+    return true;
+  }
+
+  // v5.9.22 — 🏡 첫 화면(랜딩)에서 고른 마을의 지정 자리로 바로 입장한다(새 로봇 · 기존 로봇 모두).
+  function colorOf(opts, fallbackIdx) {
+    var cs = COLORS[clamp(fallbackIdx | 0, 0, COLORS.length - 1)] || COLORS[0];
+    if (opts && opts.rgb && opts.rgb.length === 3) {
+      return { name: opts.colorName || cs.name, hex: opts.hex || cs.hex, rgb: opts.rgb.slice(), accent: opts.accent || lighten(opts.rgb, 46) };
+    }
+    return { name: cs.name, hex: cs.hex, rgb: cs.rgb.slice(), accent: lighten(cs.rgb, 46) };
+  }
+  function enterNewAt(opts) {
+    opts = opts || {};
+    if (pilot && pilot.active) leave('switch');
+    var cs = colorOf(opts, opts.colorIdx);
+    var name = tidy(opts.name, 12) || randomNick();
+    cfg.nick = name; cfg.color = clamp(opts.colorIdx | 0, 0, COLORS.length - 1); saveCfg();
+    var px = Number(opts.x) || 0, pz = Number(opts.z) || 0;
+    var gy = PS.groundY(px, pz);
+    var face = typeof opts.face === 'number' ? opts.face : 0;
+    var cam = PS.camGet();
+    var pseudo = makePseudoPet(9001, name, cs.rgb.slice(), cs.accent);
+    var r = createRig(pseudo);
+    if (!r) { toast('로봇을 만들지 못했어요'); return false; }
+    savedCam = { az: cam.az, el: cam.el, dist: cam.dist, tx: cam.tx, tz: cam.tz, ty: cam.ty };
+    rig = r;
+    ring = makeRing(cs.rgb);
+    r.group.add(ring);
+    var tag = makeTag(true, cs.hex, name, '');
+    pilot = {
+      active: true, mode: 'new', index: -1, npcName: '', name: name, color: cs.hex, rgb: cs.rgb.slice(), accent: cs.accent,
+      x: px, y: gy, z: pz, face: face, speed: 0, dirx: 0, dirz: 0, yOff: 0, vy: 0, onGround: true, groundY: gy,
+      emote: '', emoteAt: 0, snap: true, tagEl: tag, lastPose: 0
+    };
+    PS.camSet({ az: face + Math.PI, el: 0.34, dist: 8.5, tx: px, tz: pz, ty: 0.6 + gy - (PS.ridgeHeight ? PS.ridgeHeight(px, pz) : 0) });
+    afterEnter();
+    return true;
+  }
+  function enterPossessAt(idx, opts) {
+    opts = opts || {};
+    var pets = allPets();
+    idx = idx | 0;
+    if (idx < 0 || idx >= pets.length) { toast('조종할 로봇을 먼저 골라 주세요'); return false; }
+    var takenBy = remotePossessorName(idx);
+    if (takenBy) {
+      toast('🔒 ' + pets[idx].name + ' — 다른 유저(' + takenBy + ') 조종 중');
+      refreshPanel();
+      return false;
+    }
+    if (pilot && pilot.active) leave('switch');
+    var cs = colorOf(opts, opts.colorIdx);
+    var name = tidy(opts.name, 12) || randomNick();
+    cfg.nick = name; saveCfg();
+    var px = Number(opts.x); if (!isFinite(px)) px = 0;
+    var pz = Number(opts.z); if (!isFinite(pz)) pz = 0;
+    var gy = PS.groundY(px, pz);
+    var face = typeof opts.face === 'number' ? opts.face : 0;
+    var cam = PS.camGet();
+    savedCam = { az: cam.az, el: cam.el, dist: cam.dist, tx: cam.tx, tz: cam.tz, ty: cam.ty };
+    var group = PS.robotGroup(idx);
+    ring = makeRing(cs.rgb);
+    if (group) group.add(ring);
+    var tag = makeTag(true, cs.hex, name, pets[idx].name);
+    pilot = {
+      active: true, mode: 'possess', index: idx, npcName: pets[idx].name, name: name, color: cs.hex, rgb: cs.rgb.slice(), accent: cs.accent,
+      x: px, y: gy, z: pz, face: face, speed: 0, dirx: 0, dirz: 0, yOff: 0, vy: 0, onGround: true, groundY: gy,
+      emote: '', emoteAt: 0, snap: true, tagEl: tag, lastPose: 0
+    };
+    PS.camSet({ az: face + Math.PI, el: 0.34, dist: 8.5, tx: px, tz: pz, ty: 0.6 + gy - (PS.ridgeHeight ? PS.ridgeHeight(px, pz) : 0) });
     afterEnter();
     return true;
   }
@@ -1200,6 +1281,11 @@
       p.x = clamp(p.x + p.dirx * p.speed * dt, WORLD_X0, WORLD_X1);
       p.z = clamp(p.z + p.dirz * p.speed * dt, WORLD_Z0, WORLD_Z1);
     }
+    // v5.9.22 — 🛸 우주 마을(에코 헥사 스카이 시티) 기단 위에서 걸으면 기단 밖으로 떨어지지 않게 붙잡아 둔다.
+    if (p.groundY > 1000 && window.MV && MV.rocket && MV.rocket.HAB) {
+      var HAB = MV.rocket.HAB, sdx = p.x - HAB[0], sdz = p.z - HAB[2], sr = Math.hypot(sdx, sdz);
+      if (sr > 95) { p.x = HAB[0] + sdx / sr * 95; p.z = HAB[2] + sdz / sr * 95; }
+    }
     var gy = PS.groundY(p.x, p.z);
     if (p.onGround) p.groundY = p.groundY === undefined ? gy : approach(p.groundY, gy, 14, dt);
     else p.groundY = approach(p.groundY, gy, 14, dt);
@@ -1356,7 +1442,8 @@
     },
     badgeText: function () { return ui.badge ? ui.badge.textContent : ''; },
     // 동작
-    enterNew: enterNew, enterPossess: enterPossess, leave: leave, sendChat: sendChat, jump: doJump, wave: doWave,
+    enterNew: enterNew, enterPossess: enterPossess, enterNewAt: enterNewAt, enterPossessAt: enterPossessAt, leave: leave, sendChat: sendChat, jump: doJump, wave: doWave,
+    lobbyCount: function () { return { configured: !!effectiveWs(), online: lobbyOnline }; },
     openPanel: openPanel, closePanel: closePanel, togglePanel: togglePanel, setTab: setTab,
     pickPet: function (i) { chosenPet = i | 0; petManual = true; refreshPanel(); return chosenPet; },
     setServer: function (u) { cfg.ws = normWs(u || ''); saveCfg(); wsRetry = 0; if (serverState !== 'online') serverState = effectiveWs() ? 'idle' : 'solo'; renderBadge(); return effectiveWs(); },

@@ -478,6 +478,8 @@
   }
   function updateCamera(dt) {
     if(MV.loop.active()){
+      // v5.9.14 — 🌍 궤도 비행(지구 한 바퀴): 카메라·렌즈·장면 전환을 orbit.js 가 직접 세운다
+      if(MV.orbit && MV.orbit.active()){ MV.orbit.camera(camera); return; }
       MV.loop.view(camera);
       var rideFov=MV.loop.fov?MV.loop.fov():68;
       // v5.9.12 — 1,800m 궤도 거주지·로켓 상승 시점에서도 지면·산이 잘리지 않게 far 를 고도에 맞춰 키운다.
@@ -629,6 +631,7 @@
     shadowLastX = 1e9; shadowAge = 999;   // 다시 켤 때 곧바로 한 장 갱신
   }
   function updateSunShadow() {
+    if (MV.orbit && MV.orbit.active()) return;   // v5.9.14 — 궤도 비행 중에는 궤도가 해 빛을 직접 둔다
     var S = MV.sun;
     if (!S) return;
     if (!SUN_DIR) SUN_DIR = new T.Vector3(15, 25, 13).normalize().multiplyScalar(215);
@@ -2606,6 +2609,7 @@
         dg.rotation.x = 0.03 * Math.sin(app.clock * 1.15 + du.ph);
       }
     }
+    if (MV.orbit) MV.orbit.tick(dt, now);   // v5.9.14 — 🌍 궤도 비행 진행
     updateCamera(dt);
     MV.moveCable(dt,app.clock,app.robots,camera,function(id){
       window.PetApp.look('summit');

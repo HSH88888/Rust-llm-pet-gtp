@@ -85,7 +85,16 @@
     ],busNote(k));
   }
   // v5.8.0 — 🚀 스타쉽 탑승 시점 · v5.9.9 — 3시점: 발사대·캐치 관람 / 로켓 1인칭 탑승(상승→우주 도킹) / 우주 거주지 전망
-  const ROCKET_VIEWS=['발사대','탑승','우주'];
+  // v5.9.14 — 🌍 궤도 시점 추가: 지구 400km 궤도에서 지구 한 바퀴(orbit.js)
+  const ROCKET_VIEWS=['발사대','탑승','우주','궤도'];
+  function orbitOn(){ return !!(M.orbit && M.orbit.active()); }
+  // v5.9.14 — 🌍 궤도 비행(지구 한 바퀴): 발사대 → 1,800m 우주 돔 → 400km 궤도 한 바퀴 → 발사대 귀환.
+  function boardOrbit(cam){
+    if(rocketRide<0) remember(cam);
+    if(panel) panel.style.display='none';
+    ride=-1;busRide=-1;gondolaRide=-1;planeRide=-1;rocketRide=3;
+    if(M.orbit) M.orbit.start({ onExit:function(){ rocketRide=-1; Object.assign(cam,previous); } });
+  }
   const ROCKET_PHASES={countdown:'카운트다운',ignition:'점화',ascent:'상승',boostback:'2단 분리·역추진',descent:'하강',caught:'젓가락 캐치',lowered:'발사대 하강',pad:'발사대 대기',docking:'우주 도킹 상승',docked:'우주 거주지 도킹',departure:'도킹 출발',landing:'역추진 착륙',landed:'착륙 완료'};
   function rocketNote(){
     const s=M.rocketState?M.rocketState():null; if(!s) return '';
@@ -98,7 +107,9 @@
     return head+t+dk+' · 스타쉽 2기 120초 연속 사이클 · 하루 1억 원 → 300명 균등 배당(1인당 333,333원)';
   }
   function boardRocket(mode,cam){
-    const m=Math.max(0,Math.min(2,mode|0));
+    const m=Math.max(0,Math.min(3,mode|0));
+    if(m===3) return boardOrbit(cam);
+    if(orbitOn()) M.orbit.stop();          // 궤도 비행에서 다른 스타쉽 시점으로
     if(rocketRide<0){ remember(cam); }
     if(rocketRide!==m){
       if(m===2){ yaw=-2.05; pitch=-.02; }   // 우주 거주지 — 도킹 베이 쪽에서 돔을 바라본다
@@ -107,7 +118,7 @@
     }
     ride=-1;busRide=-1;gondolaRide=-1;planeRide=-1;rocketRide=m;
     controls('🚀 스타쉽 · '+ROCKET_VIEWS[m]+' 시점',[
-      ['발사대',()=>boardRocket(0,cam)],['탑승',()=>boardRocket(1,cam)],['우주',()=>boardRocket(2,cam)],
+      ['발사대',()=>boardRocket(0,cam)],['탑승',()=>boardRocket(1,cam)],['우주',()=>boardRocket(2,cam)],['🌍 궤도',()=>boardRocket(3,cam)],
       ['하차',()=>{rocketRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
     ],rocketNote());
   }
@@ -156,7 +167,7 @@
     if(choice===undefined)for(const p of platforms)test(p.g,p.w,p.h,p.l,p);
     if(choice===undefined){if(panel)panel.style.display='none';return false;}
     if(choice===200){
-      controls('🚀 스타쉽 · 메카질라',[['관람',()=>boardRocket(0,cam)],['탑승',()=>boardRocket(1,cam)],['우주 거주지',()=>boardRocket(2,cam)],['닫기',()=>panel.style.display='none']],rocketNote());
+      controls('🚀 스타쉽 · 메카질라',[['관람',()=>boardRocket(0,cam)],['탑승',()=>boardRocket(1,cam)],['우주 거주지',()=>boardRocket(2,cam)],['🌍 궤도 비행',()=>boardRocket(3,cam)],['닫기',()=>panel.style.display='none']],rocketNote());
       return true;
     }
     // v5.9.8 — ✈️ 하늘공항 여객기 탑승
@@ -663,6 +674,51 @@
   }
   M.loop={
     pick,commuter,
+    // v5.9.14 — 🚌 고가 철도 상판 밑면·옆판: 위쪽 상판 리본(M.ribbon)은 +Y 법선 한 면뿐이라 버스 1인칭에서
+    //  아래→위로 올려다보면 뒷면 컬링으로 상판이 뚫려 보였다(2026-12-29 실기기 제보 "버스에 탔을 때 상판이 안 보입니다").
+    //  두께 thick 의 닫힌 상자로 밑면(아래를 향한 면)과 양옆 옆판을 세운다 — 겉면이 모두 앞면(FrontSide)이라 굽기(vertexColors)에도 그대로 산다.
+    deckUnder(points,halfW,yTop,thick,color){
+      const n=points.length,pos=[],idx=[],nx=new Float32Array(n),nz=new Float32Array(n);
+      const yLo=yTop-thick;let i,j;
+      for(i=0;i<n;i++){
+        const p=points[i],prev=points[(i-1+n)%n],next=points[(i+1)%n];
+        const dx=next[0]-prev[0],dz=next[1]-prev[1],d=Math.hypot(dx,dz)||1;
+        nx[i]=-dz/d;nz[i]=dx/d;
+      }
+      // 밑면 (아래를 향함) — 상판 리본과 반대 감기
+      for(i=0;i<n;i++){
+        pos.push(points[i][0]+nx[i]*halfW,yLo,points[i][1]+nz[i]*halfW);
+        pos.push(points[i][0]-nx[i]*halfW,yLo,points[i][1]-nz[i]*halfW);
+      }
+      for(i=0;i<n;i++){
+        j=(i+1)%n;const a=2*i,b=2*i+1,a2=2*j,b2=2*j+1;
+        idx.push(a,b,a2,a2,b,b2);
+      }
+      // 옆판 2장 — +n 쪽(바깥 법선 +n) · −n 쪽(바깥 법선 −n)
+      const baseP=pos.length/3;
+      for(i=0;i<n;i++){
+        pos.push(points[i][0]+nx[i]*halfW,yTop,points[i][1]+nz[i]*halfW);
+        pos.push(points[i][0]+nx[i]*halfW,yLo,points[i][1]+nz[i]*halfW);
+      }
+      const baseM=pos.length/3;
+      for(i=0;i<n;i++){
+        pos.push(points[i][0]-nx[i]*halfW,yTop,points[i][1]-nz[i]*halfW);
+        pos.push(points[i][0]-nx[i]*halfW,yLo,points[i][1]-nz[i]*halfW);
+      }
+      for(i=0;i<n;i++){
+        j=(i+1)%n;
+        const h1=baseP+2*i,l1=h1+1,h1n=baseP+2*j,l1n=h1n+1;
+        idx.push(h1,l1,h1n,h1n,l1,l1n);
+        const h2=baseM+2*i,l2=h2+1,h2n=baseM+2*j,l2n=h2n+1;
+        idx.push(h2,h2n,l2,h2n,l2n,l2);
+      }
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+      geo.setIndex(idx);geo.computeVertexNormals();
+      const m=new T.Mesh(geo,M.mat(color,{rough:.97}));
+      m.receiveShadow=true;m.castShadow=false;M.far.add(m);
+      return m;
+    },
     // v5.8.1 — 바깥 언덕 배치가 선로와의 거리를 재도록 선로 중심선을 고르게 표본 낸다.
     pathSamples(n){const o=[],m=n||600;for(let i=0;i<m;i++){const p=line.getPointAt(i/m);o.push([p.x,p.z]);}return o;},
     terminal(g,name){platforms.push({g,name,w:16,h:10,l:8,ids:[2,3]});},
@@ -673,6 +729,8 @@
         M.ribbon(M.far,samples.map(d=>point(d,off)),w,H+h,c,{closed:true});
       }
       strip(0,4.6,0,0x677787);
+      // v5.9.14 — 🚌 상판 밑면·옆판(두께 0.45m 닫힌 상자): 버스 1인칭에서 올려다봐도 뚫리지 않는다
+      M.loop.deckUnder(samples.map(d=>point(d,0)),4.6,H,0.45,0x4e5b68);
       for(let s of [-1,1]){
         strip(4.45*s,.17,.08,ivory);
         strip(s*2.25,1.48,.04,0x394558);
@@ -705,6 +763,12 @@
     },
     select(name,cam){
       if(panel)panel.style.display='none';
+      // v5.9.14 — 🌍 궤도 비행(지구 한 바퀴): 발사대 → 400km 궤도 → 한 바퀴 → 발사대
+      if(name==='earthOrbit'||name==='orbit'||name==='earthLap'){
+        ride=-1;busRide=-1;gondolaRide=-1;planeRide=-1;rocketRide=-1;
+        boardOrbit(cam); return true;
+      }
+      if(orbitOn()) M.orbit.stop();
       ride=-1;busRide=-1;rocketRide=-1;gondolaRide=-1;yaw=0;pitch=-.11;
       if(name==='cruise'){board(4,cam);return true;}
       if(/^port[0-2]$/.test(name)){
@@ -743,7 +807,7 @@
       if(name==='rocketCanal'||name==='rocketDock'){Object.assign(cam,{tx:1000,tz:-104,ty:2,dist:150,az:-0.5,el:.5});return true;}
       return false;
     },
-    active:()=>ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0,
+    active:()=>ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0||orbitOn(),
     vehicleGroups:()=>[].concat.apply([], trains.concat(typeof express!=='undefined'?express:[])),
     // v5.9.12 — 🔊 오디오용: 지금 탄 탈것(1인칭 탑승 부스트)과 순환열차 위치(철커덕·차임·제동음 발생원)
     rideInfo:()=>({train:ride,bus:busRide,rocket:rocketRide,gondola:gondolaRide,plane:planeRide}),
@@ -752,8 +816,12 @@
     fov:()=>busRide>=0?78:(rocketRide===1?70:(rocketRide===2?66:(planeRide>=0?72:68))),
     // v5.8.0 — 1인칭 탑승(버스·열차·곤돌라·로켓)은 좌우(dx)·상하(dy) 드래그가 모두 반전이다.
     //  (손가락으로 화면을 직접 잡고 미는 방향대로 둘러본다 — 3인칭 오빗은 pet3d.js 에서 그대로 유지)
-    drag(dx,dy){yaw+=dx*.007;pitch=Math.max(-.54,Math.min(.38,pitch-dy*.004));},
+    drag(dx,dy){
+      if(orbitOn()){ M.orbit.drag(dx,dy); return; }   // v5.9.14 — 궤도: 1인칭 시선(반전)·3인칭 궤도 회전
+      yaw+=dx*.007;pitch=Math.max(-.54,Math.min(.38,pitch-dy*.004));
+    },
     view(camera){
+      if(orbitOn()){ M.orbit.camera(camera); return; }   // v5.9.14 — 🌍 궤도 비행 카메라
       // v5.9.8 — ✈️ 여객기 1인칭: 기수 앞·위(앞유리 바로 밖)에서 기체의 방위·피치·뱅크를 그대로 따라 본다.
       if(planeRide>=0 && M.airportPlanes && M.airportPlanes[planeRide]){
         const g=M.airportPlanes[planeRide].g;

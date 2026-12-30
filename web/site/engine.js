@@ -274,6 +274,27 @@
     return game.world;
   }
 
+  // ------------------------------------------------------------ 함께 보기 · 키우기 (v5.10.0 — 계산은 모두 러스트)
+  function share() {
+    if (!engineReady) return null;
+    ex.rpw_share();
+    return resultBytes();
+  }
+  function follow(u8) {
+    if (!engineReady || !u8 || !u8.length) return false;
+    var p = ex.rpw_alloc(u8.length);
+    if (!p) return false;
+    new Uint8Array(ex.memory.buffer, p, u8.length).set(u8);
+    try { return ex.rpw_follow(p, u8.length) === 1; } finally { ex.rpw_free(p, u8.length); }
+  }
+  function unfollow() { if (engineReady) ex.rpw_unfollow(); }
+  function grow(xp, kind, amount) {
+    if (!engineReady) return null;
+    ex.rpw_grow(Number(xp) || 0, kind | 0, Number(amount) || 0);
+    return JSON.parse(resultText());
+  }
+  function size(level) { return engineReady ? ex.rpw_size(level | 0) : 1; }
+
   // ------------------------------------------------------------ pet3d.js 다리 (window.Android)
   window.Android = {
     ready: function () { pageReady = true; flush(); },
@@ -298,6 +319,7 @@
     tune: tune,
     cable: cable,
     reset: reset,
+    share: share, follow: follow, unfollow: unfollow, grow: grow, size: size,
     saveNow: saveNow,
     overlayLine: function () { return overlayLine; },
     isReady: function () { return engineReady; },

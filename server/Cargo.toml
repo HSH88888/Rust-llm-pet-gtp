@@ -1,0 +1,16 @@
+[package]
+name = "rust-pet-multi"
+version = "5.10.0"
+edition = "2021"
+description = "러스트 펫 GTP 웹 멀티플레이 서버 (Cloudflare Worker + Durable Object)"
+publish = false
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+worker = "0.10"
+serde_json = "1"
+rust-pet-rules = { path = "rules" }
+[profile.release]
+opt-level = "s"
+lto = true
+[workspace]

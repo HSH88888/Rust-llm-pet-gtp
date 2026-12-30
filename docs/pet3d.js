@@ -3338,7 +3338,7 @@
     },
     selected: function () { return app.selected | 0; },
     actorRoot: MV.actors,
-    version: '5.9.22'
+    version: '5.10.0'
   };
 
   setTimeout(function () { bridge('ready'); }, 0);

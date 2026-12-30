@@ -104,6 +104,7 @@
   var STAMP_R = 36;
 
   // ------------------------------------------------------------ 저장(localStorage)
+  var K_RESUME = 'myResume';
   var K_ROBOT = 'myRobot', K_ROBOTS = 'myRobots', K_VILLAGE = 'startVillage', K_HOUSE = 'myHouse';
   function lsGet(k) { try { var raw = localStorage.getItem(k); return raw ? JSON.parse(raw) : null; } catch (e) { return null; } }
   function lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
@@ -683,7 +684,7 @@
       if (pp) {
         if (lastPos) {
           var d = Math.hypot(pp.x - lastPos.x, pp.z - lastPos.z);
-          if (d > 0.02 && d < 30) state.house.odo += d;
+          if (d > 0.02 && d < 4) state.house.odo += d;
         }
         lastPos = { x: pp.x, z: pp.z };
         var h = state.house, changed = false;
@@ -694,6 +695,7 @@
           if (Math.hypot(pp.x - vv.cx, pp.z - vv.cz) < STAMP_R) {
             h.stamps[vv.id] = 1;
             h.coins += STAMP_BONUS;
+            if (window.PetTogether) window.PetTogether.place();
             changed = true;
             landToast('🏞 ' + vv.name + ' 명소 방문 보상 +' + won(STAMP_BONUS) + ' — 내 코인 ' + won(h.coins));
             if (!$('myHousePanel').hidden) renderHouse();
@@ -713,16 +715,54 @@
   }
   requestAnimationFrame(frame);
 
+  // ------------------------------------------------------------ 이어하기 (v5.10.0) — 지난번 로봇으로, 있던 자리에서
+  function growId(r) { return r.kind === 'ai' ? 'ai:' + r.petId : 'my:' + r.name + ':' + (r.colorIdx | 0); }
+  function saveResume() {
+    var PM = window.PetMulti;
+    if (landingVisible() || !PM || !PM.isPiloting || !PM.isPiloting()) return;
+    var p = PM.playerPos();
+    if (p) lsSet(K_RESUME, { robot: state.robot, village: state.village, x: p.x, z: p.z, face: p.face });
+  }
+  function loadResume() {
+    var s = lsGet(K_RESUME);
+    if (!s || !s.robot || !isFinite(s.x) || !isFinite(s.z) || s.x === null || s.z === null) return null;
+    var r = s.robot;
+    if (r.kind === 'ai') { if (typeof r.petId !== 'number' || !r.name) return null; }
+    else if (r.kind === 'custom' && tidy(r.name, 12)) r = makeCustomRobot(tidy(r.name, 12), r.colorIdx | 0);
+    else return null;
+    return { robot: r, village: villageById(s.village).id, x: +s.x, z: +s.z, face: +s.face || 0 };
+  }
+  function refreshResume() {
+    var b = $('lbResume'), s = loadResume();
+    b.hidden = !s;
+    if (!s) return;
+    var g = window.PetTogether && window.PetTogether.peek ? window.PetTogether.peek(growId(s.robot)) : null;
+    $('lbResumeSub').textContent = s.robot.name + (g ? ' · Lv.' + g.level : '') + ' · ' + villageById(s.village).name;
+  }
+  function resume() {
+    var s = loadResume();
+    if (!s) return;
+    state.robot = s.robot; state.village = s.village;
+    saveRobot(); refreshChip();
+    enterVillage(s);
+  }
+  setInterval(saveResume, 4000);
+  window.addEventListener('pagehide', saveResume);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) saveResume(); });
+  if (window.RustPet && window.RustPet.on) window.RustPet.on('open', refreshResume);
+
   // ------------------------------------------------------------ 입장 · 첫 화면으로
   function faceTo(v, x, z) { return Math.atan2(x - v.spawn.x, z - v.spawn.z); }
 
-  function enterVillage() {
+  function enterVillage(from) {
     var PM = window.PetMulti;
     if (!PM || !PM.enterNewAt) { landToast('아직 마을을 준비 중이에요 — 잠시 뒤 다시 눌러 주세요'); return; }
     var v = villageById(state.village);
     var r = state.robot, c = robotColor(r);
     // v5.9.22 — 입장 직후 첫 시야에 내 집이 들어오도록 집터 쪽을 바라본다(3인칭 추격 카메라).
-    var face = faceTo(v, v.lot.x, v.lot.z);
+    var face = from ? from.face : faceTo(v, v.lot.x, v.lot.z);
+    var sx = from ? from.x : v.spawn.x, sz = from ? from.z : v.spawn.z;
+    if (window.PetTogether) window.PetTogether.start(growId(r));
     var ok = false;
     if (r.kind === 'ai') {
       var pets = allPets();
@@ -730,12 +770,12 @@
       for (var i = 0; i < pets.length; i++) if (pets[i].id === r.petId) { idx = i; break; }
       if (idx < 0) {
         // 그 AI 로봇이 아직 없으면 새 로봇으로 대신 들어간다(안전한 폴백).
-        ok = PM.enterNewAt({ name: r.name, rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: v.spawn.x, z: v.spawn.z, face: face });
+        ok = PM.enterNewAt({ name: r.name, rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: sx, z: sz, face: face });
       } else {
-        ok = PM.enterPossessAt(idx, { name: r.nick || '나', rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: v.spawn.x, z: v.spawn.z, face: face });
+        ok = PM.enterPossessAt(idx, { name: r.nick || '나', rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: sx, z: sz, face: face });
       }
     } else {
-      ok = PM.enterNewAt({ name: r.name, rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: v.spawn.x, z: v.spawn.z, face: face });
+      ok = PM.enterNewAt({ name: r.name, rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: sx, z: sz, face: face });
     }
     if (!ok) { landToast('입장하지 못했어요 — 잠시 뒤 다시 눌러 주세요'); return; }
     closeSheets();
@@ -750,10 +790,13 @@
     state.village = v.id;
     saveVillage();
     var t = TIERS[state.house.tier - 1];
+    saveResume();
+    if (from) { landToast('다시 만나서 반가워요, ' + r.name + '! 지난번 자리에서 이어 가요'); return; }
     landToast('🏡 ' + v.name + ' 입장! 🏠 내 집(' + t.n + '단계 · ' + t.name + ')이 배정됐어요');
   }
 
   function openHome() {
+    saveResume();
     if (window.PetMulti && window.PetMulti.isPiloting && window.PetMulti.isPiloting()) window.PetMulti.leave('landing');
     closeHousePanel();
     closeSheets();
@@ -763,6 +806,7 @@
     document.body.classList.add('landing');
     landing.hidden = false;
     refreshChip();
+    refreshResume();
   }
 
   // ------------------------------------------------------------ 이벤트 연결
@@ -771,7 +815,8 @@
     $('lbCreate').addEventListener('click', function () { pickTab = 'mine'; openSheet('lsCreate'); });
     $('lbPick').addEventListener('click', function () { pickTab = 'mine'; openSheet('lsPick'); });
     $('lbVillage').addEventListener('click', function () { openSheet('lsVillage'); });
-    $('lbEnter').addEventListener('click', enterVillage);
+    $('lbEnter').addEventListener('click', function () { enterVillage(null); });
+    $('lbResume').addEventListener('click', resume);
 
     // 시트 공통
     Array.prototype.forEach.call(document.querySelectorAll('.lb-x'), function (b) {

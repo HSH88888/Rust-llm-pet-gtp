@@ -13,6 +13,9 @@
 
 use std::cell::RefCell;
 
+mod grow;
+mod share;
+
 use rust_pet::brain::PetBrain;
 use rust_pet::json;
 use rust_pet::states::STATE_COUNT;
@@ -26,6 +29,23 @@ const EXPORT_VERSION: u32 = 1;
 struct Session {
     brain: PetBrain,
     world: World,
+    /// 다른 사람(마을지기)의 마을을 함께 보는 중이면 그 모습
+    follow: Option<share::Follow>,
+}
+
+impl Session {
+    /// 화면에 내보낼 마을 — 함께 보는 중이면 마을지기의 모습으로 바꿔 끼운다.
+    fn view(&mut self) -> String {
+        match &self.follow {
+            Some(f) => f.show(&mut self.world, json::world_json),
+            None => json::world_json(&self.world),
+        }
+    }
+    fn hold(&mut self) {
+        if let Some(f) = &mut self.follow {
+            f.hold = 8.0;
+        }
+    }
 }
 
 thread_local! {
@@ -118,6 +138,7 @@ pub extern "C" fn rpw_open() -> i32 {
         *cell.borrow_mut() = Some(Session {
             brain: PetBrain::in_memory(),
             world: World::in_memory(),
+            follow: None,
         });
     });
     1
@@ -144,7 +165,7 @@ pub extern "C" fn rpw_states() -> *const u8 {
 /// 지금 마을 스냅샷(JSON).
 #[no_mangle]
 pub extern "C" fn rpw_world() -> *const u8 {
-    with_session(|s| json::world_json(&s.world))
+    with_session(|s| s.view())
 }
 
 /// 마을을 `seconds` 만큼 굴린다(안드로이드 `nativeWorldTick` 과 같은 순서).
@@ -154,11 +175,14 @@ pub extern "C" fn rpw_tick(seconds: f32) -> *const u8 {
         if seconds > 0.0 {
             s.world.catch_up(seconds);
             s.world.apply_absorbs(&mut s.brain);
+            if let Some(f) = &mut s.follow {
+                f.tick(seconds);
+            }
         }
         if s.world.tick % 8 == 0 {
             s.world.sync_brain_affinity(&mut s.brain);
         }
-        json::world_json(&s.world)
+        s.view()
     })
 }
 
@@ -173,7 +197,8 @@ pub unsafe extern "C" fn rpw_say(ptr: *const u8, len: usize) -> *const u8 {
         s.world.hear(&mut s.brain, &text);
         s.world.apply_absorbs(&mut s.brain);
         s.world.sync_brain_affinity(&mut s.brain);
-        json::world_json(&s.world)
+        s.hold();
+        s.view()
     })
 }
 
@@ -197,7 +222,8 @@ pub unsafe extern "C" fn rpw_teach(
     let state = state_id.max(0) as usize % STATE_COUNT;
     with_session(|s| {
         s.world.teach(&mut s.brain, &text, pet, state);
-        json::world_json(&s.world)
+        s.hold();
+        s.view()
     })
 }
 
@@ -208,7 +234,7 @@ pub extern "C" fn rpw_select(pet_index: i32) -> *const u8 {
         if pet_index >= 0 {
             s.world.selected = pet_index as usize % ACTOR_COUNT;
         }
-        json::world_json(&s.world)
+        s.view()
     })
 }
 
@@ -221,7 +247,7 @@ pub extern "C" fn rpw_visit(pet_index: i32) -> *const u8 {
             s.world.selected = i;
             s.world.call_home(i);
         }
-        json::world_json(&s.world)
+        s.view()
     })
 }
 
@@ -234,7 +260,7 @@ pub extern "C" fn rpw_tune(pet_index: i32, part: i32) -> *const u8 {
             s.world.selected = i;
             s.world.tune_car(i, part.clamp(0, 3) as u8);
         }
-        json::world_json(&s.world)
+        s.view()
     })
 }
 
@@ -256,8 +282,58 @@ pub extern "C" fn rpw_reset() -> *const u8 {
     with_session(|s| {
         s.brain.reset();
         s.world.reset();
-        json::world_json(&s.world)
+        s.follow = None;
+        s.view()
     })
+}
+
+// ---------------------------------------------------------------- 함께 보기 · 키우기 (v5.10.0)
+
+/// 마을지기용 — 로봇들의 지금 모습을 바이트로 묶는다.
+#[no_mangle]
+pub extern "C" fn rpw_share() -> *const u8 {
+    let b = SESSION.with(|c| c.borrow().as_ref().map(|s| share::pack(&s.world)));
+    put(b.unwrap_or_default())
+}
+
+/// 마을지기가 보낸 모습을 받는다. 1 = 받음, 0 = 이상해서 버림.
+///
+/// # Safety
+/// `ptr`/`len` 은 `rpw_alloc` 으로 잡은 바이트 버퍼여야 한다.
+#[no_mangle]
+pub unsafe extern "C" fn rpw_follow(ptr: *const u8, len: usize) -> i32 {
+    if ptr.is_null() || len == 0 {
+        return 0;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    SESSION.with(|c| match c.borrow_mut().as_mut() {
+        Some(s) => share::Follow::take(&mut s.follow, bytes, s.world.pets.len()) as i32,
+        None => 0,
+    })
+}
+
+/// 함께 보기를 끝낸다 — 보던 자리에서 내 마을이 이어진다.
+#[no_mangle]
+pub extern "C" fn rpw_unfollow() {
+    SESSION.with(|c| {
+        if let Some(s) = c.borrow_mut().as_mut() {
+            if let Some(f) = s.follow.take() {
+                f.settle(&mut s.world);
+            }
+        }
+    });
+}
+
+/// 내 로봇 키우기 — 지금 경험치에 한 일(kind·amount)을 더한 뒤의 레벨 카드(JSON). kind < 0 이면 더하지 않는다.
+#[no_mangle]
+pub extern "C" fn rpw_grow(xp: f64, kind: i32, amount: f64) -> *const u8 {
+    put_str(grow::card(xp + grow::earn(kind, amount)))
+}
+
+/// 레벨에 맞는 몸집 배율(다른 사람 로봇을 그릴 때도 쓴다).
+#[no_mangle]
+pub extern "C" fn rpw_size(level: i32) -> f64 {
+    grow::size(level.max(1) as u32)
 }
 
 // ---------------------------------------------------------------- 저장(바이트)
@@ -361,7 +437,7 @@ pub unsafe extern "C" fn rpw_import(ptr: *const u8, len: usize) -> i32 {
         return 0;
     };
     SESSION.with(|cell| {
-        *cell.borrow_mut() = Some(Session { brain, world });
+        *cell.borrow_mut() = Some(Session { brain, world, follow: None });
     });
     1
 }

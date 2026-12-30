@@ -1,11 +1,14 @@
-# Rust Pet GTP v5.9.20 — 🌐 웹 멀티플레이 Worker + Durable Object
-#  배포(저장소 루트에서 · 한 번만):   cd server && npx wrangler deploy
-#  로컬 시험:                          node server/local-server.mjs  (같은 규칙 · Cloudflare 계정 불필요)
-#  Pages 사이트(docs/)는 지금처럼 Cloudflare Pages 가 그대로 서빙한다 — 이 Worker 는 /ws 만 맡는다.
+# 러스트 펫 GTP 웹 멀티플레이 서버 (v5.10.0) — 순수 러스트
+#  dist/ 는 ./build.sh 로 미리 지어 함께 커밋한다. main 에 올라가면 Cloudflare 가 그대로 배포한다.
 name = "rust-pet-gtp-multi"
-main = "src/worker.js"
+main = "dist/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
+
+[[rules]]
+type = "CompiledWasm"
+globs = ["**/*.wasm"]
+fallthrough = true
 
 [[durable_objects.bindings]]
 name = "ROOM"
@@ -16,5 +19,5 @@ tag = "v1"
 new_sqlite_classes = ["RoomDO"]
 
 [vars]
-# 추가로 허락할 출처(쉼표로 구분) — 기본 허락: https://rust-llm-pet-gtp.pages.dev · *.rust-llm-pet-gtp.pages.dev · localhost · 사설 LAN · 앱 WebView(null)
+# 추가로 허락할 출처(쉼표로 구분)
 ALLOWED_ORIGINS = ""

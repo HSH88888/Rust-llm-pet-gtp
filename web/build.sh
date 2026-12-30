@@ -41,7 +41,7 @@ done
 cp "$ASSETS/three.LICENSE.txt" "$DIST/three.LICENSE.txt"
 
 # 웹 HUD · WASM 경계 · 첫 로딩 안내
-cp "$WEB/site/index.html" "$WEB/site/web.css" "$WEB/site/engine.js" "$WEB/site/hud.js" "$WEB/site/landing.js" "$DIST/"
+cp "$WEB/site/index.html" "$WEB/site/web.css" "$WEB/site/engine.js" "$WEB/site/hud.js" "$WEB/site/landing.js" "$WEB/site/together.js" "$WEB/site/village-map.webp" "$DIST/"
 
 echo "== web/dist =="
 ls -la "$DIST" | awk '{print $5, $9}'

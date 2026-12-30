@@ -1,11 +1,11 @@
 /*!
- * 러스트 펫 GTP v5.9.20 — 🌐 웹 멀티플레이 (multi.js)
+ * 러스트 펫 GTP v5.10.0 — 🌐 웹 멀티플레이 (multi.js)
  *
  *  · 주소 하나(https://rust-llm-pet-gtp.pages.dev)만 열면 누구든 마을에 들어와 **로봇 한 기**가 되어 논다.
  *  · 두 가지 입장 방식:
  *      🤖 새 로봇으로 입장   — 닉네임·색을 골라 내 로봇을 마을에 세운다
  *      🎭 기존 로봇 조종     — 마을의 400마리 AI 로봇 중 하나를 골라 직접 몰고 다닌다(그 로봇의 AI 는 잠시 멈춤)
- *  · 서버: Cloudflare Worker + Durable Object (server/ · bird-heaven 방식) · 규칙은 server/src/room.js 하나.
+ *  · 서버: Cloudflare Worker + Durable Object (server/ · bird-heaven 방식) · 규칙은 server/rules (러스트) 하나.
  *    서버가 아직 없거나 닿지 않아도 **솔로 체험 모드**로 그대로 논다(로봇 생성·걷기·점프·채팅 말풍선 모두 로컬).
  *  · 조종: WASD/방향키(카메라 기준 이동) · Shift 달리기 · Space 점프 · E 손 흔들기 · Enter 채팅 · 터치 조이스틱.
  *  · pet3d.js 와의 약속(최소 연결부): window.PetMulti.{pilotFor, isRemotePossessed, followTarget, panHook,
@@ -67,7 +67,10 @@
   var CHAT_BUBBLE_MS = 6500;       // 말풍선이 머리 위에 머무는 시간(≈6.5초)
   var EMOTE_WAVE_MS = 1500, EMOTE_JUMP_MS = 620;
   var WORLD_X0 = -360, WORLD_X1 = 1700, WORLD_Z0 = -460, WORLD_Z1 = 1360;
-  var MAX_RETRY = 4;
+  var IDLE_MOVE = 0.02;            // 이보다 덜 움직였으면 서 있는 것 — 위치를 보내지 않는다(무료 한도 절약)
+  var RETRY_MAX_MS = 30000;        // 끊기면 1.5초부터 최대 30초 간격으로 붙을 때까지 다시 시도한다
+  var WORLD_EVERY_MS = 1500;       // 마을지기가 로봇 400마리 소식을 보내는 간격
+  var WORLD_QUIET_MS = 7000;       // 소식이 이만큼 끊기면 서버에 알려 다른 사람이 이어받게 한다
 
   function randomNick() {
     return ADJ[(Math.random() * ADJ.length) | 0] + ' ' + NOUN[(Math.random() * NOUN.length) | 0];
@@ -156,6 +159,11 @@
   var touchKnown = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
   var ui = {};
   var loopLast = 0, toastTimer = 0;
+  var hostId = 0, worldTimer = 0, worldAt = 0, following = false;   // 마을지기(로봇 소식을 보내는 사람) 번호
+  var myLevel = 1;
+  var hooks = {};
+  function emit(name, a, b) { (hooks[name] || []).forEach(function (f) { try { f(a, b); } catch (e) {} }); }
+  function sizeOf(level) { return RP && RP.size ? RP.size(level | 0) : 1; }
 
   // ------------------------------------------------------------ 스타일 (web.css 와 같은 크림 종이 팔레트)
   var CSS = [
@@ -207,6 +215,14 @@
     '.mtag{position:absolute;left:0;top:0;padding:2px 8px 3px;border-radius:999px;background:rgba(255,252,244,.95);color:#2c2733;font:700 11.5px/1.3 -apple-system,"Roboto","Noto Sans KR","Apple SD Gothic Neo",sans-serif;white-space:nowrap;box-shadow:0 2px 6px rgba(20,30,50,.28);border:1.5px solid rgba(40,30,60,.12);will-change:transform;transform:translate3d(-9999px,-9999px,0)}',
     '.mtag.own{background:rgba(44,39,51,.9);color:#fff;border-color:rgba(255,255,255,.25)}',
     '.mtag .mdot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:middle;box-shadow:0 0 6px currentColor}',
+    '.mtag:not(.own){margin-top:0;border-color:#ffc83d}',
+    '.mtag .mpin{position:absolute;left:50%;bottom:calc(100% + 3px);width:26px;height:26px;margin-left:-13px;filter:drop-shadow(0 2px 3px rgba(20,30,50,.35));animation:mpin 1.6s ease-in-out infinite}',
+    '.mtag .mpin circle{fill:#ffd23f;stroke:#3b2503;stroke-width:1.600}',
+    '.mtag .mpin path{fill:#3b2503}',
+    '@keyframes mpin{50%{transform:translateY(-4px)}}',
+    '@media (prefers-reduced-motion:reduce){.mtag .mpin{animation:none}}',
+    '.mtag .mlv{margin-left:4px;color:#a86400;font-weight:800;font-size:10.5px}',
+    '.mtag.own .mlv{color:#ffd23f}',
     '.mtag .msub{opacity:.72;font-weight:600;margin-left:3px}',
     '.mtag .mcrown{margin-right:3px}',
     '#multiChip{position:fixed;z-index:16;left:max(10px,env(safe-area-inset-left));top:calc(max(8px,env(safe-area-inset-top)) + 58px);padding:5px 12px;border-radius:999px;background:rgba(44,39,51,.82);color:#fff;font:600 11.5px/1.3 -apple-system,"Roboto","Noto Sans KR",sans-serif;white-space:nowrap;box-shadow:0 4px 12px rgba(20,30,50,.22);pointer-events:none}',
@@ -227,9 +243,9 @@
     '.multi-joy{position:fixed;z-index:27;left:max(14px,env(safe-area-inset-left));bottom:max(64px,env(safe-area-inset-bottom));width:118px;height:118px;border-radius:50%;background:rgba(44,39,51,.22);border:1.5px solid rgba(255,255,255,.55);box-shadow:inset 0 0 0 8px rgba(255,255,255,.12),0 6px 18px rgba(20,30,50,.2);display:none;touch-action:none}',
     'body.multi-touch.multi-driving .multi-joy{display:block}',
     '.multi-joy .knob{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:rgba(255,250,240,.92);box-shadow:0 3px 10px rgba(20,30,50,.3);pointer-events:none}',
-    'body.multi-touch #multiDrive{width:min(270px,calc(100vw - 156px - 124px))}',
-    'body.multi-touch #multiDrive{left:auto;right:14px;transform:none}',
-    'body.multi-touch #multiChip{top:auto;bottom:calc(max(64px,env(safe-area-inset-bottom)) + 126px);left:14px;transform:none;font-size:11px}'
+    '#multiChatSend{flex:none;white-space:nowrap}',
+    'body.multi-touch .multi-joy{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px)}',
+    'body.multi-touch #multiChip{top:auto;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 190px);left:14px;transform:none;font-size:11px}'
   ].join('\n');
 
   // ------------------------------------------------------------ 화면 만들기
@@ -670,10 +686,10 @@
   }
 
   // ------------------------------------------------------------ 태그(HTML 이름표)
-  function makeTag(own, colorHex, name, sub) {
+  function makeTag(own, colorHex, name, sub, level) {
     var d = el('div', { class: 'mtag' + (own ? ' own' : '') });
-    d.innerHTML = (own ? '<span class="mcrown">⭐</span>' : '<i class="mdot" style="background:' + colorHex + ';color:' + colorHex + '"></i>') +
-      '<span class="mname">' + esc(name) + '</span>' + (sub ? '<span class="msub">· ' + esc(sub) + '</span>' : '');
+    d.innerHTML = (own ? '' : '<svg class="mpin" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/><path d="M12 5.2a3.4 3.4 0 1 1 0 6.8 3.4 3.4 0 0 1 0-6.8zM5.6 18.6c.5-3.6 3-5.2 6.4-5.2s5.9 1.600 6.400 5.200z"/></svg>') + (own ? '<span class="mcrown">⭐</span>' : '<i class="mdot" style="background:' + colorHex + ';color:' + colorHex + '"></i>') +
+      '<span class="mname">' + esc(name) + '</span><span class="mlv">' + (level ? 'Lv.' + (level | 0) : '') + '</span>' + (sub ? '<span class="msub">· ' + esc(sub) + '</span>' : '');
     ui.tags.appendChild(d);
     return d;
   }
@@ -683,6 +699,7 @@
     d.style.display = '';
     d.style.transform = 'translate3d(' + Math.round(q[0]) + 'px,' + Math.round(q[1]) + 'px,0) translate(-50%,-100%)';
   }
+  function setTagLevel(d, level) { var e = d && d.querySelector('.mlv'); if (e) e.textContent = 'Lv.' + (level | 0); }
   function dropTag(d) { if (d && d.parentNode) d.parentNode.removeChild(d); }
 
   // ------------------------------------------------------------ 입장 / 나가기
@@ -724,7 +741,7 @@
     rig = r;
     ring = makeRing(cs.rgb);
     r.group.add(ring);
-    var tag = makeTag(true, cs.hex, name, '');
+    var tag = makeTag(true, cs.hex, name, '', myLevel);
 
     pilot = {
       active: true, mode: 'new', index: -1, npcName: '', name: name, color: cs.hex, rgb: cs.rgb.slice(), accent: lighten(cs.rgb, 46),
@@ -757,7 +774,7 @@
     var group = PS.robotGroup(idx);
     ring = makeRing(cs.rgb);
     if (group) group.add(ring);
-    var tag = makeTag(true, cs.hex, name, pets[idx].name);
+    var tag = makeTag(true, cs.hex, name, pets[idx].name, myLevel);
     pilot = {
       active: true, mode: 'possess', index: idx, npcName: pets[idx].name, name: name, color: cs.hex, rgb: cs.rgb.slice(), accent: lighten(cs.rgb, 46),
       x: pos.x, y: pos.y, z: pos.z, face: pos.face || 0, speed: 0, dirx: 0, dirz: 0,
@@ -795,7 +812,7 @@
     rig = r;
     ring = makeRing(cs.rgb);
     r.group.add(ring);
-    var tag = makeTag(true, cs.hex, name, '');
+    var tag = makeTag(true, cs.hex, name, '', myLevel);
     pilot = {
       active: true, mode: 'new', index: -1, npcName: '', name: name, color: cs.hex, rgb: cs.rgb.slice(), accent: cs.accent,
       x: px, y: gy, z: pz, face: face, speed: 0, dirx: 0, dirz: 0, yOff: 0, vy: 0, onGround: true, groundY: gy,
@@ -829,7 +846,7 @@
     var group = PS.robotGroup(idx);
     ring = makeRing(cs.rgb);
     if (group) group.add(ring);
-    var tag = makeTag(true, cs.hex, name, pets[idx].name);
+    var tag = makeTag(true, cs.hex, name, pets[idx].name, myLevel);
     pilot = {
       active: true, mode: 'possess', index: idx, npcName: pets[idx].name, name: name, color: cs.hex, rgb: cs.rgb.slice(), accent: cs.accent,
       x: px, y: gy, z: pz, face: face, speed: 0, dirx: 0, dirz: 0, yOff: 0, vy: 0, onGround: true, groundY: gy,
@@ -907,6 +924,9 @@
   }
   function clearTimers() {
     if (pingTimer) { clearInterval(pingTimer); pingTimer = 0; }
+    if (worldTimer) { clearInterval(worldTimer); worldTimer = 0; }
+    hostId = 0;
+    stopFollowing();
     if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = 0; }
   }
   function disconnect() {
@@ -916,15 +936,44 @@
   }
   function scheduleReconnect() {
     if (!pilot || !pilot.active) return;
-    if (wsRetry >= MAX_RETRY) { renderBadge(); return; }
     wsRetry++;
-    var wait = Math.min(15000, 1500 * Math.pow(2, wsRetry - 1));
+    var wait = Math.min(RETRY_MAX_MS, 1500 * Math.pow(2, Math.min(wsRetry, 8) - 1)) * (0.85 + Math.random() * 0.3);
     clearTimeout(reconnectTimer);
     reconnectTimer = setTimeout(function () { reconnectTimer = 0; if (pilot && pilot.active && !ws) connect(); }, wait);
   }
+  /** 인터넷이 돌아왔거나 화면을 다시 켰으면 기다리지 않고 바로 붙는다. */
+  function reconnectNow() {
+    if (!pilot || !pilot.active || ws || !effectiveWs() || serverState === 'solo') return;
+    clearTimeout(reconnectTimer); reconnectTimer = 0; wsRetry = 0;
+    connect();
+  }
+
+  // ------------------------------------------------------------ 같은 마을 보기 (로봇 400마리)
+  function stopFollowing() {
+    if (!following) return;
+    following = false;
+    if (RP && RP.unfollow) RP.unfollow();
+  }
+  function worldBeat() {
+    if (!wsOpen || !remotes.size || !RP || !RP.share) { stopFollowing(); return; }
+    if (hostId === myId) {
+      stopFollowing();
+      var b = RP.share();
+      if (b && b.length) { try { ws.send(b); } catch (e) {} }
+    } else if (Date.now() - worldAt > WORLD_QUIET_MS) {
+      worldAt = Date.now();
+      wsSend({ t: 'ping' });
+    }
+  }
+  function onWorld(buf) {
+    worldAt = Date.now();
+    if (hostId === myId || !remotes.size || !RP || !RP.follow) return;
+    if (RP.follow(new Uint8Array(buf))) following = true;
+  }
+
   function sendHello() {
     wsSend({
-      t: 'hello', name: pilot.name, color: pilot.color, mode: pilot.mode,
+      t: 'hello', lv: myLevel, name: pilot.name, color: pilot.color, mode: pilot.mode,
       pilotId: pilot.mode === 'possess' ? pilot.index : undefined,
       pilotName: pilot.mode === 'possess' ? pilot.npcName : '',
       x: +pilot.x.toFixed(2), y: +pilot.y.toFixed(2), z: +pilot.z.toFixed(2),
@@ -938,16 +987,20 @@
     wsUrl = url; serverState = 'connecting'; renderBadge();
     var sock = null;
     try { sock = new WebSocket(url); } catch (e) { serverState = 'offline'; renderBadge(); return; }
-    ws = sock; wsOpen = false;
+    ws = sock; wsOpen = false; sock.binaryType = 'arraybuffer';
     sock.onopen = function () {
       if (ws !== sock) return;
-      wsOpen = true; wsRetry = 0;
+      wsOpen = true;
       sendHello();
       if (pingTimer) clearInterval(pingTimer);
       pingTimer = setInterval(function () { if (ws === sock && wsOpen) wsSend({ t: 'ping' }); }, 20000);
+      if (worldTimer) clearInterval(worldTimer);
+      worldAt = Date.now();
+      worldTimer = setInterval(worldBeat, WORLD_EVERY_MS);
     };
     sock.onmessage = function (ev) {
       if (ws !== sock) return;
+      if (typeof ev.data !== 'string') { onWorld(ev.data); return; }
       var m = null;
       try { m = JSON.parse(ev.data); } catch (e) { return; }
       if (m && typeof m === 'object') handleMsg(m);
@@ -961,7 +1014,7 @@
         serverState = 'offline';
         renderBadge();
         if (ui.panel && !ui.panel.hidden) refreshPanel();
-        if (wsRetry < MAX_RETRY) scheduleReconnect();
+        scheduleReconnect();
       } else {
         serverState = effectiveWs() ? 'idle' : 'solo';
         renderBadge();
@@ -975,6 +1028,9 @@
     switch (m.t) {
       case 'welcome': {
         myId = m.id | 0;
+        hostId = m.host | 0;
+        wsRetry = 0;
+        if (pilot) pilot.sent = null;
         clearRemotes();
         if (pilot && pilot.active && pilot.mode === 'possess') delete taken[pilot.index];
         var list = m.players || [];
@@ -984,22 +1040,40 @@
         }
         serverState = 'online';
         renderBadge();
+        emit('people');
         if (ui.panel && !ui.panel.hidden) refreshPanel();
         break;
       }
       case 'join':
         if (m.player && (m.player.id | 0) !== myId) {
           addRemote(m.player, false);
+          toast('👋 ' + (m.player.name || '친구') + ' 님이 마을에 들어왔어요');
+          emit('join', remotes.get(m.player.id | 0));
+          emit('people');
           renderBadge();
           if (ui.panel && !ui.panel.hidden) refreshPanel();
         }
         break;
       case 'leave':
         if (m.mode === 'possess' && m.pilotId !== undefined && m.pilotId !== null) delete taken[m.pilotId | 0];
+        var gone = remotes.get(m.id | 0);
+        if (gone && !gone.blocked) toast(gone.name + ' 님이 나갔어요');
         removeRemote(m.id | 0);
+        if (!remotes.size) stopFollowing();
         renderBadge();
+        emit('people');
         if (ui.panel && !ui.panel.hidden) refreshPanel();
         break;
+      case 'host':
+        hostId = m.id | 0;
+        worldAt = now;
+        if (hostId === myId) stopFollowing();
+        break;
+      case 'level': {
+        var lr = remotes.get(m.id | 0);
+        if (lr) { lr.level = m.lv | 0; lr.size = lr.mode === 'new' ? sizeOf(lr.level) : 1; setTagLevel(lr.tagEl, lr.level); emit('people'); }
+        break;
+      }
       case 'state':
         if (m.p) updateRemote(m.p, now);
         break;
@@ -1074,12 +1148,12 @@
     r.target.x = r.cur.x; r.target.y = r.cur.y; r.target.z = r.cur.z;
     var rr = makeRing(rgb, 0.92);
     r.group.add(rr);
-    var tag = makeTag(false, colorHex, p.name || '친구', mode === 'possess' ? (p.pilotName || '') : '');
+    var tag = makeTag(false, colorHex, p.name || '친구', mode === 'possess' ? (p.pilotName || '') : '', p.lv | 0 || 1);
     var rec = {
       id: p.id | 0, name: p.name || '친구', color: colorHex, mode: mode, pilotId: mode === 'possess' ? (p.pilotId | 0) : -1,
       pilotName: p.pilotName || '', x: +p.x || 0, y: +p.y || 0, z: +p.z || 0, yaw: +p.yaw || 0,
-      vx: 0, vz: 0, t: Date.now(), speed: 0, chat: p.chat || '', chatAt: p.chatAt || 0,
-      emote: p.emote || '', emoteAt: p.emoteAt || 0, rig: r, ring: rr, tagEl: tag
+      vx: 0, vz: 0, t: performance.now(), speed: 0, level: p.lv | 0 || 1, size: mode === 'new' ? sizeOf(p.lv | 0 || 1) : 1, blocked: false, chat: p.chat || '', chatAt: p.chatAt || 0,
+      emote: '', emoteAt: 0, rig: r, ring: rr, tagEl: tag
     };
     remotes.set(rec.id, rec);
     if (rec.chat && rec.chatAt && Date.now() - rec.chatAt < 8000) {
@@ -1098,15 +1172,17 @@
   function updateRemote(p, now) {
     var rec = remotes.get(p.id | 0);
     if (!rec) return;     // join 보다 먼저 온 state 는 버린다
+    now = performance.now();   // 화면 시계(requestAnimationFrame)와 같은 시계로 잰다
     var dt = Math.max(0.016, (now - rec.t) / 1000);
     var nx = +p.x || 0, nz = +p.z || 0;
     var vx = clamp((nx - rec.x) / dt, -8, 8), vz = clamp((nz - rec.z) / dt, -8, 8);
     rec.vx = rec.vx * 0.4 + vx * 0.6; rec.vz = rec.vz * 0.4 + vz * 0.6;
+    if (!(+p.speed > 0)) { rec.vx = 0; rec.vz = 0; }   // 멈췄으면 그 자리에 선다
     rec.x = nx; rec.y = +p.y || 0; rec.z = nz; rec.yaw = +p.yaw || 0; rec.t = now; rec.speed = +p.speed || 0;
   }
   function onRemoteChat(m, now) {
     var rec = remotes.get(m.id | 0);
-    if (!rec) return;
+    if (!rec || rec.blocked) return;
     var text = tidy(m.text, 80);
     var age = m.chatAt ? Math.max(0, now - m.chatAt) : 0;
     rec.chat = text; rec.chatAt = m.chatAt || now;
@@ -1116,7 +1192,7 @@
     var rec = remotes.get(m.id | 0);
     if (!rec) return;
     rec.emote = m.emote || '';
-    rec.emoteAt = m.at || now;
+    rec.emoteAt = performance.now();
   }
   function removeRemote(id) {
     var rec = remotes.get(id);
@@ -1237,6 +1313,7 @@
     if (!pilot || !pilot.active) return;
     pilot.emote = 'wave'; pilot.emoteAt = performance.now();
     wsSend({ t: 'emote', emote: 'wave' });
+    emit('did', 'wave');
   }
   function sendChat(text) {
     if (!pilot || !pilot.active) return;
@@ -1245,6 +1322,7 @@
     if (pilot.mode === 'possess') PS.robotSay(pilot.index, text, CHAT_BUBBLE_MS);
     else if (rig && rig.say) rig.say(text, CHAT_BUBBLE_MS);
     wsSend({ t: 'chat', text: text });
+    emit('did', 'chat');
   }
 
   // ------------------------------------------------------------ 매 프레임
@@ -1303,8 +1381,9 @@
         rig.targetFace = p.face;
         rig.update(dt, now, false, null, null, false, dt);
         applyEmoteVisual(rig, p, now, true);
+        rig.group.scale.setScalar(sizeOf(myLevel));
         var bubN = !!(rig.bubble && rig.bubble.visible);
-        placeTag(p.tagEl, PS.project(rig.group.position.x, rig.group.position.y + (bubN ? 2.86 : 2.04), rig.group.position.z));
+        placeTag(p.tagEl, PS.project(rig.group.position.x, rig.group.position.y + (bubN ? 2.86 : 2.04) * sizeOf(myLevel), rig.group.position.z));
       }
     } else {
       var pos = PS.robotPos(p.index);
@@ -1315,10 +1394,15 @@
     }
     p.snap = false;
 
-    // 위치 소식 — 12Hz
-    if (wsOpen && pilot === p && now - p.lastPose >= POSE_EVERY_MS) {
-      p.lastPose = now;
-      wsSend({ t: 'pose', x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +wrapPi(Math.PI - p.face).toFixed(3), speed: +p.speed.toFixed(2) });
+    // 위치 소식 — 움직이는 동안만 12Hz, 멈추면 마지막 자리를 한 번 보내고 쉰다
+    if (wsOpen && myId && pilot === p && now - p.lastPose >= POSE_EVERY_MS) {
+      var o = p.sent, yaw = wrapPi(Math.PI - p.face);
+      var moved = !o || Math.abs(o.x - p.x) > IDLE_MOVE || Math.abs(o.y - p.y) > IDLE_MOVE || Math.abs(o.z - p.z) > IDLE_MOVE || Math.abs(wrapPi(o.yaw - yaw)) > 0.03;
+      if (moved || !o.still) {
+        p.lastPose = now;
+        p.sent = { x: p.x, y: p.y, z: p.z, yaw: yaw, still: !moved };
+        wsSend({ t: 'pose', x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +yaw.toFixed(3), speed: moved ? +Math.max(0.05, p.speed).toFixed(2) : 0 });
+      }
     }
   }
 
@@ -1334,7 +1418,10 @@
       applyEmoteVisual(r, rec, now, false);
       r.label.visible = false;
       var bubR = !!(r.bubble && r.bubble.visible);
-      placeTag(rec.tagEl, PS.project(r.group.position.x, r.group.position.y + (bubR ? 2.86 : 2.04), r.group.position.z));
+      placeTag(rec.tagEl, PS.project(r.group.position.x, r.group.position.y + (bubR ? 2.86 : 2.04) * rec.size, r.group.position.z));
+      r.group.scale.setScalar(rec.size);
+      r.group.visible = !rec.blocked;
+      if (rec.blocked) rec.tagEl.style.display = 'none';
       animateRing(rec.ring, now, rec.id * 1.7);
     });
   }
@@ -1404,7 +1491,7 @@
       var out = [];
       remotes.forEach(function (r) {
         out.push({
-          id: r.id, name: r.name, color: r.color, mode: r.mode, pilotId: r.pilotId, pilotName: r.pilotName,
+          id: r.id, name: r.name, color: r.color, level: r.level, blocked: r.blocked, mode: r.mode, pilotId: r.pilotId, pilotName: r.pilotName,
           x: +r.x.toFixed(2), y: +r.y.toFixed(2), z: +r.z.toFixed(2), yaw: +r.yaw.toFixed(3),
           rigPos: r.rig ? [+r.rig.group.position.x.toFixed(2), +r.rig.group.position.y.toFixed(2), +r.rig.group.position.z.toFixed(2)] : null,
           bubbleVisible: !!(r.rig && r.rig.bubble && r.rig.bubble.visible),
@@ -1442,6 +1529,29 @@
     },
     badgeText: function () { return ui.badge ? ui.badge.textContent : ''; },
     // 동작
+    on: function (name, f) { (hooks[name] = hooks[name] || []).push(f); },
+    /** 내 로봇 레벨(이름표·몸집·다른 사람에게 알림) */
+    setLevel: function (level) {
+      myLevel = clamp(level | 0, 1, 99);
+      if (pilot && pilot.active) { setTagLevel(pilot.tagEl, myLevel); wsSend({ t: 'level', lv: myLevel }); }
+    },
+    /** 이 사람을 내 화면에서 감춘다(로봇·이름표·말·지도) */
+    block: function (id, on) {
+      var r = remotes.get(id | 0);
+      if (!r) return;
+      r.blocked = !!on;
+      if (on && r.rig && r.rig.say) { try { r.rig.say('', 1); } catch (e) {} }
+      emit('people');
+    },
+    /** 내 로봇을 그 자리로 옮긴다 */
+    warp: function (x, z) {
+      if (!pilot || !pilot.active || !isFinite(x) || !isFinite(z)) return false;
+      pilot.x = clamp(x, WORLD_X0, WORLD_X1); pilot.z = clamp(z, WORLD_Z0, WORLD_Z1);
+      pilot.groundY = PS.groundY(pilot.x, pilot.z); pilot.y = pilot.groundY;
+      pilot.yOff = 0; pilot.vy = 0; pilot.onGround = true; pilot.speed = 0; pilot.snap = true;
+      return true;
+    },
+    keeper: function () { return { id: hostId, mine: !!hostId && hostId === myId, following: following }; },
     enterNew: enterNew, enterPossess: enterPossess, enterNewAt: enterNewAt, enterPossessAt: enterPossessAt, leave: leave, sendChat: sendChat, jump: doJump, wave: doWave,
     lobbyCount: function () { return { configured: !!effectiveWs(), online: lobbyOnline }; },
     openPanel: openPanel, closePanel: closePanel, togglePanel: togglePanel, setTab: setTab,
@@ -1455,6 +1565,8 @@
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', clearKeys);
+  window.addEventListener('online', reconnectNow);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) reconnectNow(); });
   window.addEventListener('touchstart', function () {
     if (!touchKnown) { touchKnown = true; document.body.classList.add('multi-touch'); }
   }, { passive: true });

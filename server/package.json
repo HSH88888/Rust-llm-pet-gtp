@@ -1,12 +1,13 @@
 {
   "name": "rust-pet-gtp-multi",
-  "version": "5.9.22",
+  "version": "5.10.0",
   "private": true,
   "type": "module",
-  "description": "Rust Pet GTP 웹 멀티플레이 — Cloudflare Worker + Durable Object (bird-heaven 방식) · 로컬 Node 릴레이 포함",
+  "description": "러스트 펫 GTP 웹 멀티플레이 서버 (Rust · Cloudflare Worker + Durable Object)",
   "scripts": {
-    "local": "node local-server.mjs",
+    "build": "./build.sh",
+    "local": "npx wrangler@4 dev --port 8787",
     "test": "node test/smoke.mjs",
-    "deploy": "wrangler deploy"
+    "deploy": "npx wrangler@4 deploy"
   }
 }

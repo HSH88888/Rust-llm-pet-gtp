@@ -1,7 +1,7 @@
 //! 🚶 로봇 걷기 (v5.12.0) — 벽은 비켜 가고, 턱은 오르내리고, 물과 허공에서는 멈춘다.
 //!
 //!  바닥 지도(walk.dat)는 실제 3D 마을을 0.5m 칸으로 잰 것이다(tools/bake-walk.cjs).
-//!  칸 값: 0..=200 바닥 높이(cm) · 253 허공 · 254 물 · 255 벽. 층 0 = 땅, 층 1 = 우주 마을.
+//!  칸 값: 0..=200 바닥 높이(cm) · 201..=252 는 2.05m 부터 5cm 씩 · 253 허공 · 254 물 · 255 벽. 층 0 = 땅, 층 1 = 우주 마을.
 //!  약 1,900만 칸이라 32×32 타일로 나누고, 한 가지 값뿐인 타일은 값 하나로 줄여 들고 있는다.
 
 const T: usize = 32;
@@ -35,6 +35,9 @@ impl Layer {
 /// 풀린 바이트를 조각조각 받아 타일로 만든다.
 #[derive(Default)]
 pub struct Ground { layers: Vec<Layer>, buf: Vec<u8>, want: Vec<(f64, f64, usize, usize)>, head: bool, bad: bool, done: bool }
+
+/// 칸 값 → 바닥 높이(m)
+fn high(v: u8) -> f64 { if v > 200 { 2.0 + (v - 200) as f64 * 0.05 } else { v as f64 / 100.0 } }
 
 impl Ground {
     pub fn ready(&self) -> bool { self.done }
@@ -84,7 +87,7 @@ impl Ground {
     /// 그 자리의 바닥 높이(m). 벽·물·허공이면 None
     pub fn floor(&self, layer: usize, x: f64, z: f64) -> Option<f64> {
         let v = self.layers.get(layer)?.at(x, z);
-        (v < VOID).then_some(v as f64 / 100.0)
+        (v < VOID).then_some(high(v))
     }
 
     /// 바닥 높이 `from` 에 서 있던 로봇이 (x, z) 에 설 수 있으면 그 바닥 높이
@@ -96,7 +99,7 @@ impl Ground {
         for k in 0..8 {
             let a = k as f64 * std::f64::consts::FRAC_PI_4;
             let v = l.at(x + a.sin() * BODY, z + a.cos() * BODY);
-            if v == WALL || (v < VOID && v as f64 / 100.0 - f > up) { return None; }
+            if v == WALL || (v < VOID && high(v) - f > up) { return None; }
         }
         Some(f)
     }
@@ -113,7 +116,7 @@ impl Ground {
             if self.stand(layer, x, z, f).is_none() && self.floor(layer, x, z).is_none_or(|v| (v - f).abs() < 1e-3) {
                 let (nx, nz) = (x + ux * s, z + uz * s);
                 match self.layers.get(layer).map(|l| l.at(nx, nz)) {
-                    Some(v) if v < VOID => { f = v as f64 / 100.0; }
+                    Some(v) if v < VOID => { f = high(v); }
                     Some(WALL) => {}
                     _ => break,
                 }

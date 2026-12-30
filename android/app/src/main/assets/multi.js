@@ -1396,6 +1396,7 @@
     }
     if (inputs.joy.active && !riding && !held) { fwd += -inputs.joy.y; straf += inputs.joy.x; if (inputs.joy.mag > 0.86) run = true; }
     fwd = clamp(fwd, -1, 1); straf = clamp(straf, -1, 1);
+    if (p.away && (fwd || straf || riding)) comeBack(p);
     var cam = PS.camGet();
     var fx = -Math.sin(cam.az), fz = -Math.cos(cam.az);   // 카메라가 보는 앞쪽
     var rx = Math.cos(cam.az), rz = -Math.sin(cam.az);    // 화면 오른쪽
@@ -1518,11 +1519,18 @@
     return !!(pilot && pilot.active && pilot.mode === 'possess' && pilot.index === (i | 0));
   }
   function followTarget() {
-    if (!pilot || !pilot.active) return null;
+    if (!pilot || !pilot.active || pilot.away) return null;      // away — 다른 곳을 구경하는 중(움직이면 돌아온다)
     return { x: pilot.x, y: pilot.y, z: pilot.z, sky: pilot.sky, hold: !!pilot.hold };
   }
+  /** 구경을 마치고 카메라를 로봇에게 돌린다 */
+  function comeBack(p) {
+    var a = p.away; p.away = null;
+    if (!a) return;
+    if (MV.fishing && MV.fishing.active) MV.fishing.close();
+    PS.camSet({ tx: p.x, tz: p.z, dist: Math.min(a.dist, 14), el: clamp(a.el, 0.1, 0.8), az: a.az });
+  }
   function panHook(dx, dy) {
-    if (!pilot || !pilot.active) return false;
+    if (!pilot || !pilot.active || pilot.away) return false;
     var cam = PS.camGet();
     PS.camSet({ az: cam.az - dx * 0.008, el: clamp(cam.el + dy * 0.006, -0.3, 1.3) });
     return true;
@@ -1628,15 +1636,23 @@
       return true;
     },
     /** 🛸 우주 마을 바로가기 — 조종 중인 로봇을 우주 마을 원판에 세운다. 조종 중이 아니면 false */
-    goSpace: function () {
-      var H = MV.rocket && MV.rocket.HAB, p = pilot;
-      if (!p || !p.active || !H) return false;
+    goSpace: function () { var H = MV.rocket && MV.rocket.HAB; return !!H && window.PetMulti.goTo(H[0], H[2] + 40, true, '우주 마을'); },
+    /** 로봇은 그대로 두고 화면만 다른 곳을 본다 — 걷기 시작하면 돌아온다. cam = 돌아올 때의 시점 */
+    lookAway: function (cam) {
+      if (!pilot || !pilot.active) return false;
+      pilot.away = pilot.away || { dist: cam.dist, el: cam.el, az: cam.az };
+      return true;
+    },
+    /** 🧭 바로가기 — 조종 중인 로봇을 (x, z) 에 세운다. 조종 중이 아니면 false */
+    goTo: function (x, z, sky, name) {
+      var p = pilot;
+      if (!p || !p.active) return false;
+      p.away = null;
       if (window.PetTransit && window.PetTransit.reset) window.PetTransit.reset();
       if (p.hold) window.PetMulti.hold(null);
-      var x = H[0], z = H[2] + 40;
-      if (MV.loop.riding && MV.loop.riding()) p.dropAt = { x: x, z: z, sky: true, name: '우주 마을' };
+      if (MV.loop.riding && MV.loop.riding()) p.dropAt = { x: x, z: z, sky: !!sky, name: name };
       if (MV.loop.active()) MV.loop.select('', PS.camGet());
-      if (!p.dropAt) { window.PetMulti.warp(x, z, true); toast('🛸 우주 마을에 도착했어요'); }
+      if (!p.dropAt) { window.PetMulti.warp(x, z, !!sky); toast((sky ? '🛸 ' : '🧭 ') + name + '에 도착했어요'); }
       PS.camSet({ dist: 8.5, el: 0.34 });
       return true;
     },

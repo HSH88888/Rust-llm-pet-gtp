@@ -297,7 +297,7 @@
   var walkOn = false;
   function loadGround() {
     if (typeof DecompressionStream !== 'function') return;     // 아주 옛 브라우저는 예전처럼 자유롭게 걷는다
-    fetch('walk.dat').then(function (r) {
+    fetch('walk.dat?v=5132').then(function (r) {
       if (!r.ok || !r.body) throw new Error('walk.dat ' + r.status);
       var rd = r.body.pipeThrough(new DecompressionStream('gzip')).getReader();
       (function pump() {

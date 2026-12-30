@@ -3,7 +3,8 @@
 //   node tools/bake-walk.cjs web/site/walk.dat      (playwright 필요)
 //
 //  실제 3D 마을을 하늘에서 내려다보며 0.5m 칸마다 발밑 높이를 잰다. 2m 보다 높은 것(나무 잎·지붕·고가)은 걷어 내고 본다.
-//  칸 값: 0..200 = 바닥 높이(cm, 땅 기준) · 253 = 허공 · 254 = 물 · 255 = 벽(건물·기둥·나무 줄기 속)
+//  수덕사만은 3단 마당이 2.85m 라 3.05m 까지 본다(v5.13.2).
+//  칸 값: 0..200 = 바닥 높이(cm, 땅 기준) · 201..252 = 2.05m 부터 5cm 씩 · 253 = 허공 · 254 = 물 · 255 = 벽(건물·기둥·나무 줄기 속)
 //  파일: 'WALK' · 판 1 · 층 수 · 층마다 [x0 z0 가로 세로 (i32)] · 칸들 → 전부 gzip
 'use strict';
 const fs = require('fs'), zlib = require('zlib');
@@ -38,8 +39,8 @@ const out = process.argv[2] || 'web/site/walk.dat', url = process.argv[3] || 'ht
       fragmentShader: 'uniform sampler2D g; uniform vec4 org; uniform float base; uniform float wet; uniform float up; uniform sampler2D fl; varying vec3 wp; varying vec3 vc; varying vec3 wn;'
         + 'float at(ivec2 i){ return texelFetch(g, clamp(i, ivec2(0), textureSize(g,0)-1), 0).r; }'
         + 'void main(){ vec2 q=(wp.xz-org.xy); vec2 f=fract(q); ivec2 i=ivec2(floor(q)); float gy=base; if(base<1.) gy=mix(mix(at(i),at(i+ivec2(1,0)),f.x),mix(at(i+ivec2(0,1)),at(i+ivec2(1,1)),f.x),f.y);'
-        + ' float h=wp.y-gy; if(up>.5){ float f0=texelFetch(fl, ivec2(gl_FragCoord.xy), 0).r*255./100.; if(h<f0+.75||gl_FrontFacing!=(up<1.5)) discard; float q=min(h,250.)*256.; gl_FragColor=vec4(floor(q/256.)/255., floor(mod(q,256.))/255., 0., 1.); return; } if(h>2.0||h<-3.||(wet>.5&&h<-.005)) discard; bool cy=vc.b>.45&&vc.b>vc.r+.22&&vc.g>vc.r&&h<.7&&normalize(wn).y>.95;'
-        + ' gl_FragColor=vec4(clamp(h,0.,2.)/2.0*200./255., gl_FrontFacing?0.:1., (wet>.5||cy)?1.:0., 1.); }' });
+        + ' float h=wp.y-gy; if(up>.5){ float f0=texelFetch(fl, ivec2(gl_FragCoord.xy), 0).r*255.; f0=f0>200.5?2.+(f0-200.)*.05:f0/100.; if(h<f0+.75||gl_FrontFacing!=(up<1.5)) discard; float q=min(h,250.)*256.; gl_FragColor=vec4(floor(q/256.)/255., floor(mod(q,256.))/255., 0., 1.); return; } if(h>(base<1.&&distance(wp.xz,vec2(415.,380.))<54.?3.05:2.0)||h<-3.||(wet>.5&&h<-.005)) discard; bool cy=vc.b>.45&&vc.b>vc.r+.22&&vc.g>vc.r&&h<.7&&normalize(wn).y>.95;'
+        + ' gl_FragColor=vec4((h>2.?200.+(h-2.)/.05:max(h,0.)*100.)/255., gl_FrontFacing?0.:1., (wet>.5||cy)?1.:0., 1.); }' });
     S.overrideMaterial = mat; S.background = null; S.fog = null;
     R.setPixelRatio(1); R.setClearColor(0x000000, 0); R.shadowMap.enabled = false;
     const N2 = N * 2, rt0 = new T.WebGLRenderTarget(N2, N2, { depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter }), rt = new T.WebGLRenderTarget(N2, N2, { depthBuffer: true, minFilter: T.NearestFilter, magFilter: T.NearestFilter });
@@ -75,7 +76,7 @@ const out = process.argv[2] || 'web/site/walk.dat', url = process.argv[3] || 'ht
         if ((has && s[k + 1] > 100) || solidIn[y * N2 + x]) v = 255;
         else if ((wet || (has && s[k + 2] > 100)) && !hill) v = 254;
         else if (!has) v = base ? 253 : 0;
-        else v = hill ? (h > 140 ? 255 : 0) : Math.round(h / 5) * 5;
+        else v = hill ? (h > 140 ? 255 : 0) : h > 200 ? h : Math.round(h / 5) * 5;
         o[y * N2 + x] = v;
       }
       let str = ''; for (let i = 0; i < o.length; i += 32768) str += String.fromCharCode.apply(null, o.subarray(i, i + 32768));
@@ -107,7 +108,7 @@ const out = process.argv[2] || 'web/site/walk.dat', url = process.argv[3] || 'ht
     for (let i = 0; i < l.g.length; i++) {
       if (seen[i] || l.g[i] < 10 || l.g[i] > 45) continue;
       st.length = 0; st.push(i); seen[i] = 1;
-      for (let k = 0; k < st.length && st.length < 200; k++) for (const d of [1, -1, l.W, -l.W]) { const n = st[k] + d; if (n >= 0 && n < l.g.length && !seen[n] && l.g[n] >= 10 && l.g[n] <= 200) { seen[n] = 1; st.push(n); } }
+      for (let k = 0; k < st.length && st.length < 200; k++) for (const d of [1, -1, l.W, -l.W]) { const n = st[k] + d; if (n >= 0 && n < l.g.length && !seen[n] && l.g[n] >= 10 && l.g[n] <= 252) { seen[n] = 1; st.push(n); } }
       if (st.length < 5 && st.every((n) => l.g[n] <= 45)) for (const n of st) l.g[n] = 0;
     }
   }

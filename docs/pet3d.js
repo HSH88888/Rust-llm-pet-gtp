@@ -2860,6 +2860,28 @@
     }
   };
 
+  // v5.13.2 — 로봇을 조종하는 중의 구경과 바로가기.
+  //  look(이름) — 화면만 그곳을 본다(예전에는 카메라가 로봇에게 도로 끌려왔다). 걷기 시작하면 로봇에게 돌아온다.
+  //  go(이름)   — 🧭 메뉴의 장소: 로봇도 함께 간다. 전체 지도 같은 전망은 look 과 같다.
+  var lookOnly = window.PetApp.look;
+  var GO = {
+    hubStation: [836, 476, '금융허브 중앙역'], hub: [906, 590, '금융허브'], district: [1200, 618.4, '달빛 정원 마을'], airport: [1490, -88, '하늘공항'],
+    hanok: [1136, 930, '한옥 강변 마을'], temple: [425, 392, '수덕사'], summit: [80, 383, '솔빛산 정상'], rocket: [1148, 36, '로켓 마을'],
+    orbitPad: [1323, -154, '궤도 발사장'], gondola: [1045, 114, '곤돌라 승강장'], lake: [14, -179, '윤슬호'], fish: [14, -179, '윤슬호 낚시터']
+  };
+  window.PetApp.look = function (name) {
+    var PM = window.PetMulti, on = !!(PM && PM.isPiloting && PM.isPiloting()), cam = Object.assign({}, app.cam);
+    lookOnly(name);
+    if (on && !MV.loop.active() && name !== 'spaceVillage' && name !== 'space') PM.lookAway(cam);
+  };
+  window.PetApp.go = function (name) {
+    var PM = window.PetMulti, g = Object.prototype.hasOwnProperty.call(GO, name) && GO[name];
+    MV.fishing.close();
+    if (g && PM && PM.goTo && PM.goTo(g[0], g[1], false, g[2])) { if (name === 'fish') window.PetApp.look('fish'); return true; }
+    window.PetApp.look(name);
+    return false;
+  };
+
   // 디버그(헤드리스 검사용) — 궤도 카메라를 직접 세운다.
   window.__cam = function (az, el, dist, tx, tz) {
     app.cam.az = az; app.cam.el = el; app.cam.dist = dist; app.cam.tx = tx; app.cam.tz = tz;
@@ -3367,7 +3389,7 @@
     },
     selected: function () { return app.selected | 0; },
     actorRoot: MV.actors,
-    version: '5.13.1'
+    version: '5.13.2'
   };
 
   setTimeout(function () { bridge('ready'); }, 0);

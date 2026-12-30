@@ -765,8 +765,9 @@
         nbtns[n].onclick = (function (key, label) {
           return function () {
             closePanel();
-            if (window.PetApp && typeof window.PetApp.look === 'function') window.PetApp.look(key);
-            toast(label + ' — 이동!');
+            // v5.13.2 — 조종 중이면 로봇도 함께 간다(도착 알림은 multi.js 가 띄운다)
+            var went = window.PetApp && window.PetApp.go && window.PetApp.go(key);
+            if (!went) toast(label + (key === 'map' || key === 'twin' ? ' — 걸으면 로봇에게 돌아와요' : ' — 이동!'));
           };
         })(nbtns[n].getAttribute('data-go'), nbtns[n].getAttribute('data-go') === NAV_SPACE[0] ? NAV_SPACE[1]
           : (nbtns[n].getAttribute('data-go') === NAV_ORBIT[0] ? NAV_ORBIT[1]

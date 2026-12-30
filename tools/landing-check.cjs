@@ -1,4 +1,4 @@
-// v5.13.0 — 🏡 웹 첫 화면(랜딩) · 시작 마을 7곳 · 🏠 내 집(5단계 업그레이드) 정적 검사 (외부 의존성 0)
+// v5.13.1 — 🏡 웹 첫 화면(랜딩) · 시작 마을 7곳 · 🏠 내 집(5단계 업그레이드) 정적 검사 (외부 의존성 0)
 //
 //   node tools/landing-check.cjs
 //
@@ -101,10 +101,10 @@ ok('첫 화면 · 내 집 패널 · 시트 HTML 요소', function () {
 });
 
 console.log('4) pet3d.js · multi.js 연결부');
-ok('PetStage — 우주 마당 groundY · ridgeHeight · version 5.13.0', function () {
+ok('PetStage — 우주 마당 groundY · ridgeHeight · version 5.13.1', function () {
   assert.ok(p3.indexOf('MV.rocket.HAB') >= 0 && p3.indexOf('MV.walkBase') >= 0);
   assert.ok(p3.indexOf('ridgeHeight: function (x, z)') >= 0);
-  assert.ok(p3.indexOf("version: '5.13.0'") >= 0);
+  assert.ok(p3.indexOf("version: '5.13.1'") >= 0);
 });
 ok('PetMulti — enterNewAt · enterPossessAt(지정 자리 입장) · lobbyCount', function () {
   ['function enterNewAt(opts)', 'function enterPossessAt(idx, opts)', 'enterNewAt: enterNewAt', 'enterPossessAt: enterPossessAt',

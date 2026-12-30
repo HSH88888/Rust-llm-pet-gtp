@@ -24,6 +24,13 @@
   var mini = $('miniMap'), sheet = $('mapSheet'), big = $('mapBig'), list = $('mapPeople'), card = $('growCard');
   img.onload = function () { ready = true; };
   simg.onload = function () { sready = true; };
+  // v5.13.1 — 지도 그림은 미리 받아 두고, 못 받으면 다시 받는다(예전에는 우주에 간 뒤에야 한 번만 받았다)
+  function fetchMap(im, src) {
+    var n = 0;
+    im.onerror = function () { n++; setTimeout(function () { im.src = src + '?r=' + n; }, Math.min(20000, 1500 * n)); };
+    im.src = src;
+  }
+  fetchMap(simg, 'space-map.webp');
 
   function dot(c, x, y, r, fill, line) { c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = fill; c.fill(); c.lineWidth = r * 0.22; c.strokeStyle = line; c.stroke(); }
   function person(c, x, y, r) {
@@ -32,10 +39,10 @@
     c.beginPath(); c.arc(x, y - r * 0.28, r * 0.31, 0, 7); c.fill();
     c.beginPath(); c.ellipse(x, y + r * 0.6, r * 0.56, r * 0.48, 0, Math.PI, 0); c.fill();
   }
-  function me(c, x, y, r, face) {
+  function me(c, x, y, r, face, color) {
     c.save(); c.translate(x, y); c.rotate(Math.PI - face);
     c.beginPath(); c.moveTo(0, -r * 1.25); c.lineTo(r * 0.85, r); c.lineTo(0, r * 0.5); c.lineTo(-r * 0.85, r); c.closePath();
-    c.fillStyle = '#f0495b'; c.fill(); c.lineWidth = r * 0.24; c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.stroke(); c.restore();
+    c.fillStyle = color || '#f0495b'; c.fill(); c.lineWidth = r * 0.24; c.lineJoin = 'round'; c.strokeStyle = '#fff'; c.stroke(); c.restore();
   }
   function label(c, x, y, text, px, strong) {
     c.font = (strong ? '800 ' : '700 ') + px + 'px -apple-system,"Roboto","Noto Sans KR",sans-serif';
@@ -51,7 +58,17 @@
   function up(q) { return q.y > 1000; }          // 1,800m 위 우주 마을에 있는가
   function seen() { return PM.remotes().filter(function (r) { return !r.blocked; }); }
 
+  /** 로봇은 땅에 두고 화면만 우주를 구경하는 중이면 그 보는 자리 (아니면 null) */
+  function lookout(p) {
+    var c = window.MV.camera;
+    if (up(p) || p.ride || !c || c.position.y < 900) return null;
+    var f = c.getWorldDirection(new window.THREE.Vector3());
+    var m = function (v, a) { return Math.max(a + 48, Math.min(a + SKY[2] - 48, v)); };
+    return { x: m(c.position.x, SKY[0]), y: c.position.y, z: m(c.position.z, SKY[1]), face: Math.atan2(f.x, f.z), view: true };
+  }
+
   function drawMini(p) {
+    if (p.view) { drawView(p); return; }
     var c = canvas(mini), w = mini.clientWidth, s = w / NEAR, k = 2048 / SPAN;
     c.fillStyle = '#9cc77d'; c.fillRect(0, 0, w, w);
     if (up(p)) {
@@ -69,6 +86,14 @@
     c.globalAlpha = 1;
     me(c, w / 2, w / 2, 8, p.face);
   }
+  /** 우주 구경 — 우주 지도 전체에 보는 자리(파란 화살표)를 찍는다 */
+  function drawView(p) {
+    var c = canvas(mini), w = mini.clientWidth, q = w / SKY[2];
+    c.fillStyle = '#14233f'; c.fillRect(0, 0, w, w);
+    if (sready) c.drawImage(simg, 0, 0, w, w);
+    seen().filter(up).forEach(function (r) { person(c, (r.x - SKY[0]) * q, (r.z - SKY[1]) * q, 6); });
+    me(c, (p.x - SKY[0]) * q, (p.z - SKY[1]) * q, 7, p.face, '#2f8cff');
+  }
   function drawBig(p) {
     var c = canvas(big), w = big.clientWidth, s = w / SPAN;
     if (p && up(p)) {
@@ -78,7 +103,7 @@
       WINGS.forEach(function (g) { var a = g[1] * Math.PI / 180 + yaw, m = f({ x: 1205 + Math.sin(a) * 225, z: -60 + Math.cos(a) * 225 }); label(c, m[0], m[1], g[0], w < 420 ? 12 : 14); });
       var dk = f({ x: 1205 + Math.sin(yaw) * 100, z: -60 + Math.cos(yaw) * 100 }); label(c, dk[0], dk[1], '🚀 도킹장', 12);
       seen().filter(up).forEach(function (r) { var m = f(r); person(c, m[0], m[1], 10); label(c, m[0], m[1] + 18, r.name, 11, true); });
-      var z = f(p); me(c, z[0], z[1], 10, p.face); return;
+      var z = f(p); me(c, z[0], z[1], 10, p.face, p.view && '#2f8cff'); if (p.view) label(c, z[0], z[1] + 18, '보는 곳', 12); return;
     }
     c.fillStyle = '#9cc77d'; c.fillRect(0, 0, w, w);
     if (ready) c.drawImage(img, 0, 0, w, w);
@@ -187,12 +212,13 @@
   // ------------------------------------------------------------ 1초에 네 번
   setInterval(function () {
     var on = PM.isPiloting() && !document.body.classList.contains('landing'), p = on ? PM.playerPos() : null;
-    if (on && !img.src) img.src = 'village-map.webp';
-    if (p && up(p) && !simg.src) simg.src = 'space-map.webp';
-    mini.hidden = !on; card.hidden = !on || !who;
+    if (on && !img.src) fetchMap(img, 'village-map.webp');
+    var orbit = !!(window.MV.orbit && window.MV.orbit.active && window.MV.orbit.active());   // 지구 한 바퀴 — 마을 지도에 없는 곳
+    mini.hidden = !on || orbit; card.hidden = !on || !who;
     if (!p) { close(); last = null; return; }
-    drawMini(p);
-    if (!sheet.hidden) { drawBig(p); people(); }
+    var v = lookout(p);
+    drawMini(v || p);
+    if (!sheet.hidden) { drawBig(v || p); people(); }
     if (last) {
       var d = Math.hypot(p.x - last.x, p.z - last.z);
       if (d < 4 && !p.ride) walked += d;                       // 순간 이동은 걷기로 치지 않는다

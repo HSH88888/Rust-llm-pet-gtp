@@ -349,7 +349,7 @@ body.landing #stage { pointer-events: none; }
 body.landing #top, body.landing #bottom, body.landing #bubbles, body.landing #panel,
 body.landing #eyeBar, body.landing #buildingBar, body.landing #multiBadge, body.landing #multiPanel,
 body.landing #multiChip, body.landing #multiDrive, body.landing #multiTags, body.landing #multiToast,
-body.landing #myHomeBtn, body.landing #myHomeTag, body.landing #myHousePanel, body.landing #goods,
+body.landing #spaceHud, body.landing #rideBtn, body.landing #rideNow, body.landing #myHomeBtn, body.landing #myHomeTag, body.landing #myHousePanel, body.landing #goods,
 body.landing #toast, body.landing #fullExit { display: none !important; }
 
 #landing {

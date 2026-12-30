@@ -799,6 +799,7 @@
   function openHome() {
     saveResume();
     if (window.PetMulti && window.PetMulti.isPiloting && window.PetMulti.isPiloting()) window.PetMulti.leave('landing');
+    if (window.MV.loop && window.MV.loop.active()) window.MV.loop.select('', PS.camGet());      // 구경·궤도 비행 창이 첫 화면에 남지 않게
     closeHousePanel();
     closeSheets();
     houseShown = false;

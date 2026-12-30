@@ -1615,7 +1615,7 @@
       solarBeamMats[0].opacity = .07 + .06 * k1; solarBeamMats[1].opacity = .16 + .12 * k1;
     }
     if (cometGrp) cometGrp.position.y = cometY0 + 4 * Math.sin(clk * .4);
-    if (spaceLabels) spaceLabels.visible = spaceLabelsOn;
+    if (spaceLabels) spaceLabels.visible = spaceLabelsOn && !document.body.classList.contains('landing');   // 첫 화면에서는 제목과 겹쳐서 숨긴다
   }
 
   // ── v5.9.17 🛸 우주 마을 안내 바 (DOM — 웹 · 안드로이드 WebView 공용) ──────────────

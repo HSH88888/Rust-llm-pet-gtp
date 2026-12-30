@@ -2805,6 +2805,8 @@
       // v5.9.12 — 🛸 우주 마을 바로가기: 1,800m 궤도 거주지로 **부드럽게 날아가** 자유 궤도 시점.
       //  (camGoal 이 tx·tz·ty·dist·az·el 을 함께 보간 — 도착한 뒤에는 두 손가락/한 손가락 드래그로 거주지 둘레를 자유롭게 돈다)
       if (name === 'spaceVillage' || name === 'space') {
+        // v5.13.1 — 조종 중이면 로봇도 함께 우주 마을로 간다(카메라만 가면 로봇 쪽으로 도로 끌려왔다)
+        if (window.PetMulti && window.PetMulti.goSpace && window.PetMulti.goSpace()) return;
         var HABc = MV.rocket && MV.rocket.HAB;
         if (HABc) {
           MV.loop.select('', app.cam);
@@ -3365,7 +3367,7 @@
     },
     selected: function () { return app.selected | 0; },
     actorRoot: MV.actors,
-    version: '5.13.0'
+    version: '5.13.1'
   };
 
   setTimeout(function () { bridge('ready'); }, 0);

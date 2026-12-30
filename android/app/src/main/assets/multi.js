@@ -1627,6 +1627,19 @@
       pilot.yOff = 0; pilot.vy = 0; pilot.onGround = true; pilot.speed = 0; pilot.snap = true;
       return true;
     },
+    /** 🛸 우주 마을 바로가기 — 조종 중인 로봇을 우주 마을 원판에 세운다. 조종 중이 아니면 false */
+    goSpace: function () {
+      var H = MV.rocket && MV.rocket.HAB, p = pilot;
+      if (!p || !p.active || !H) return false;
+      if (window.PetTransit && window.PetTransit.reset) window.PetTransit.reset();
+      if (p.hold) window.PetMulti.hold(null);
+      var x = H[0], z = H[2] + 40;
+      if (MV.loop.riding && MV.loop.riding()) p.dropAt = { x: x, z: z, sky: true, name: '우주 마을' };
+      if (MV.loop.active()) MV.loop.select('', PS.camGet());
+      if (!p.dropAt) { window.PetMulti.warp(x, z, true); toast('🛸 우주 마을에 도착했어요'); }
+      PS.camSet({ dist: 8.5, el: 0.34 });
+      return true;
+    },
     keeper: function () { return { id: hostId, mine: !!hostId && hostId === myId, following: following }; },
     enterNew: enterNew, enterPossess: enterPossess, enterNewAt: enterNewAt, enterPossessAt: enterPossessAt, leave: leave, sendChat: sendChat, jump: doJump, wave: doWave,
     lobbyCount: function () { return { configured: !!effectiveWs(), online: lobbyOnline }; },

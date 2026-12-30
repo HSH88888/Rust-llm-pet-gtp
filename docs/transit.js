@@ -170,5 +170,5 @@
     return true;
   };
 
-  window.PetTransit = { stops: function () { if (!stops) build(); return stops; }, tick: tick, state: function () { return { waiting: waiting && waiting.name, pending: !!pending, lift: lift && (lift.down ? '내려감' : lift.top ? '승강장' : '올라감') }; } };
+  window.PetTransit = { stops: function () { if (!stops) build(); return stops; }, tick: tick, reset: function () { pending = null; lift = null; hide(); }, state: function () { return { waiting: waiting && waiting.name, pending: !!pending, lift: lift && (lift.down ? '내려감' : lift.top ? '승강장' : '올라감') }; } };
 })();

@@ -1,6 +1,6 @@
 [package]
 name = "rust-pet-rules"
-version = "5.13.0"
+version = "5.13.1"
 edition = "2021"
 description = "웹 멀티플레이 방 하나의 규칙 — 서버와 떼어 시험할 수 있는 순수 러스트"
 publish = false

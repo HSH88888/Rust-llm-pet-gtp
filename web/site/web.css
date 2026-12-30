@@ -606,3 +606,12 @@ body.full #miniMap, body.full #growCard, body.landing #miniMap, body.landing #gr
 .mp-dot { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.18); }
 .mp-text { flex: 1; min-width: 0; } .mp-text b, .mp-text small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-text small { color: #6b5b41; } .map-card .mp-go { background: #ffd23f; } .mp-empty { margin: 4px 0; color: #6b5b41; }
+
+/* ───────── v5.11.0 — 이어하기 번호 ───────── */
+.lb-link { padding: 9px 16px; border: 0; border-radius: 999px; background: rgba(20,40,50,.55); color: #fffaf0; font: 700 13.5px -apple-system, "Roboto", "Noto Sans KR", sans-serif; cursor: pointer; }
+.sv-code { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 4px; padding: 12px 14px; border-radius: 14px; background: #fff3cf; border: 2px solid #ffd23f; }
+.sv-code b { font: 800 19px/1.2 ui-monospace, "Roboto Mono", monospace; letter-spacing: .04em; white-space: nowrap; -webkit-user-select: all; user-select: all; }
+#lsSaveSheet small { color: #6b5b41; font-size: 12px; } #svForm { margin-top: 14px; } #svInput { text-transform: uppercase; }
+#svInput::placeholder { text-transform: none; }
+.sv-note { min-height: 20px; margin: 8px 0 0; font: 700 13px/1.45 -apple-system, "Roboto", "Noto Sans KR", sans-serif; color: #1d7a4a; } .sv-note.bad { color: #a8381f; }
+#svMake[hidden], #svHave[hidden] { display: none; }

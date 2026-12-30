@@ -45,13 +45,19 @@
     if (cv.width !== Math.round(w * k)) { cv.width = Math.round(w * k); cv.height = Math.round(cv.clientHeight * k); }
     var c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0); return c;
   }
+  function up(q) { return q.y > 1000; }          // 1,800m 위 우주 마을에 있는가
   function seen() { return PM.remotes().filter(function (r) { return !r.blocked; }); }
 
   function drawMini(p) {
     var c = canvas(mini), w = mini.clientWidth, s = w / NEAR, k = 2048 / SPAN;
     c.fillStyle = '#9cc77d'; c.fillRect(0, 0, w, w);
-    if (ready) c.drawImage(img, (p.x - NEAR / 2 - X0) * k, (p.z - NEAR / 2 - Z0) * k, NEAR * k, NEAR * k, 0, 0, w, w);
-    seen().forEach(function (r) {
+    if (up(p)) {
+      // 우주 마을 — 땅 지도 대신 밤하늘과 둥근 기단
+      c.fillStyle = '#14233f'; c.fillRect(0, 0, w, w);
+      var hx = w / 2 + (1205 - p.x) * s, hz = w / 2 + (-60 - p.z) * s;
+      dot(c, hx, hz, 97 * s, '#8fb9d8', '#dff1ff'); dot(c, hx, hz, 40 * s, '#b9e3a6', '#dff1ff');
+    } else if (ready) c.drawImage(img, (p.x - NEAR / 2 - X0) * k, (p.z - NEAR / 2 - Z0) * k, NEAR * k, NEAR * k, 0, 0, w, w);
+    seen().filter(function (r) { return up(r) === up(p); }).forEach(function (r) {
       // 멀리 있는 사람은 지도 가장자리에 붙여 어느 쪽인지 알려 준다
       var dx = (r.x - p.x) * s, dz = (r.z - p.z) * s, m = w / 2 - 11, far = Math.max(Math.abs(dx), Math.abs(dz)) / m;
       if (far > 1) { dx /= far; dz /= far; }
@@ -66,11 +72,15 @@
     c.fillStyle = '#9cc77d'; c.fillRect(0, 0, w, w);
     if (ready) c.drawImage(img, 0, 0, w, w);
     PLACES.forEach(function (q) { label(c, (q[1] - X0) * s, (q[2] - Z0) * s - 15, q[0], w < 420 ? 11 : 13); });
+    // 우주 마을은 지도 위쪽에 따로 떠 있는 섬으로 그린다
+    var sx = w * 0.32, sy = w * 0.8, sk = w * 0.045 / 97;
+    dot(c, sx, sy, w * 0.045, '#14233f', '#dff1ff'); label(c, sx, sy + w * 0.045 + 10, '우주 마을', w < 420 ? 11 : 13);
+    function at(q) { return up(q) ? [sx + (q.x - 1205) * sk, sy + (q.z + 60) * sk] : [(q.x - X0) * s, (q.z - Z0) * s]; }
     seen().forEach(function (r) {
-      var x = (r.x - X0) * s, y = (r.z - Z0) * s;
+      var xy = at(r), x = xy[0], y = xy[1];
       person(c, x, y, 10); label(c, x, y + 18, r.name, 11, true);
     });
-    if (p) { me(c, (p.x - X0) * s, (p.z - Z0) * s, 10, p.face); }
+    if (p) { var m = at(p); me(c, m[0], m[1], 10, p.face); }
   }
 
   // ------------------------------------------------------------ 함께 있는 사람들
@@ -126,7 +136,8 @@
   // ------------------------------------------------------------ 🌱 키우기
   var KEY = 'myGrow', WALK = 0, CHAT = 1, WAVE = 2, PLACE = 3, VISIT = 4, MEET = 5;
   var book = {}, who = '', now = null, walked = 0, last = null, met = {}, cool = {};
-  try { var o = JSON.parse(localStorage.getItem(KEY) || '{}'); if (o && typeof o === 'object') book = o; } catch (e) {}
+  function load() { book = {}; try { var o = JSON.parse(localStorage.getItem(KEY) || '{}'); if (o && typeof o === 'object') book = o; } catch (e) {} }
+  load();
   function save() { try { localStorage.setItem(KEY, JSON.stringify(book)); } catch (e) {} }
   function today() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
   function rec(id) { var r = book[id]; return r && typeof r === 'object' ? r : (book[id] = { xp: 0, day: '' }); }
@@ -181,5 +192,5 @@
     });
   }, 250);
 
-  window.PetTogether = { start: start, peek: peek, place: function () { earn(PLACE); }, openMap: open, info: function () { return { who: who, grow: now }; } };
+  window.PetTogether = { reload: load, start: start, peek: peek, place: function () { earn(PLACE); }, openMap: open, info: function () { return { who: who, grow: now }; } };
 })();

@@ -1646,23 +1646,32 @@
       + '#spaceHud .sh-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin-top:6px}'
       + '#spaceHud .sh-chips span{font:700 10.5px/1.3 -apple-system,"Roboto","Noto Sans KR",sans-serif;background:rgba(90,170,230,.2);border:1px solid rgba(120,200,255,.35);border-radius:10px;padding:3px 7px}'
       + '#spaceHud .sh-g{margin-top:6px;text-align:left;font:500 11px/1.45 -apple-system,"Roboto","Noto Sans KR",sans-serif;color:#c9e6f7}'
-      + '#spaceHud .sh-p{margin-top:5px;font:600 11px/1.35 -apple-system,"Roboto","Noto Sans KR",sans-serif;color:#ffe6a0}';
+      + '#spaceHud .sh-p{margin-top:5px;font:600 11px/1.35 -apple-system,"Roboto","Noto Sans KR",sans-serif;color:#ffe6a0}'
+      // v5.11.0 — 로봇을 조종할 때는 조이스틱·대화칸을 가리지 않게 왼쪽 위 작은 버튼으로 접어 둔다(누르면 펼침)
+      + '#spaceHud .sh-x{display:none}'
+      + 'body.multi-driving #spaceHud{left:max(10px,env(safe-area-inset-left));bottom:auto;top:calc(max(8px,env(safe-area-inset-top)) + 92px);transform:none;z-index:28;width:min(430px,calc(100vw - 20px));max-height:46vh;overflow-y:auto}'
+      + 'body.multi-driving #spaceHud .sh-x{display:inline-block}'
+      + 'body.multi-driving #spaceHud:not(.open){width:auto;padding:0;border-radius:999px}'
+      + 'body.multi-driving #spaceHud:not(.open) .sh-t{padding:7px 13px;cursor:pointer}'
+      + 'body.multi-driving #spaceHud:not(.open) .sh-long,body.multi-driving #spaceHud:not(.open) .sh-b,body.multi-driving #spaceHud:not(.open) .sh-chips,body.multi-driving #spaceHud:not(.open) .sh-g,body.multi-driving #spaceHud:not(.open) .sh-p{display:none!important}';
     document.head.appendChild(st);
     spaceHud = document.createElement('div');
     spaceHud.id = 'spaceHud';
-    spaceHud.innerHTML = '<div class="sh-t"><b>🛸 우주 마을 · 에코 헥사 스카이 시티</b><span class="sh-b"><button type="button" data-s="guide">📖 안내</button><button type="button" data-s="labels">🏷 라벨</button></span></div>'
+    spaceHud.innerHTML = '<div class="sh-t"><b>🛸 우주 마을<span class="sh-long"> · 에코 헥사 스카이 시티</span></b><span class="sh-b"><button type="button" data-s="guide">📖 안내</button><button type="button" data-s="labels">🏷 라벨</button><button type="button" class="sh-x" data-s="close">접기</button></span></div>'
       + '<div class="sh-chips">' + SPACE_CHIPS.map(function (c) { return '<span>' + c + '</span>'; }).join('') + '</div>'
       + '<div class="sh-g">' + SPACE_GUIDE.map(function (g) { return '<div><b>' + g[0] + ' ' + g[1] + '</b> — ' + g[2] + '</div>'; }).join('')
       + '<div style="color:#9fc6da">중앙 대돔 반지름 96m · 방사형 6윙 225m · 유리 스카이 튜브 6 · 전체 지름 약 640m (10배 우주 도시)</div></div>'
       + '<div class="sh-p"></div>';
     document.body.appendChild(spaceHud);
     spaceHud.style.display = 'none';
+    spaceHud.querySelector('.sh-t b').onclick = function () { spaceHud.classList.toggle('open'); spaceHudLast = -9; };
     const btns = spaceHud.querySelectorAll('button');
     for (let i = 0; i < btns.length; i++) {
       (function (b) {
         b.onclick = function () {
           const what = b.getAttribute('data-s');
-          if (what === 'guide') spaceGuideOn = !spaceGuideOn;
+          if (what === 'close') spaceHud.classList.remove('open');
+          else if (what === 'guide') spaceGuideOn = !spaceGuideOn;
           else if (what === 'labels') { spaceLabelsOn = !spaceLabelsOn; spaceDynLastClk = -1; }
           spaceHudLast = -9;
         };

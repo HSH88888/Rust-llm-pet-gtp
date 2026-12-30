@@ -18,6 +18,14 @@ class_name = "RoomDO"
 tag = "v1"
 new_sqlite_classes = ["RoomDO"]
 
+[[durable_objects.bindings]]
+name = "SAVE"
+class_name = "SaveDO"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["SaveDO"]
+
 [vars]
 # 추가로 허락할 출처(쉼표로 구분)
 ALLOWED_ORIGINS = ""

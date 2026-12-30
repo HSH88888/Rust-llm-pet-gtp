@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#bfe4ff">
-<meta name="description" content="러스트 펫 GTP v5.10.0 — 순수 러스트 WASM으로 돌아가는 400마리 로봇 마을 · 시작 마을 선택 · 내 집 업그레이드">
-<title>🐾 러스트 펫 GTP v5.10.0 — 400마리 로봇이 사는 마을</title>
+<meta name="description" content="러스트 펫 GTP v5.11.0 — 순수 러스트 WASM으로 돌아가는 400마리 로봇 마을 · 시작 마을 선택 · 내 집 업그레이드">
+<title>🐾 러스트 펫 GTP v5.11.0 — 400마리 로봇이 사는 마을</title>
 <link rel="stylesheet" href="web.css">
 <!-- 외부 CDN 0건 — 모든 스크립트·엔진은 이 페이지 옆에 있다. -->
 <!-- 🌐 함께 노는 서버(server/ · Cloudflare). 닿지 않으면 혼자 놀다가 저절로 다시 이어진다. -->
@@ -36,6 +36,26 @@
         <button type="button" class="lb-btn" id="lbVillage" data-icon="🧭">마을 고르기</button>
         <button type="button" class="lb-btn go" id="lbEnter" data-icon="🚪">들어가기</button>
       </nav>
+      <button type="button" class="lb-link" id="lbSave">💾 다른 기기에서 이어하기</button>
+    </div>
+  </section>
+
+  <!-- v5.11.0 — 💾 이어하기 번호 -->
+  <section id="lsSaveSheet" class="lb-sheet" hidden>
+    <div class="lb-sheet-card" role="dialog" aria-modal="true" aria-label="이어하기 번호">
+      <header><h2>이어하기 번호</h2><button type="button" class="lb-x" aria-label="닫기">×</button></header>
+      <p class="lb-t">번호 하나로 로봇, 레벨, 집, 코인, 마지막 자리가 서버에 저장돼요. 다른 기기에서 이 번호를 넣으면 이어 할 수 있어요.</p>
+      <button type="button" class="lb-save" id="svMake">내 번호 만들기</button>
+      <div id="svHave" hidden>
+        <div class="sv-code"><b id="svCode"></b><button type="button" class="lb-mini" id="svCopy">복사</button></div>
+        <small id="svWhen"></small>
+        <p class="lb-t">번호를 아는 사람은 누구나 이 로봇으로 놀 수 있으니 남에게 보여 주지 마세요. 잃어버리면 다시 찾을 수 없어요.</p>
+      </div>
+      <form id="svForm" autocomplete="off">
+        <div class="lb-label">가지고 있는 번호로 이어하기</div>
+        <div class="lb-row"><input id="svInput" type="text" maxlength="20" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKLM"><button type="submit" class="lb-mini" id="svLoad">불러오기</button></div>
+      </form>
+      <p id="svNote" class="sv-note" aria-live="polite"></p>
     </div>
   </section>
 
@@ -222,7 +242,7 @@
   <div id="boot">
     <div class="boot-card">
       <div class="boot-logo">🐾</div>
-      <div class="boot-title">러스트 펫 GTP <b>v5.10.0</b></div>
+      <div class="boot-title">러스트 펫 GTP <b>v5.11.0</b></div>
       <div class="boot-sub">400마리 로봇이 사는 마을 — 시작 마을 고르기 · 내 집 업그레이드</div>
       <div class="boot-bar"><i id="bootFill"></i></div>
       <div class="boot-status" id="bootStatus">엔진을 준비하는 중…</div>
@@ -255,5 +275,6 @@
   <script src="multi.js"></script>
   <script src="together.js"></script>
   <script src="landing.js"></script>
+  <script src="save.js"></script>
 </body>
 </html>

@@ -77,5 +77,24 @@ await ok('나가면 모두 알고, 조종하던 로봇이 풀린다', async () =
   e.ws.close(); a.ws.close(); await sleep(400);
   assert.equal((await (await fetch(base + '/count?room=' + room)).json()).online, 0);
 });
+const post = async (path, body) => { const r = await fetch(base + path, { method: 'POST', body: typeof body === 'string' ? body : JSON.stringify(body) }); return [r.status, await r.json()]; };
+await ok('이어하기 번호 — 만들고, 다른 기기에서 불러오고, 더 키운 쪽으로 합친다', async () => {
+  const data = (xp, tier) => ({ robots: [{ kind: 'custom', name: '별봇', colorIdx: 1 }], grow: { 'my:별봇:1': { xp, day: '2026-12-30' } }, house: { tier, coins: 5 }, resume: { robot: { kind: 'custom', name: '별봇', colorIdx: 1 }, x: 3, z: 4, at: 5, village: 'haesol' } });
+  const [s, v] = await post('/save', { data: data(100, 2) });
+  assert.equal(s, 200); assert.match(v.code, /^[2-9A-HJ-NP-Z]{12}$/);
+  const nice = v.code.toLowerCase().replace(/(.{4})(?=.)/g, '$1-');
+  const [, w] = await post('/load', { code: nice }); assert.deepEqual(w.data, v.data);
+  const [, u] = await post('/save', { code: nice, data: data(40, 1) });
+  assert.equal(u.data.grow['my:별봇:1'].xp, 100); assert.equal(u.data.house.tier, 2);
+  assert.notEqual((await post('/save', { data: data(1, 1) }))[1].code, v.code);
+});
+await ok('없는 번호 404 · 이상한 요청은 거절', async () => {
+  assert.equal((await post('/load', { code: 'AAAABBBBCCCC' }))[0], 404);
+  assert.equal((await post('/save', { code: 'AAAABBBBCCCC', data: {} }))[0], 404);
+  assert.equal((await post('/load', {}))[0], 400);
+  assert.equal((await post('/save', '{{{'))[0], 400);
+  assert.equal((await post('/save', 'x'.repeat(20000)))[0], 413);
+  assert.equal((await fetch(base + '/save', { method: 'POST', headers: { origin: 'https://evil.com' }, body: '{}' })).status, 403);
+});
 console.log('\n✅ 접속 시험 ' + n + '개 통과');
 process.exit(0);

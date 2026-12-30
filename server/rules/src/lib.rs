@@ -5,6 +5,8 @@
 //!  위치·말·표정은 전달만 하고 어디에도 저장하지 않는다.
 use serde_json::{json, Value};
 
+pub mod save;
+
 pub const CAP: usize = 50;
 pub const ID_MAX: u32 = 250;
 /// 글자 메시지 상한 · 마을 소식(바이너리) 상한

@@ -18,6 +18,43 @@ fn answer(body: Value, status: u16, origin: Option<&str>, ok: bool) -> Result<Re
     Ok(r)
 }
 
+/// 이어하기 번호 — POST /save {code?, data} · POST /load {code}. 번호는 주소에 남지 않게 본문으로만 받는다.
+async fn keep(mut req: Request, env: &Env, load: bool) -> Result<(Value, u16)> {
+    let no = |code: &str, status: u16| Ok((json!({"error": code}), status));
+    let body = req.bytes().await?;
+    if body.len() > save::MAX_SAVE { return no("too_big", 413); }
+    let Ok(m) = serde_json::from_slice::<Value>(&body) else { return no("bad_json", 400) };
+    let code = match m["code"].as_str() {
+        Some(s) => match save::read_code(s) { Some(c) => c, None => return no("bad_code", 400) },
+        None if load => return no("bad_code", 400),
+        None => { let mut r = [0u8; 12]; getrandom::getrandom(&mut r).map_err(|e| Error::RustError(e.to_string()))?; save::code(r) }
+    };
+    let ask = json!({"new": m["code"].is_null(), "data": if load { Value::Null } else { save::clean(&m["data"], now()) }});
+    let mut init = RequestInit::new();
+    init.with_method(Method::Post).with_body(Some(ask.to_string().into()));
+    let got: Value = env.durable_object("SAVE")?.get_by_name(&code)?.fetch_with_request(Request::new_with_init("https://save/", &init)?).await?.json().await?;
+    if got.is_null() { return no("no_save", 404); }
+    Ok((json!({"code": code, "data": got}), 200))
+}
+
+/// 번호 하나의 기록을 붙들고 있는 곳
+#[durable_object]
+pub struct SaveDO { state: State }
+impl DurableObject for SaveDO {
+    fn new(state: State, _env: Env) -> Self { SaveDO { state } }
+    async fn fetch(&self, mut req: Request) -> Result<Response> {
+        let ask: Value = req.json().await?;
+        let st = self.state.storage();
+        let old = st.get::<String>("d").await.ok().flatten().and_then(|s| serde_json::from_str::<Value>(&s).ok()).unwrap_or(Value::Null);
+        let data = &ask["data"];
+        // 불러오기거나, 만든 적 없는 번호로 저장하려는 경우
+        if data.is_null() || (old.is_null() && ask["new"] != true) { return Response::from_json(&old); }
+        let all = if old.is_null() { data.clone() } else { save::merge(&old, data) };
+        if all != old { st.put("d", all.to_string()).await?; }
+        Response::from_json(&all)
+    }
+}
+
 /// /ws?room= 접속 · /count?room= 지금 몇 명 · /health 살아 있는지
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
@@ -32,6 +69,8 @@ async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
             let n: Value = env.durable_object("ROOM")?.get_by_name(&room)?.fetch_with_str("https://room/count").await?.json().await?;
             answer(json!({"room": room, "online": n, "cap": CAP}), 200, origin.as_deref(), ok)
         }
+        "/save" | "/load" if !ok => answer(json!({"error": "origin_not_allowed"}), 403, origin.as_deref(), ok),
+        p @ ("/save" | "/load") if req.method() == Method::Post => { let (v, s) = keep(req, &env, p == "/load").await?; answer(v, s, origin.as_deref(), ok) }
         "/ws" if !ok => answer(json!({"error": "origin_not_allowed"}), 403, origin.as_deref(), ok),
         "/ws" if req.headers().get("upgrade")?.is_none_or(|v| !v.eq_ignore_ascii_case("websocket")) => answer(json!({"error": "websocket only"}), 426, origin.as_deref(), ok),
         "/ws" => env.durable_object("ROOM")?.get_by_name(&room)?.fetch_with_request(req).await,

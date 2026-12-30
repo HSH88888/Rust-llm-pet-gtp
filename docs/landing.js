@@ -198,7 +198,7 @@
   }
 
   // ------------------------------------------------------------ 시트(내 로봇 만들기 · 고르기 · 마을 고르기)
-  var SHEETS = ['lsCreate', 'lsPick', 'lsVillage'];
+  var SHEETS = ['lsCreate', 'lsPick', 'lsVillage', 'lsSaveSheet'];
   function closeSheets() {
     for (var i = 0; i < SHEETS.length; i++) { var s = $(SHEETS[i]); if (s) s.hidden = true; }
   }
@@ -721,13 +721,13 @@
     var PM = window.PetMulti;
     if (landingVisible() || !PM || !PM.isPiloting || !PM.isPiloting()) return;
     var p = PM.playerPos();
-    if (p) lsSet(K_RESUME, { robot: state.robot, village: state.village, x: p.x, z: p.z, face: p.face });
+    if (p) lsSet(K_RESUME, { robot: state.robot, village: state.village, x: p.x, z: p.z, face: p.face, at: Date.now() });
   }
   function loadResume() {
     var s = lsGet(K_RESUME);
     if (!s || !s.robot || !isFinite(s.x) || !isFinite(s.z) || s.x === null || s.z === null) return null;
     var r = s.robot;
-    if (r.kind === 'ai') { if (typeof r.petId !== 'number' || !r.name) return null; }
+    if (r.kind === 'ai') { if (typeof r.petId !== 'number' || !tidy(r.name, 12)) return null; r = { kind: 'ai', petId: r.petId | 0, name: tidy(r.name, 12), nick: '나', colorIdx: r.colorIdx | 0 }; }
     else if (r.kind === 'custom' && tidy(r.name, 12)) r = makeCustomRobot(tidy(r.name, 12), r.colorIdx | 0);
     else return null;
     return { robot: r, village: villageById(s.village).id, x: +s.x, z: +s.z, face: +s.face || 0 };
@@ -795,6 +795,7 @@
     landToast('🏡 ' + v.name + ' 입장! 🏠 내 집(' + t.n + '단계 · ' + t.name + ')이 배정됐어요');
   }
 
+  var homeHooks = [];
   function openHome() {
     saveResume();
     if (window.PetMulti && window.PetMulti.isPiloting && window.PetMulti.isPiloting()) window.PetMulti.leave('landing');
@@ -807,6 +808,7 @@
     landing.hidden = false;
     refreshChip();
     refreshResume();
+    homeHooks.forEach(function (f) { f(); });
   }
 
   // ------------------------------------------------------------ 이벤트 연결
@@ -908,6 +910,10 @@
 
   // 바깥(멀티 패널의 🏠 첫 화면 버튼 등)에서 부르는 창구
   window.PetLanding = {
+    isHome: landingVisible,
+    onHome: function (f) { homeHooks.push(f); },
+    /** 저장된 기록이 바뀌었을 때(이어하기 번호) 다시 읽는다 */
+    reload: function () { if (window.PetTogether) window.PetTogether.reload(); loadAll(); refreshChip(); refreshResume(); updateHomeBtn(); },
     openHome: openHome,
     enter: enterVillage,
     openVillageSheet: function () { openSheet('lsVillage'); },

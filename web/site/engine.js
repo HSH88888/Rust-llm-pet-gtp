@@ -317,14 +317,39 @@
       })().catch(function () {});
     }).catch(function () {});
   }
-  function nums() { return new Float64Array(ex.memory.buffer, ex.rpw_nums(), 3); }
+  function nums() { return new Float64Array(ex.memory.buffer, ex.rpw_nums(), 4); }
   var ground = {
     ready: function () { return walkOn; },
     /** 바닥 높이(m) · 설 수 없는 곳은 -1 */
     floor: function (sky, x, z) { return walkOn ? ex.rpw_walk_floor(sky ? 1 : 0, x, z) : 0; },
     step: function (sky, x, z, f, dx, dz) { ex.rpw_walk_step(sky ? 1 : 0, x, z, f, dx, dz); var n = nums(); return { x: n[0], z: n[1], f: n[2] }; },
     near: function (sky, x, z, reach) { if (!walkOn || !ex.rpw_walk_near(sky ? 1 : 0, x, z, reach)) return null; var n = nums(); return { x: n[0], z: n[1], f: n[2] }; },
-    camera: function (sky, x, z, az, el, dist) { return walkOn ? ex.rpw_walk_camera(sky ? 1 : 0, x, z, az, el, dist) : dist; }
+    camera: function (sky, x, z, az, el, dist, tall) { return walkOn ? ex.rpw_walk_camera(sky ? 1 : 0, x, z, az, el, dist, tall || 4) : dist; }
+  };
+  ground.sight = function (x, z, y, az, el, dist) {
+    var n = 16, p = ex.rpw_alloc(n * 8);
+    if (!p) return dist;
+    var v = new DataView(ex.memory.buffer, p, n * 8);
+    for (var i = 0; i < n; i++) { var r = dist * (i + 1) / n * Math.cos(el); v.setFloat64(i * 8, window.MV.ridgeHeight(x + Math.sin(az) * r, z + Math.cos(az) * r), true); }
+    var d = ex.rpw_sight(p, n, y, el, dist);
+    ex.rpw_free(p, n * 8);
+    return d;
+  };
+  /** 🚏 탈것·놀이기구 계산(러스트 transit.rs) — 시각은 마을 시계(초) */
+  var transit = {
+    lineNew: function (k, len, v, a, dwell) { ex.rpw_line_new(k, len, v, a, dwell); },
+    lineStop: function (k, d) { ex.rpw_line_stop(k, d); },
+    linePeriod: function (k) { return ex.rpw_line_period(k); },
+    lineAt: function (k, back, t) { return ex.rpw_line_at(k, back ? 1 : 0, t); },
+    lineEta: function (k, back, t, stop) { return ex.rpw_line_eta(k, back ? 1 : 0, t, stop); },
+    gateExtra: function () { return ex.rpw_gate_extra(); },
+    gateTime: function (t, period, gate) { return ex.rpw_gate_time(t, period, gate); },
+    gateEta: function (t, period, gate) { return ex.rpw_gate_eta(t, period, gate); },
+    fairBoard: function (kind, clock, busy) { var k = ex.rpw_fair_board(kind, clock, busy); return k < 0 ? null : { id: k, eta: nums()[0] }; },
+    fairEta: function (kind, clock, seat) { return ex.rpw_fair_eta(kind, clock, seat); },
+    viking: function (clock) { ex.rpw_viking(clock); var n = nums(); return [n[0], n[1]]; },
+    bumper: function (vx, vz, face, gas, turn, dt) { ex.rpw_bumper(vx, vz, face, gas, turn, dt); var n = nums(); return [n[0], n[1], n[2]]; },
+    lift: function (t) { ex.rpw_lift(t); var n = nums(); return { door: n[0], up: n[1], out: n[2], done: n[3] > 0 }; }
   };
   function size(level) { return engineReady ? ex.rpw_size(level | 0) : 1; }
 
@@ -352,7 +377,7 @@
     tune: tune,
     cable: cable,
     reset: reset,
-    share: share, follow: follow, unfollow: unfollow, grow: grow, size: size, ground: ground,
+    share: share, follow: follow, unfollow: unfollow, grow: grow, size: size, ground: ground, transit: transit,
     saveNow: saveNow,
     overlayLine: function () { return overlayLine; },
     isReady: function () { return engineReady; },

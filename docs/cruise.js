@@ -101,7 +101,7 @@
     ports,route,period,distance,stops,
     build(){
       this.ship=vessel();
-      pier(-115,-44,Math.PI/2,'해솔항',10);
+      pier(-115,-44,Math.PI/2,'해솔항',7);   // v5.13.0 — 버스길을 밟던 끝 3m 를 줄였다
       pier(539,36,2.14,'미래항',29);
       pier(574,380,-Math.PI/2,'솔빛사항',35);
       M.ribbon(M.far,[[540,380],[516,381],[493,377],[466,380]],1.65,.14,0xffe3b9);

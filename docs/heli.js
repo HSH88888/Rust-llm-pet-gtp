@@ -889,6 +889,9 @@
     refreshView(); updateHud();
   }
   function exit() {
+    if (M.loop && M.loop.leave) M.loop.leave(leaveNow); else leaveNow();   // v5.13.0 — 다음 헬리패드에서 내린다
+  }
+  function leaveNow() {
     var cb = H.opts && H.opts.onExit;
     stop();
     H.opts = null;

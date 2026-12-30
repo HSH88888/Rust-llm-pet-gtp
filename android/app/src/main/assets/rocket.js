@@ -3428,6 +3428,7 @@
 
   /** 시각 t(초)의 비행기 자세 — 위치·방향·피치·뱅크·기어·프로펠러. */
   function airportPose(t) {
+    if (M.airWarp) t = M.airWarp(t);
     const AP = AIR_PATH, s = AP.sAtTime(t), p = AP.posAt(s);
     const x = p[0], z = p[1], idx = Math.min(p[2], AP.N - 1), nm = AP.name[idx];
     const y = AP.altAt(s), v = AP.speedAt(s);
@@ -3448,7 +3449,7 @@
 
   function updateAirplanes(clk, dt) {
     if (!airportPlanes.length) return;
-    const P = AIR_PATH.P;
+    const P = AIR_PATH.P + (M.airExtra || 0);      // v5.13.0 — 탑승구에서 서는 시간만큼 길어진다
     curAir = airportOverride !== null ? airportOverride : clk;
     for (let k = 0; k < airportPlanes.length; k++) {
       const air = airportPlanes[k];
@@ -4165,9 +4166,9 @@
   // v5.9.7 — ✈️ 하늘공항 검사용 접근점(화면 동작에는 쓰지 않는다)
   M.airport = A;
   M.airportPlanes = airportPlanes;
-  M.airportPoseAt = function (t, k) { return airportPose((t || 0) + (k || 0) * AIR_PATH.P / 2); };
+  M.airportPoseAt = function (t, k) { return airportPose((t || 0) + (k || 0) * (AIR_PATH.P + (M.airExtra || 0)) / 2); };
   M.airportPath = AIR_PATH;
-  M.airportState = function () { return { P: AIR_PATH.P, L: AIR_PATH.L, t: curAir, range: AIR_PATH.range, override: airportOverride, planes: airportPlanes.map(function (a) { return a.pose; }) }; };
+  M.airportState = function () { return { P: AIR_PATH.P + (M.airExtra || 0), L: AIR_PATH.L, t: curAir, range: AIR_PATH.range, override: airportOverride, planes: airportPlanes.map(function (a) { return a.pose; }) }; };
   M.airportSetTime = function (t) { airportOverride = (t === null || t === undefined) ? null : t; if (airportPlanes.length) updateAirplanes(curAir, 0); return airportOverride; };
   M.airportPathSamples = function (n) { const nn = n || 360, o = []; for (let i = 0; i < nn; i++) { const s = AIR_PATH.L * i / nn, p = AIR_PATH.posAt(s); o.push([p[0], AIR_PATH.altAt(s), p[1], AIR_PATH.name[p[2]]]); } return o; };
   M.airportLiveries = ['하늘파랑', '산호빛'];

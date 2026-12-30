@@ -477,6 +477,15 @@
   function orbitElevation(angle) {
     return clamp(angle, app.interior >= 0 ? 0.12 : -0.85, 1.45);
   }
+  /** 역 둘레인가 — 승강기 탑과 역 건물은 높아서 카메라가 넘어다보지 못한다 */
+  var stationList = null;
+  function nearStation(m) {
+    if (m.sky || !MV.loop.stations) return false;
+    stationList = stationList || MV.loop.stations();
+    var near = 0;
+    stationList.forEach(function (s) { var d = Math.hypot(s.x - m.x, s.z - m.z); if (d < 80) near = s.hub && d < 24 ? 2 : 1; });
+    return near;
+  }
   function updateCamera(dt) {
     if(MV.loop.active()){
       // v5.9.14 — 🌍 궤도 비행(지구 한 바퀴): 카메라·렌즈·장면 전환을 orbit.js 가 직접 세운다
@@ -601,7 +610,10 @@
       c2.ty = 0.6 + ((mfol.y || 0) - (MV.ridgeHeight ? MV.ridgeHeight(mfol.x, mfol.z) : 0));
       // v5.12.0 — 건물·기둥이 로봇을 가리면 카메라를 그만큼 당긴다(부드럽게)
       var gd = window.RustPet && window.RustPet.ground;
-      var free = gd ? gd.camera(mfol.sky, mfol.x, mfol.z, c2.az, c2.el, c2.dist) : c2.dist;
+      var free = gd ? gd.camera(mfol.sky, mfol.x, mfol.z, c2.az, c2.el, c2.dist, nearStation(mfol) ? 15 : 4) : c2.dist;
+      if (nearStation(mfol) === 2) free = Math.min(free, 6);            // 중앙역 대합실 — 천장 밑에 머문다
+      if (mfol.hold) free = Math.min(c2.dist, 6.5);      // 승강장 위에 서 있을 때는 땅의 벽과 상관없다
+      else if (gd && gd.sight && !mfol.sky && MV.ridgeHeight && MV.ridgeHeight(mfol.x, mfol.z) > 3) free = Math.min(free, gd.sight(mfol.x, mfol.z, (mfol.y || 0) + 0.6, c2.az, c2.el, c2.dist));
       app.camPull = app.camPull === undefined ? free : app.camPull + (Math.min(free, c2.dist) - app.camPull) * clamp((dt || 0.016) * (free < app.camPull ? 10 : 3), 0, 1);
     }
     else app.camPull = undefined;
@@ -1063,13 +1075,16 @@
         if (app.pets[rp] && app.pets[rp].ride === 'bumper') { ridden = true; break; }
       }
     }
+    var drive = B.drive || {};           // v5.13.0 — 사람이 모는 차 {번호: 함수(차, dt)} (web/site/fair.js)
+    for (var dk in drive) ridden = true;
     st.ridden = ridden;
     for (i = 0; i < n; i++) {
       var c = st.cars[i];
       // 조향 — 벽에 붙으면 살짝 돌려 나가게(실제 범퍼카처럼 계속 달린다)
       var steer = Math.sin(clock * 0.9 + i * 2.1) * 0.9;
       var sp = Math.hypot(c.vx, c.vz);
-      if (sp > 0.2) {
+      if (drive[i]) drive[i](c, step);
+      else if (sp > 0.2) {
         var ang = Math.atan2(c.vx, c.vz) + steer * step * (ridden ? 1 : 0);
         c.vx = Math.sin(ang) * sp;
         c.vz = Math.cos(ang) * sp;
@@ -1084,7 +1099,8 @@
       if (c.z < -hd) { c.z = -hd + (-hd - c.z); c.vz = Math.abs(c.vz) * 0.88; bumperSpark(st, B.arena.cx + c.x, B.arena.cz - hd, 0.55); if (AUDIO) AUDIO.hit(B.arena.cx + c.x, 0.55, B.arena.cz - hd, 0.45); }
       // 최소 속도 — 서 있지 않게 (로봇이 없으면 천천히 제자리로 돌아간다)
       var v = Math.hypot(c.vx, c.vz);
-      if (!ridden) {
+      if (drive[i]) { /* 사람이 몬다 — 벽과 부딪힘만 받는다 */ }
+      else if (!ridden) {
         var h0 = (B.home && B.home[i % B.home.length]) || [0, 0, 0];
         var dxh = h0[0] - c.x, dzh = h0[1] - c.z;
         var dh = Math.hypot(dxh, dzh);
@@ -1132,7 +1148,7 @@
     for (i = 0; i < n; i++) {
       var car = B.cars[i], cs = st.cars[i];
       car.position.set(cs.x, 0, cs.z);
-      car.rotation.y = Math.atan2(cs.vx, cs.vz);
+      car.rotation.y = drive[i] ? cs.a : Math.atan2(cs.vx, cs.vz);
       car.userData.wheel = cs.wheel;
       car.updateMatrixWorld(true);      // 로봇 좌석이 이 행렬을 쓴다
     }
@@ -1149,8 +1165,11 @@
   }
 
   var COASTER_T = 0;
+  /** 놀이기구 시계 — 함께 있는 사람들이 같은 모습을 보도록 마을 시계를 따른다(v5.13.0) */
+  function rideClock() { return app.rideClock === undefined ? app.clock : app.rideClock; }
+  MV.rideClock = rideClock;
   function animateRides(dt) {
-    var c = app.clock;
+    var c = rideClock();
     if (RIDES.ferris) {
       RIDES.ferris.wheel.rotation.z = -c * 0.16;
       // 캐빈은 중력대로 수직을 유지한다(바퀴가 돌아도 뒤집히지 않게).
@@ -1164,10 +1183,11 @@
       //  주기 7.5초 = 진자 길이 12m·중력(2π√(L/g)) — 실제 대형 바이킹과 같은 결.
       //  (예전 `0.36 + sin(c*0.62)*0.5` 는 중심이 0.36 만큼 치우쳐 한쪽으로만 크게 흔들렸다.)
       var VK_A = 1.0, VK_W = 2 * Math.PI / 7.5;      // 진폭 1.0 rad ≈ 57° · 각진동수
-      var vk = VK_A * Math.sin(c * VK_W);
+      var vk = VK_A * Math.sin(c * VK_W), vs = MV.vikingSwing && MV.vikingSwing(c);   // 웹은 쉬는 때가 있는 흔들림(러스트)
+      if (vs) vk = vs[0];
       RIDES.viking.ship.rotation.z = vk;
       RIDES.viking.angle = vk;
-      RIDES.viking.omega = VK_A * VK_W * Math.cos(c * VK_W);
+      RIDES.viking.omega = vs ? vs[1] : VK_A * VK_W * Math.cos(c * VK_W);
     }
     if (RIDES.drop) {
       var t = c % 26;
@@ -1969,7 +1989,7 @@
   // ------------------------------------------------------------ 로봇 애니메이션
   var tmpV = new T.Vector3();
   function seatFor(p, r) {
-    var c = app.clock;
+    var c = rideClock();
     if (p.ride === 'ferris' && RIDES.ferris) {
       // 바퀴는 animateRides 가 돌리고, 좌석은 **바퀴의 지역 각도**에 둔 뒤 localToWorld 로 옮긴다.
       // (전에는 시간을 한 번 더 더해 로봇이 기구와 두 배로 돌았다 — v3.2 에서 맞췄다.)
@@ -2603,6 +2623,8 @@
   function stepFrame(dt, now) {
     app.vnow = now;
     app.clock += dt;
+    if (MV.sharedClock === undefined) app.rideClock = app.clock;
+    else { var rg = MV.sharedClock - rideClock(); app.rideClock = rideClock() + (Math.abs(rg) > 3 ? rg : dt + rg * Math.min(1, dt)); }
     animateRides(dt);
     MV.restoreCableRider();
     animatePets(dt, now);
@@ -2884,6 +2906,8 @@
     app.vnow += dtMs;
     var dt = dtMs / 1000;
     app.clock += dt;
+    if (MV.sharedClock === undefined) app.rideClock = app.clock;
+    else { var rg = MV.sharedClock - rideClock(); app.rideClock = rideClock() + (Math.abs(rg) > 3 ? rg : dt + rg * Math.min(1, dt)); }
     animateRides(dt);
     animatePets(dt, app.vnow);
     animateCeremony(dt);
@@ -3044,7 +3068,7 @@
     },
     /** 시계를 옮겨 그 순간의 열차 자세를 본다(헤드리스 검사용). */
     coasterAt: function (clock) {
-      app.clock = clock;
+      app.clock = app.rideClock = clock;
       animateRides(0.016);
       return this.coaster();
     },
@@ -3068,7 +3092,7 @@
     },
     carCheck: function (clock) {
       // 서킷 위 차체(+x 정면)와 길의 진행 방향이 이루는 각 — 차가 옆으로 가면 90° 가 된다.
-      app.clock = clock;
+      app.clock = app.rideClock = clock;
       animateRides(0.016);
       var out = [];
       var n = CIRCUIT_PTS.length;
@@ -3096,14 +3120,14 @@
     },
     /** 바이킹 진자 — 시계를 옮겨 각도·각속도를 잰다(검사용). */
     vikingAt: function (clock) {
-      app.clock = clock;
+      app.clock = app.rideClock = clock;
       animateRides(0.016);
       return { angle: +RIDES.viking.angle.toFixed(4), omega: +RIDES.viking.omega.toFixed(4) };
     },
     /** 롤러코스터 운행표 — 그 시각의 진행도(t)와 초당 진행도(정차면 0). */
     coasterPath: function (clock) {
       var t0 = coasterProgress(clock), t1 = coasterProgress(clock + 0.05);
-      app.clock = clock;
+      app.clock = app.rideClock = clock;
       animateRides(0.016);
       var car = RIDES.coaster.cars[0];
       return {
@@ -3341,7 +3365,7 @@
     },
     selected: function () { return app.selected | 0; },
     actorRoot: MV.actors,
-    version: '5.12.0'
+    version: '5.13.0'
   };
 
   setTimeout(function () { bridge('ready'); }, 0);

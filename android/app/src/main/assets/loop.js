@@ -45,20 +45,33 @@
       b.onclick=click;panel.appendChild(b);
     }
   }
-  function anyRide(){ return ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0||heliOn(); }
-  function remember(cam){ if(!anyRide())previous=Object.assign({},cam); }
+  // v5.13.0 — 하차: 조종 중이면 web/site/transit.js 가 받아 다음 정류소에서 내려 준다(그 밖에는 바로 내린다)
+  function leave(fn){ if(M.onLeave&&M.onLeave(fn))return; fn(); }
+  // v5.13.0 — 🎡 놀이기구(web/site/fair.js) 와 🚐 허브 셔틀(web/site/stops.js)
+  let fairRide='';
+  function fairOn(){ return !!(fairRide&&M.fair); }
+  function busOf(k){ return M.buses&&M.buses[k]||M.shuttles&&M.shuttles[k-4]; }
+  function boardFair(id,cam){
+    remember(cam);
+    ride=-1;busRide=-1;rocketRide=-1;gondolaRide=-1;planeRide=-1;fairRide=id;yaw=0;pitch=0;
+    M.fair.start(id);
+    controls(M.fair.title(id),[['시점 바꾸기',()=>M.fair.swap()],['하차',()=>leave(()=>{fairRide='';M.fair.stop();Object.assign(cam,previous);panel.style.display='none';})]]);
+  }
+  function anyRide(){ return fairOn()||ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0||heliOn(); }
+  function remember(cam){ if(!anyRide())previous=Object.assign({},cam); if(fairRide){fairRide='';M.fair.stop();} }
   function board(i,cam){
     remember(cam);
     busRide=-1;rocketRide=-1;gondolaRide=-1;planeRide=-1;ride=i;yaw=0;pitch=-.11;
     controls(labels[i],[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
-      [i===4?'하선':'하차',()=>{ride=-1;Object.assign(cam,previous);panel.style.display='none';}]
+      [i===4?'하선':'하차',()=>leave(()=>{ride=-1;Object.assign(cam,previous);panel.style.display='none';})]
     ]);
   }
   // v5.7.0 — 노란 버스 탑승: 이름·지금 근무조 기사(주간조/야간조) 또는 🤖 자율주행·오늘 운행 횟수·야간수당·무상교통 안내.
   //  기사가 없으면(교대 준비 30분 · 기사 미배정) 버스는 그대로 🤖 자율주행으로 달리고, 급여는 나가지 않는다.
   function busInfo(k){
-    const b=M.buses&&M.buses[k];
+    const b=busOf(k);
+    if(k>3)return {name:b?b.name:'셔틀',driver:'자율주행',shift:'',night:false,trips:0,driving:false,auto:true};
     const t=M.transit?M.transit():null;
     const bs=(t&&t.buses)||[];
     const cur=bs.find(x=>x.bus===k)||null;
@@ -73,6 +86,7 @@
   }
   function busTitle(k){const i=busInfo(k);return '🚌 '+i.name+(i.auto?' · 🤖 자율주행':'');}
   function busNote(k){
+    if(k>3)return '새봄마을 ↔ 금융허브를 도는 셔틀 · 무료';
     const i=busInfo(k);
     if(i.auto)return '🤖 자율주행 중 · 로봇 기사 미탑승 · 24시간 대순환 · 오늘 '+i.trips+'바퀴 · 무상교통 0원';
     return (i.shift?i.shift+' 기사 ':'기사 ')+i.driver+' · 24시간 대순환 · 오늘 '+i.trips+'바퀴'
@@ -83,7 +97,7 @@
     ride=-1;rocketRide=-1;gondolaRide=-1;planeRide=-1;busRide=k;yaw=0;pitch=-.16;
     controls(busTitle(k),[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
-      ['하차',()=>{busRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
+      ['하차',()=>leave(()=>{busRide=-1;Object.assign(cam,previous);panel.style.display='none';})]
     ],busNote(k));
   }
   // v5.8.0 — 🚀 스타쉽 탑승 시점 · v5.9.9 — 3시점: 발사대·캐치 관람 / 로켓 1인칭 탑승(상승→우주 도킹) / 우주 거주지 전망
@@ -136,7 +150,7 @@
     ride=-1;busRide=-1;gondolaRide=-1;planeRide=-1;rocketRide=m;
     controls('🚀 스타쉽 · '+ROCKET_VIEWS[m]+' 시점',[
       ['발사대',()=>boardRocket(0,cam)],['탑승',()=>boardRocket(1,cam)],['우주',()=>boardRocket(2,cam)],['🌍 궤도',()=>boardRocket(3,cam)],
-      ['하차',()=>{rocketRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
+      ['하차',()=>leave(()=>{rocketRide=-1;Object.assign(cam,previous);panel.style.display='none';})]
     ],rocketNote());
   }
   function boardGondola(k,cam){
@@ -146,7 +160,7 @@
     let note='에코 헥사 콜로니 승강장 ↔ 솔빛산 정상 승강장 · 약 980m · 강과 도시를 내려다보며 산꼭대기로 올라가요';
     controls('🚡 정상 곤돌라 '+(k+1)+'호',[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
-      ['하차',()=>{gondolaRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
+      ['하차',()=>leave(()=>{gondolaRide=-1;Object.assign(cam,previous);panel.style.display='none';})]
     ],note);
   }
   // v5.9.8 — ✈️ 하늘공항 여객기 1인칭 탑승 — 기수 바로 앞·위(앞유리 앞)에 카메라를 두어 기체가 시야를 가리지 않는다.
@@ -156,7 +170,7 @@
     ride=-1;busRide=-1;rocketRide=-1;gondolaRide=-1;planeRide=(k===1?1:0);yaw=0;pitch=-.04;
     controls('✈ 하늘공항 여객기 '+(planeRide+1)+'호 · '+(planeRide?'산호빛':'하늘파랑'),[
       ['왼쪽',()=>yaw=Math.PI/2],['정면',()=>yaw=0],['오른쪽',()=>yaw=-Math.PI/2],
-      ['하차',()=>{planeRide=-1;Object.assign(cam,previous);panel.style.display='none';}]
+      ['하차',()=>leave(()=>{planeRide=-1;Object.assign(cam,previous);panel.style.display='none';})]
     ],'활주로 이륙 → 선회 → 고도 185m 순항 → 착륙 · 좌우·상하로 둘러보세요 (드래그 반전)');
   }
   function pick(ray,cam){
@@ -809,10 +823,12 @@
         ride=-1;busRide=-1;gondolaRide=-1;planeRide=-1;rocketRide=-1;
         boardHeli(-1,cam); return true;
       }
+      if(fairRide){ fairRide=''; M.fair.stop(); }
       if(orbitOn()) M.orbit.stop();
       if(heliOn()){ M.heli.stop(); heliRide=-1; }
       ride=-1;busRide=-1;rocketRide=-1;gondolaRide=-1;yaw=0;pitch=-.11;
       if(name==='cruise'){board(4,cam);return true;}
+      if(M.fair&&name.indexOf('fair:')===0){boardFair(name.slice(5),cam);return true;}
       // v5.12.0 — 정류장에서 '타기': 몇 호차인지 골라 탄다
       const which=/^(bus|gond|heli|ship)(\d)$/.exec(name);
       if(which){
@@ -867,6 +883,7 @@
     },
     /** 지금 탄 탈것 — 'train0' 처럼. 구경만 하는 시점(발사대·우주·궤도)은 빈 글자 */
     riding(){
+      if(fairOn())return fairRide;
       if(heliOn())return 'heli'+M.heli.which();
       if(ride===4)return 'cruise0';
       if(ride>=0&&ride<2)return 'train'+ride;
@@ -878,11 +895,12 @@
     },
     /** 그 탈것의 좌석이 지금 어디 있는가 {x,y,z,face} */
     seat(id){
+      if(M.fair&&M.fair.has(id))return M.fair.seat(id);
       const m=/^(train|cruise|bus|gond|plane|heli|ship)(\d)$/.exec(id||'');if(!m)return null;
       const k=+m[2],on=(g,x,y,z,t)=>{if(!g)return null;g.updateWorldMatrix(true,false);const p=g.localToWorld(new V(x,y,z));return {x:p.x,y:p.y,z:p.z,face:g.rotation.y+(t||0)};};
       if(m[1]==='train')return on(trains[k]&&trains[k][0],.55,1.42,-1.6);
       if(m[1]==='cruise')return on(M.tour&&M.tour.ship,0,1.75,4.5);
-      if(m[1]==='bus')return on(M.buses&&M.buses[k]&&M.buses[k].g,.4,.75,.5,Math.PI/2);
+      if(m[1]==='bus')return on(busOf(k)&&busOf(k).g,.4,.75,.5,Math.PI/2);
       if(m[1]==='gond')return on(M.rocketGondola&&M.rocketGondola[k],0,-3.6,0);
       if(m[1]==='plane')return on(M.airportPlanes&&M.airportPlanes[k]&&M.airportPlanes[k].g,0,1.6,4);
       if(m[1]==='heli')return on(M.heli&&M.heli.groups()[k],0,.6,-.6);
@@ -890,24 +908,28 @@
       const p=M.rocket.shipPose(M.rocket.rocketTau(s.clk,k),k);return {x:p.x,y:p.y,z:p.z,face:0};
     },
     /** 정류장 {name,x,z,d} · 그 역에 i 방향 열차가 몇 초 뒤 서는가 */
-    stations:()=>stops.map((d,i)=>{const p=point(d,0);return {name:names[i],x:p[0],z:p[1],d};}),
-    trainEta(i,d){for(let t=0;t<period;t+=1){const q=Math.abs(wrap(position(i,time+t)-d+L/2)-L/2);if(q<.6)return t;}return -1;},
+    stations:()=>stops.map((d,i)=>{const p=point(d,0);return {name:names[i],x:p[0],z:p[1],a:p[2],hub:i===4,d};}),
+    leave,
+    /** from 초 뒤부터 센다 — 승강장에 올라가는 동안 떠나는 열차는 빼려고 */
+    trainEta(i,d,from){for(let t=from||0;t<period;t+=1){const q=Math.abs(wrap(position(i,time+t)-d+L/2)-L/2);if(q<.6)return t;}return -1;},
     now:()=>time,
-    active:()=>ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0||orbitOn()||heliOn(),
+    active:()=>fairOn()||ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0||orbitOn()||heliOn(),
     vehicleGroups:()=>[].concat.apply([], trains.concat(typeof express!=='undefined'?express:[])),
     // v5.9.12 — 🔊 오디오용: 지금 탄 탈것(1인칭 탑승 부스트)과 순환열차 위치(철커덕·차임·제동음 발생원)
     rideInfo:()=>({train:ride,bus:busRide,rocket:rocketRide,gondola:gondolaRide,plane:planeRide,heli:heliOn()?heliRide:-1}),
     trainStates:()=>trains.map(cars=>{const g=cars[0];return {x:g.position.x,y:g.position.y,z:g.position.z};}),
     // v5.7.2 — 버스 실내 탑승은 좌우로 더 넓게(세로 78°) — 대시보드·핸들·양쪽 기둥이 한 화면에 들어온다.
-    fov:()=>heliOn()&&M.heli&&M.heli.fov?M.heli.fov():(busRide>=0?78:(rocketRide===1?70:(rocketRide===2?66:(planeRide>=0?72:68)))),
+    fov:()=>fairOn()?M.fair.fov():heliOn()&&M.heli&&M.heli.fov?M.heli.fov():(busRide>=0?78:(rocketRide===1?70:(rocketRide===2?66:(planeRide>=0?72:68)))),
     // v5.8.0 — 1인칭 탑승(버스·열차·곤돌라·로켓)은 좌우(dx)·상하(dy) 드래그가 모두 반전이다.
     //  (손가락으로 화면을 직접 잡고 미는 방향대로 둘러본다 — 3인칭 오빗은 pet3d.js 에서 그대로 유지)
     drag(dx,dy){
+      if(fairOn()){ M.fair.drag(dx,dy); return; }
       if(heliOn()){ M.heli.drag(dx,dy); return; }   // v5.9.15 — 🚁 헬기 조종석/추격 시선(드래그 반전)
       if(orbitOn()){ M.orbit.drag(dx,dy); return; }   // v5.9.14 — 궤도: 1인칭 시선(반전)·3인칭 궤도 회전
       yaw+=dx*.007;pitch=Math.max(-.54,Math.min(.38,pitch-dy*.004));
     },
     view(camera){
+      if(fairOn()){ M.fair.view(camera); return; }
       if(heliOn()){ M.heli.camera(camera); return; }   // v5.9.15 — 🚁 관광 헬기 카메라(조종석·3인칭 추격)
       if(orbitOn()){ M.orbit.camera(camera); return; }   // v5.9.14 — 🌍 궤도 비행 카메라
       // v5.9.8 — ✈️ 여객기 1인칭: 기수 앞·위(앞유리 바로 밖)에서 기체의 방위·피치·뱅크를 그대로 따라 본다.
@@ -924,8 +946,8 @@
         camera.lookAt(camera.position.clone().add(dir.multiplyScalar(12)));
         return;
       }
-      if(busRide>=0&&M.buses&&M.buses[busRide]){
-        const g=M.buses[busRide].g,a=g.rotation.y+yaw;
+      if(busRide>=0&&busOf(busRide)){
+        const g=busOf(busRide).g,a=g.rotation.y+yaw;
         g.updateWorldMatrix(true,false);
         // v5.7.2 — 앞유리 **안쪽** 실내(운전석 뒤 통로) 시점. 앞에는 대시보드·운전대·계기판, 좌우로 A기둥과 창틀, 넘어로 4차선 도로가 보인다.
         camera.position.copy(g.localToWorld(new V(1.75,1.9,-.18)));

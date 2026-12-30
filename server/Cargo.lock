@@ -383,7 +383,7 @@ dependencies = [
 
 [[package]]
 name = "rust-pet-multi"
-version = "5.12.0"
+version = "5.13.0"
 dependencies = [
  "getrandom",
  "rust-pet-rules",
@@ -393,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "rust-pet-rules"
-version = "5.12.0"
+version = "5.13.0"
 dependencies = [
  "serde_json",
 ]

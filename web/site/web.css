@@ -629,3 +629,12 @@ body.multi-driving #rideCtl { bottom: calc(max(12px, env(safe-area-inset-bottom)
 
 /* 조종 중에는 탈것 설명을 접어 화면을 넓게 쓴다 */
 body.multi-driving #rideCtl .rideNote { display: none; }
+
+/* ───────── v5.13.0 — 바로 타기 · 내릴 곳 알림 ───────── */
+#rideBtn { max-width: calc(100vw - 172px); white-space: normal; }
+#rideNow { position: fixed; z-index: 27; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 132px); transform: translateX(-50%); padding: 9px 16px; border: 2px solid #fffaf0; border-radius: 16px; background: rgba(44,39,51,.88); color: #fffaf0; font: 700 13px/1.2 -apple-system, "Roboto", "Noto Sans KR", sans-serif; cursor: pointer; }
+#rideNow[hidden] { display: none; }
+body.multi-touch #rideNow { left: auto; right: 14px; transform: none; }
+#rideBtn.off, body.multi-touch #rideBtn.off { left: 50%; right: auto; transform: translateX(-50%); bottom: calc(max(12px, env(safe-area-inset-bottom)) + 192px); max-width: calc(100vw - 28px); }
+body.fair-drive #rideCtl { left: auto !important; right: 12px; transform: none !important; max-width: 230px; }
+body.fair-drive #rideBtn.off { left: auto; right: 12px; transform: none; max-width: 230px; }

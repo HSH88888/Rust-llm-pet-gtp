@@ -860,14 +860,14 @@
         MV.sph(g, 0.3, cols[i], Math.cos(a) * 0.32, 2.2 + (i % 2) * 0.3, Math.sin(a) * 0.32, { wseg: 8, hseg: 6 });
       }
     });
-    // 정문 밖 버스 정류장 · 관광 안내
+    // 정문 밖 관광 안내소(버스길에서 멀어 v5.13.0 부터 정류장이 아니다)
     (function busStop() {
       var g = MV.group(MV.root, 14.5, 0, -28.5, 0.2);
       MV.box(g, 4.2, 0.12, 1.9, null, 0, 0.06, 0, { material: MV.mat(0xd9cdb2, { rough: 0.92 }), shadow: false });
       [-2.0, 2.0].forEach(function (x) { MV.box(g, 0.12, 2.6, 0.12, null, x, 1.3, -0.8, { material: MV.mat(0x6f7a80, { metal: 0.5, rough: 0.5 }) }); });
       MV.box(g, 4.6, 0.14, 2.2, null, 0, 2.62, -0.5, { material: MV.mat(0xd35a42, { rough: 0.8 }) });
       MV.box(g, 4.2, 0.5, 0.1, null, 0, 2.3, 0.4, { material: MV.mat(0xf4efe2, { rough: 0.85 }) });
-      MV.textPlane(g, ['놀이공원 · 버스'], 3.6, 0, 2.3, 0.46, { px: 120, color: '#fff8e8', pad: 0.2, bg: 'rgba(150,70,54,0.9)' });
+      MV.textPlane(g, ['놀이공원 안내소'], 3.6, 0, 2.3, 0.46, { px: 120, color: '#fff8e8', pad: 0.2, bg: 'rgba(150,70,54,0.9)' });
       MV.box(g, 2.2, 0.08, 0.42, null, 0, 0.52, -0.55, { material: MV.mat(0xc08a55, { rough: 0.88 }) });
       MV.box(g, 0.9, 1.6, 0.06, null, 1.4, 1.0, 0.55, { material: MV.mat(0x9fd4e0, { metal: 0.4, rough: 0.2 }) });
       MV.flatten(g);

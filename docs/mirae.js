@@ -131,7 +131,9 @@
     const a=busRoute.pts[i], b=busRoute.pts[(i+1)%n];
     return [a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f, a[2]+(b[2]-a[2])*f];
   }
-  function busS(k,clock){const e=busWrap(BUS_SPEED*clock+BUS_PHASE[k]*busRoute.L); return k<2?e:busWrap(busRoute.L-e);}
+  function busS(k,clock){
+    if(M.busDist)return M.busDist(k,clock);   // v5.13.0 — 정류장마다 서는 시간표(러스트 transit.rs · web/site/stops.js)
+    const e=busWrap(BUS_SPEED*clock+BUS_PHASE[k]*busRoute.L); return k<2?e:busWrap(busRoute.L-e);}
   function busPoseAt(k,clock){
     const s=busS(k,clock), d=k<2?1:-1, a=busAtDist(s), b=busAtDist(s+d*0.45);
     const tx=b[0]-a[0], tz=b[2]-a[2], tl=Math.hypot(tx,tz)||1, hx=tx/tl, hz=tz/tl;
@@ -1356,7 +1358,8 @@
       const dir=b.k<2?1:-1, tgt=busS(b.k,clk);
       let d=((tgt-b.s)%BL+BL)%BL; if(d>BL/2)d-=BL;
       if(!(bdt>0)||!b.sInit||Math.abs(d)>25){b.s=tgt;b.sInit=true;b.smYaw=null;}
-      else{b.s=(((b.s+dir*BUS_SPEED*bdt+d*Math.min(1,dt*1.6))%BL)+BL)%BL;}
+      else{let go=dir*BUS_SPEED*bdt; if(M.busDist){go=((tgt-busS(b.k,clk-bdt)+BL/2)%BL+BL)%BL-BL/2;d=((tgt-go-b.s+BL/2)%BL+BL)%BL-BL/2;}
+        b.s=(((b.s+go+d*Math.min(1,dt*1.6))%BL)+BL)%BL;}
       // v5.8.0 — 15 m/s 고속에서도 코너 접선이 흔들리지 않게 접선 창을 속도에 비례(0.2초 거리)로 넓힌다.
       const tw=Math.max(2.5,BUS_SPEED*0.2);
       const a0=busAtDist(b.s), a1=busAtDist(b.s+dir*tw), am=busAtDist(b.s-dir*tw);

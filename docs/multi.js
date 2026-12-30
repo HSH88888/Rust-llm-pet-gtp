@@ -238,7 +238,7 @@
     '#multiEmotes button:active{transform:scale(.9);background:#ffd166}',
     'body.multi-driving #bottom{display:none}',
     'body.multi-driving #goods{display:none}',
-    'body.multi-riding .multi-joy{display:none!important}','body.multi-riding #multiChip,body.multi-riding #spaceHud{display:none!important}',
+    'body.multi-riding:not(.fair-drive) .multi-joy{display:none!important}','body.multi-riding #multiChip,body.multi-riding #spaceHud{display:none!important}',
     '#multiToast{position:fixed;z-index:40;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 96px);transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(44,39,51,.9);color:#fff;font:600 12px/1.35 -apple-system,"Roboto","Noto Sans KR",sans-serif;box-shadow:0 8px 20px rgba(20,30,50,.3);max-width:calc(100vw - 24px);text-align:center}',
     '#multiToast[hidden]{display:none}',
     '.multi-joy{position:fixed;z-index:27;left:max(14px,env(safe-area-inset-left));bottom:max(64px,env(safe-area-inset-bottom));width:118px;height:118px;border-radius:50%;background:rgba(44,39,51,.22);border:1.5px solid rgba(255,255,255,.55);box-shadow:inset 0 0 0 8px rgba(255,255,255,.12),0 6px 18px rgba(20,30,50,.2);display:none;touch-action:none}',
@@ -1359,10 +1359,12 @@
       return true;
     }
     if (!p.ride || L.active()) return false;
-    var was = p.ride, x = p.x, z = p.z, sky = false;
+    var was = p.ride, x = p.x, z = p.z, sky = !!p.sky && p.y > 900, at = p.dropAt;
     p.ride = '';
     document.body.classList.remove('multi-riding');
-    if (was.indexOf('ship') === 0) {
+    p.dropAt = null;
+    if (at) { x = at.x; z = at.z; sky = !!at.sky; }      // v5.13.0 — 정류소에서 내린다
+    else if (was.indexOf('ship') === 0) {
       // 스타쉽 — 우주 가까이에서 내리면 도킹장 앞, 아니면 발사장 앞
       var H = MV.rocket.HAB, D = MV.rocket.DOCK, d = Math.hypot(D[0] - H[0], D[2] - H[2]);
       sky = p.y > 900;
@@ -1372,16 +1374,16 @@
     window.PetMulti.warp(x, z, sky);
     var c = PS.camGet();
     PS.camSet({ tx: p.x, tz: p.z, dist: Math.min(c.dist, 12), el: 0.34 });
-    toast(sky ? '🛸 우주 마을에 내렸어요' : '🚏 내렸어요');
+    toast(at && at.name ? '🚏 ' + at.name + '에서 내렸어요' : sky ? '🛸 우주 마을에 내렸어요' : '🚏 내렸어요');
     emit('ride', '');
     return false;
   }
   function tickPilot(dt, now) {
     var p = pilot;
-    var riding = tickRide(p);
+    var riding = tickRide(p), held = !riding && p.hold;
     var typing = isTyping();
     var fwd = 0, straf = 0, run = false, keys = inputs.keys;
-    if (!typing && !riding) {
+    if (!typing && !riding && !held) {
       for (var k in keys) {
         if (keys[k]) {
           if (KEY_FWD[k]) fwd += 1;
@@ -1392,7 +1394,7 @@
         }
       }
     }
-    if (inputs.joy.active && !riding) { fwd += -inputs.joy.y; straf += inputs.joy.x; if (inputs.joy.mag > 0.86) run = true; }
+    if (inputs.joy.active && !riding && !held) { fwd += -inputs.joy.y; straf += inputs.joy.x; if (inputs.joy.mag > 0.86) run = true; }
     fwd = clamp(fwd, -1, 1); straf = clamp(straf, -1, 1);
     var cam = PS.camGet();
     var fx = -Math.sin(cam.az), fz = -Math.cos(cam.az);   // 카메라가 보는 앞쪽
@@ -1429,6 +1431,8 @@
       if (p.yOff <= 0) { p.yOff = 0; p.vy = 0; p.onGround = true; }
     }
     p.y = p.groundY + p.yOff;
+    // v5.13.0 — 승강기를 타거나 승강장에서 기다리는 중(web/site/transit.js 가 자리를 정한다)
+    if (held) { p.x = held.x; p.z = held.z; p.y = p.groundY = held.y; p.face = held.face; p.speed = 0; p.floor = undefined; }
 
     if (p.mode === 'new') {
       if (rig) {
@@ -1437,7 +1441,7 @@
         rig.update(dt, now, false, null, null, false, dt);
         applyEmoteVisual(rig, p, now, true);
         rig.group.scale.setScalar(sizeOf(myLevel));
-        rig.group.visible = !riding;      // 안에서 내다보는 중이라 내 몸은 감춘다
+        rig.group.visible = !riding || !!(MV.fair && MV.fair.showsMe(p.ride));      // 안에서 내다보는 중이라 내 몸은 감춘다
         var bubN = !!(rig.bubble && rig.bubble.visible);
         placeTag(p.tagEl, PS.project(rig.group.position.x, rig.group.position.y + (bubN ? 2.86 : 2.04) * sizeOf(myLevel), rig.group.position.z));
       }
@@ -1452,7 +1456,7 @@
 
     // 위치 소식 — 움직이는 동안만 12Hz, 멈추면 마지막 자리를 한 번 보내고 쉰다
     if (riding) p.tagEl.style.display = 'none';
-    if (wsOpen && myId && pilot === p && now - p.lastPose >= (riding && p.sent && p.sent.ride === p.ride ? 1000 : POSE_EVERY_MS)) {
+    if (wsOpen && myId && pilot === p && now - p.lastPose >= (riding && p.sent && p.sent.ride === p.ride && p.ride.indexOf('bump') ? 1000 : POSE_EVERY_MS)) {
       var o = p.sent, yaw = wrapPi(Math.PI - p.face);
       var moved = !o || Math.abs(o.x - p.x) > IDLE_MOVE || Math.abs(o.y - p.y) > IDLE_MOVE || Math.abs(o.z - p.z) > IDLE_MOVE || Math.abs(wrapPi(o.yaw - yaw)) > 0.03 || (o.ride || '') !== (p.ride || '');
       if (moved || !o.still) {
@@ -1515,7 +1519,7 @@
   }
   function followTarget() {
     if (!pilot || !pilot.active) return null;
-    return { x: pilot.x, y: pilot.y, z: pilot.z, sky: pilot.sky };
+    return { x: pilot.x, y: pilot.y, z: pilot.z, sky: pilot.sky, hold: !!pilot.hold };
   }
   function panHook(dx, dy) {
     if (!pilot || !pilot.active) return false;
@@ -1603,6 +1607,18 @@
       emit('people');
     },
     /** 내 로봇을 그 자리로 옮긴다 */
+    /** 다음에 내릴 때 설 자리 {x, z, sky, name} */
+    dropAt: function (at) { if (pilot) pilot.dropAt = at; },
+    /** 승강기·승강장 — {x, y, z, face} 에 붙들어 둔다. null 이면 놓는다 */
+    hold: function (at) { if (!pilot || !pilot.active) return; if (!at && pilot.hold) { var h = pilot.hold; pilot.hold = null; if (h.end) { pilot.x = h.end.x; pilot.z = h.end.z; } pilot.floor = undefined; pilot.snap = true; } else pilot.hold = at; },
+    /** 조이스틱·자판 {gas, turn} — 범퍼카 운전 */
+    stick: function () {
+      var g = 0, t = 0, k = inputs.keys;
+      if (!isTyping()) for (var c in k) if (k[c]) { if (KEY_FWD[c]) g += 1; else if (KEY_BACK[c]) g -= 1; else if (KEY_LEFT[c]) t -= 1; else if (KEY_RIGHT[c]) t += 1; }
+      if (inputs.joy.active) { g -= inputs.joy.y; t += inputs.joy.x; }
+      return { gas: clamp(g, -1, 1), turn: clamp(t, -1, 1) };
+    },
+    toast: toast,
     warp: function (x, z, sky) {
       if (!pilot || !pilot.active || !isFinite(x) || !isFinite(z)) return false;
       var spot = clearSpot(clamp(x, WORLD_X0, WORLD_X1), clamp(z, WORLD_Z0, WORLD_Z1), !!sky);

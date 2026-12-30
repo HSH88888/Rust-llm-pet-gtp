@@ -17,7 +17,8 @@ const out = process.argv[2] || 'web/site/walk.dat', url = process.argv[3] || 'ht
   await p.waitForFunction(() => window.RustPet && RustPet.isReady() && document.getElementById('boot').hidden, null, { timeout: 200000 });
   await p.evaluate(() => {
     const T = THREE, S = MV.scene, R = MV.renderer;
-    MV.actors.visible = false; S.updateMatrixWorld(true);
+    const piers = MV.tour.ports.map((q) => q.g);      // 움직이는 것은 빼고, 선착장은 넣는다
+    MV.actors.children.forEach((o) => { if (piers.indexOf(o) < 0) o.visible = false; }); S.updateMatrixWorld(true);
     const vis = [];
     S.traverseVisible((o) => { if (o.isMesh || o.isSprite || o.isLine || o.isPoints) vis.push(o); });
     const water = [], solid = [];
@@ -37,7 +38,7 @@ const out = process.argv[2] || 'web/site/walk.dat', url = process.argv[3] || 'ht
       fragmentShader: 'uniform sampler2D g; uniform vec4 org; uniform float base; uniform float wet; uniform float up; uniform sampler2D fl; varying vec3 wp; varying vec3 vc; varying vec3 wn;'
         + 'float at(ivec2 i){ return texelFetch(g, clamp(i, ivec2(0), textureSize(g,0)-1), 0).r; }'
         + 'void main(){ vec2 q=(wp.xz-org.xy); vec2 f=fract(q); ivec2 i=ivec2(floor(q)); float gy=base; if(base<1.) gy=mix(mix(at(i),at(i+ivec2(1,0)),f.x),mix(at(i+ivec2(0,1)),at(i+ivec2(1,1)),f.x),f.y);'
-        + ' float h=wp.y-gy; if(up>.5){ float f0=texelFetch(fl, ivec2(gl_FragCoord.xy), 0).r*255./100.; if(h<f0+.75||gl_FrontFacing!=(up<1.5)) discard; float q=min(h,250.)*256.; gl_FragColor=vec4(floor(q/256.)/255., floor(mod(q,256.))/255., 0., 1.); return; } if(h>2.0||h<-3.) discard; bool cy=vc.b>.45&&vc.b>vc.r+.22&&vc.g>vc.r&&h<.7&&normalize(wn).y>.95;'
+        + ' float h=wp.y-gy; if(up>.5){ float f0=texelFetch(fl, ivec2(gl_FragCoord.xy), 0).r*255./100.; if(h<f0+.75||gl_FrontFacing!=(up<1.5)) discard; float q=min(h,250.)*256.; gl_FragColor=vec4(floor(q/256.)/255., floor(mod(q,256.))/255., 0., 1.); return; } if(h>2.0||h<-3.||(wet>.5&&h<-.005)) discard; bool cy=vc.b>.45&&vc.b>vc.r+.22&&vc.g>vc.r&&h<.7&&normalize(wn).y>.95;'
         + ' gl_FragColor=vec4(clamp(h,0.,2.)/2.0*200./255., gl_FrontFacing?0.:1., (wet>.5||cy)?1.:0., 1.); }' });
     S.overrideMaterial = mat; S.background = null; S.fog = null;
     R.setPixelRatio(1); R.setClearColor(0x000000, 0); R.shadowMap.enabled = false;

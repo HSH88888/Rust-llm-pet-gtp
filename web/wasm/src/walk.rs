@@ -163,18 +163,23 @@ impl Ground {
         None
     }
 
+    /// `tall` = 둘레 벽의 높이(m) — 여느 집은 4, 역 둘레는 15.
     /// 로봇 뒤 `dist` 에 둔 카메라와 로봇 사이를 건물이 가리면, 가리지 않는 거리로 당긴다.
-    pub fn camera(&self, layer: usize, x: f64, z: f64, az: f64, el: f64, dist: f64) -> f64 {
+    pub fn camera(&self, layer: usize, x: f64, z: f64, az: f64, el: f64, dist: f64, tall: f64) -> f64 {
         let Some(l) = self.layers.get(layer) else { return dist };
         let (c, t) = (el.cos().max(0.05), el.tan().max(0.0));
         let end = (dist * c).min(40.0);
         let (mut s, mut run) = (1.0, 0);
         while s < end {
-            if 1.1 + s * t > 4.0 { break; }
+            if 1.1 + s * t > tall { break; }
             if l.at(x + az.sin() * s, z + az.cos() * s) == WALL { run += 1; if run >= 2 { return ((s - 0.9) / c).max(2.4).min(dist); } } else { run = 0; }
             s += 0.25;
         }
-        dist
+        // 높은 기둥·역 건물 속에 카메라가 들어가면 그 앞까지 당긴다
+        let inside = |s: f64| l.at(x + az.sin() * s, z + az.cos() * s) == WALL;
+        let mut e = end;
+        while e > 2.0 && inside(e) { e -= 0.25; }
+        if e < end { (e / c - 0.6).max(2.4).min(dist) } else { dist }
     }
 }
 
@@ -227,15 +232,15 @@ mod tests {
         let (x, z, f) = g.near(0, 15.0, 35.0, 20.0).unwrap();
         assert!(z < 30.0 && f == 0.0 && (x - 15.0).abs() < 3.0);
         assert!(g.near(0, 500.0, 500.0, 5.0).is_none());
-        assert!(g.camera(0, 13.0, 10.0, -std::f64::consts::FRAC_PI_2, 0.3, 8.5) < 3.0);
-        assert_eq!(g.camera(0, 15.0, 10.0, std::f64::consts::FRAC_PI_2, 0.3, 8.5), 8.5);
+        assert!(g.camera(0, 13.0, 10.0, -std::f64::consts::FRAC_PI_2, 0.3, 8.5, 4.0) < 3.0);
+        assert_eq!(g.camera(0, 15.0, 10.0, std::f64::consts::FRAC_PI_2, 0.3, 8.5, 4.0), 8.5);
     }
     #[test]
     fn junk_and_missing_map() {
         assert_eq!(Ground::default().feed(b"nope nope nope nope"), -1);
         let g = Ground::default();
         assert_eq!(g.step(0, 1.0, 1.0, 0.0, 1.0, 0.0).0, 1.0);
-        assert_eq!(g.camera(0, 0.0, 0.0, 0.0, 0.3, 8.0), 8.0);
+        assert_eq!(g.camera(0, 0.0, 0.0, 0.0, 0.3, 8.0, 4.0), 8.0);
         assert!(g.floor(3, f64::NAN, 0.0).is_none());
         assert_eq!(yard(99).step(0, 5.0, 15.0, 0.0, f64::NAN, 1.0).0, 5.0);
     }

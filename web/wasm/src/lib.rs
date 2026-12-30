@@ -15,6 +15,7 @@ use std::cell::RefCell;
 
 mod grow;
 mod share;
+mod transit;
 mod walk;
 
 use rust_pet::brain::PetBrain;
@@ -387,8 +388,59 @@ pub extern "C" fn rpw_walk_near(layer: i32, x: f64, z: f64, reach: f64) -> i32 {
 
 /// 건물에 가리지 않는 카메라 거리
 #[no_mangle]
-pub extern "C" fn rpw_walk_camera(layer: i32, x: f64, z: f64, az: f64, el: f64, dist: f64) -> f64 {
-    GROUND.with(|g| g.borrow().camera(layer.max(0) as usize, x, z, az, el, dist))
+pub extern "C" fn rpw_walk_camera(layer: i32, x: f64, z: f64, az: f64, el: f64, dist: f64, tall: f64) -> f64 {
+    GROUND.with(|g| g.borrow().camera(layer.max(0) as usize, x, z, az, el, dist, tall))
+}
+
+// ---------------------------------------------------------------- 탈것 · 놀이기구 (v5.13.0)
+
+thread_local! { static LINES: std::cell::RefCell<[transit::Line; 2]> = Default::default(); }
+fn nums(a: [f64; 4]) { NUMS.with(|n| *n.borrow_mut() = a); }
+fn line<R>(k: i32, f: impl FnOnce(&mut transit::Line) -> R) -> R { LINES.with(|l| f(&mut l.borrow_mut()[(k & 1) as usize])) }
+
+/// 노선을 새로 만든다 (0 = 순환버스, 1 = 허브 셔틀)
+#[no_mangle]
+pub extern "C" fn rpw_line_new(k: i32, len: f64, v: f64, a: f64, dwell: f64) { line(k, |l| *l = transit::Line::new(len, v, a, dwell)) }
+#[no_mangle]
+pub extern "C" fn rpw_line_stop(k: i32, d: f64) { line(k, |l| l.add(d)) }
+#[no_mangle]
+pub extern "C" fn rpw_line_period(k: i32) -> f64 { line(k, |l| l.period()) }
+#[no_mangle]
+pub extern "C" fn rpw_line_at(k: i32, back: i32, t: f64) -> f64 { line(k, |l| l.at(back != 0, t)) }
+#[no_mangle]
+pub extern "C" fn rpw_line_eta(k: i32, back: i32, t: f64, stop: f64) -> f64 { line(k, |l| l.eta(back != 0, t, stop)) }
+#[no_mangle]
+pub extern "C" fn rpw_gate_extra() -> f64 { transit::GATE_EXTRA }
+#[no_mangle]
+pub extern "C" fn rpw_gate_time(t: f64, period: f64, gate: f64) -> f64 { transit::gate_time(t, period, gate) }
+#[no_mangle]
+pub extern "C" fn rpw_gate_eta(t: f64, period: f64, gate: f64) -> f64 { transit::gate_eta(t, period, gate) }
+/// 놀이기구 kind 의 빈 자리 → 자리 번호(없으면 -1), rpw_nums[0] = 몇 초 뒤
+#[no_mangle]
+pub extern "C" fn rpw_fair_board(kind: i32, clock: f64, busy: u32) -> i32 {
+    match transit::Fair::ALL.get(kind as usize).and_then(|f| f.board(clock, busy)) { Some((k, e)) => { nums([e, 0.0, 0.0, 0.0]); k as i32 } None => -1 }
+}
+#[no_mangle]
+pub extern "C" fn rpw_fair_eta(kind: i32, clock: f64, seat: i32) -> f64 { transit::Fair::ALL.get(kind as usize).map_or(-1.0, |f| f.eta(clock, seat.max(0) as usize)) }
+/// 바이킹 → rpw_nums [각도, 각속도]
+#[no_mangle]
+pub extern "C" fn rpw_viking(clock: f64) { let v = transit::viking(clock); nums([v.0, v.1, 0.0, 0.0]) }
+/// 범퍼카 → rpw_nums [vx, vz, 방향]
+#[no_mangle]
+pub extern "C" fn rpw_bumper(vx: f64, vz: f64, face: f64, gas: f64, turn: f64, dt: f64) { let v = transit::bumper(vx, vz, face, gas, turn, dt); nums([v.0, v.1, v.2, 0.0]) }
+/// 승강기 → rpw_nums [문까지, 높이, 승강장까지, 끝났나]
+#[no_mangle]
+pub extern "C" fn rpw_lift(t: f64) { let v = transit::lift(t); nums([v.0, v.1, v.2, v.3 as i32 as f64]) }
+/// 땅 높이 n 개(f64)를 받아 카메라 거리를 준다
+///
+/// # Safety
+/// `ptr` 은 `rpw_alloc(n * 8)` 로 잡은 버퍼여야 한다.
+#[no_mangle]
+pub unsafe extern "C" fn rpw_sight(ptr: *const u8, n: usize, y: f64, el: f64, dist: f64) -> f64 {
+    if ptr.is_null() || n > 64 { return dist; }
+    let b = unsafe { std::slice::from_raw_parts(ptr, n * 8) };
+    let h: Vec<f64> = b.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect();
+    transit::sight(&h, y, el, dist)
 }
 
 // ---------------------------------------------------------------- 저장(바이트)

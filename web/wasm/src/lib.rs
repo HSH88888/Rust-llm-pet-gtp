@@ -15,6 +15,7 @@ use std::cell::RefCell;
 
 mod grow;
 mod share;
+mod walk;
 
 use rust_pet::brain::PetBrain;
 use rust_pet::json;
@@ -50,6 +51,8 @@ impl Session {
 
 thread_local! {
     static SESSION: RefCell<Option<Session>> = const { RefCell::new(None) };
+    static GROUND: RefCell<walk::Ground> = RefCell::new(walk::Ground::default());
+    static NUMS: RefCell<[f64; 4]> = const { RefCell::new([0.0; 4]) };
     static RESULT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -334,6 +337,58 @@ pub extern "C" fn rpw_grow(xp: f64, kind: i32, amount: f64) -> *const u8 {
 #[no_mangle]
 pub extern "C" fn rpw_size(level: i32) -> f64 {
     grow::size(level.max(1) as u32)
+}
+
+// ---------------------------------------------------------------- 걷기 (v5.12.0)
+
+/// 숫자 네 개짜리 답을 담아 둔 곳(걷기·내리기)
+#[no_mangle]
+pub extern "C" fn rpw_nums() -> *const f64 {
+    NUMS.with(|n| n.borrow().as_ptr())
+}
+
+/// 바닥 지도 조각을 받는다. 0 = 더, 1 = 다 됨, -1 = 이상함
+///
+/// # Safety
+/// `ptr`/`len` 은 `rpw_alloc` 으로 잡은 바이트 버퍼여야 한다.
+#[no_mangle]
+pub unsafe extern "C" fn rpw_walk_feed(ptr: *const u8, len: usize) -> i32 {
+    if ptr.is_null() {
+        return 0;
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    GROUND.with(|g| g.borrow_mut().feed(bytes))
+}
+
+/// 한 걸음 → rpw_nums 에 [x, z, 바닥 높이]
+#[no_mangle]
+pub extern "C" fn rpw_walk_step(layer: i32, x: f64, z: f64, floor: f64, dx: f64, dz: f64) {
+    let q = GROUND.with(|g| g.borrow().step(layer.max(0) as usize, x, z, floor, dx, dz));
+    NUMS.with(|n| *n.borrow_mut() = [q.0, q.1, q.2, 0.0]);
+}
+
+/// 바닥 높이(m). 설 수 없는 곳이면 -1
+#[no_mangle]
+pub extern "C" fn rpw_walk_floor(layer: i32, x: f64, z: f64) -> f64 {
+    GROUND.with(|g| g.borrow().floor(layer.max(0) as usize, x, z).unwrap_or(-1.0))
+}
+
+/// 가장 가까운 트인 자리 → 1 이면 rpw_nums 에 [x, z, 바닥 높이]
+#[no_mangle]
+pub extern "C" fn rpw_walk_near(layer: i32, x: f64, z: f64, reach: f64) -> i32 {
+    match GROUND.with(|g| g.borrow().near(layer.max(0) as usize, x, z, reach.min(400.0))) {
+        Some(q) => {
+            NUMS.with(|n| *n.borrow_mut() = [q.0, q.1, q.2, 0.0]);
+            1
+        }
+        None => 0,
+    }
+}
+
+/// 건물에 가리지 않는 카메라 거리
+#[no_mangle]
+pub extern "C" fn rpw_walk_camera(layer: i32, x: f64, z: f64, az: f64, el: f64, dist: f64) -> f64 {
+    GROUND.with(|g| g.borrow().camera(layer.max(0) as usize, x, z, az, el, dist))
 }
 
 // ---------------------------------------------------------------- 저장(바이트)

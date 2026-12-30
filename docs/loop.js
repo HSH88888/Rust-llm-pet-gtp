@@ -27,16 +27,18 @@
   const trains=[], wrap=d=>(d%L+L)%L;
   let ride=-1, busRide=-1, rocketRide=-1, gondolaRide=-1, planeRide=-1, heliRide=-1, yaw=0, pitch=0, time=0;
   const drivers=[], express=[], platforms=[], labels=['순환선 상행','순환선 하행','해솔·미래 직행 1','해솔·미래 직행 2','윤슬호 · 3항 순환'];
+  let shipK=-1;   // 스타쉽 몇 호에 탔는가 — 사이클이 바뀌어도 탄 배를 끝까지 따라간다
   let panel,previous;
   function controls(label,options,note){
     if(!panel){
       panel=document.createElement('div');
       panel.style.cssText='position:fixed;bottom:21%;left:50%;transform:translateX(-50%);z-index:50;background:#102e40ee;border:1px solid #ffffff55;color:white;font:600 14px sans-serif;text-align:center;padding:9px 12px;border-radius:19px;white-space:nowrap;box-shadow:0 5px 18px #09243550';
+      panel.id='rideCtl';
       document.body.appendChild(panel);
     }
     panel.style.display='block';panel.textContent='';
     const title=document.createElement('div');title.textContent=label;panel.appendChild(title);
-    if(note){const sub=document.createElement('div');sub.textContent=note;sub.style.cssText='font:500 12px sans-serif;color:#ffe3a6;margin-top:3px';panel.appendChild(sub);}
+    if(note){const sub=document.createElement('div');sub.className='rideNote';sub.textContent=note;sub.style.cssText='font:500 12px sans-serif;color:#ffe3a6;margin-top:3px';panel.appendChild(sub);}
     for(const [text,click] of options){
       const b=document.createElement('button');b.textContent=text;
       b.style.cssText='font:bold 14px sans-serif;color:#102e40;background:'+(text==='닫기'?'#d2dfdf':'#ffcf68')+';margin:7px 3px 0;padding:11px 14px;border-radius:22px;border:0';
@@ -125,7 +127,7 @@
     const m=Math.max(0,Math.min(3,mode|0));
     if(m===3) return boardOrbit(cam);
     if(orbitOn()) M.orbit.stop();          // 궤도 비행에서 다른 스타쉽 시점으로
-    if(rocketRide<0){ remember(cam); }
+    if(rocketRide<0){ remember(cam); shipK=-1; }
     if(rocketRide!==m){
       if(m===2){ yaw=-2.05; pitch=-.02; }   // 우주 거주지 — 도킹 베이 쪽에서 돔을 바라본다
       else if(m===1){ yaw=.42; pitch=.02; }  // 로켓 탑승 — 뒤·옆에서 스타쉽을 따라간다
@@ -782,7 +784,9 @@
       this.tick(0);
     },
     tick(dt){
-      time+=dt;
+      // v5.12.0 — 함께 있는 사람들이 같은 자리의 열차·유람선을 보도록 마을 시계에 맞춘다
+      const gap=M.sharedClock===undefined?0:M.sharedClock-time;
+      time+=Math.abs(gap)>3?gap:dt+gap*Math.min(1,dt);
       if(M.tour)M.tour.tick(time);
       for(const driver of drivers)driver.update(dt,time*1000,false,false);
       trains.forEach((cars,i)=>{
@@ -809,6 +813,14 @@
       if(heliOn()){ M.heli.stop(); heliRide=-1; }
       ride=-1;busRide=-1;rocketRide=-1;gondolaRide=-1;yaw=0;pitch=-.11;
       if(name==='cruise'){board(4,cam);return true;}
+      // v5.12.0 — 정류장에서 '타기': 몇 호차인지 골라 탄다
+      const which=/^(bus|gond|heli|ship)(\d)$/.exec(name);
+      if(which){
+        const k=+which[2];
+        if(which[1]==='bus')boardBus(k,cam);else if(which[1]==='gond')boardGondola(k,cam);
+        else if(which[1]==='heli')boardHeli(k,cam);else{boardRocket(1,cam);shipK=k;}
+        return true;
+      }
       if(/^port[0-2]$/.test(name)){
         const p=M.tour.ports[+name.slice(-1)].g.position;
         Object.assign(cam,{tx:p.x,tz:p.z,ty:1,dist:53,az:.67,el:.66});return true;
@@ -853,6 +865,34 @@
       if(name==='rocketCanal'||name==='rocketDock'){Object.assign(cam,{tx:1000,tz:-104,ty:2,dist:150,az:-0.5,el:.5});return true;}
       return false;
     },
+    /** 지금 탄 탈것 — 'train0' 처럼. 구경만 하는 시점(발사대·우주·궤도)은 빈 글자 */
+    riding(){
+      if(heliOn())return 'heli'+M.heli.which();
+      if(ride===4)return 'cruise0';
+      if(ride>=0&&ride<2)return 'train'+ride;
+      if(busRide>=0)return 'bus'+busRide;
+      if(gondolaRide>=0)return 'gond'+gondolaRide;
+      if(planeRide>=0)return 'plane'+planeRide;
+      if(rocketRide===1)return 'ship'+Math.max(0,shipK);
+      return '';
+    },
+    /** 그 탈것의 좌석이 지금 어디 있는가 {x,y,z,face} */
+    seat(id){
+      const m=/^(train|cruise|bus|gond|plane|heli|ship)(\d)$/.exec(id||'');if(!m)return null;
+      const k=+m[2],on=(g,x,y,z,t)=>{if(!g)return null;g.updateWorldMatrix(true,false);const p=g.localToWorld(new V(x,y,z));return {x:p.x,y:p.y,z:p.z,face:g.rotation.y+(t||0)};};
+      if(m[1]==='train')return on(trains[k]&&trains[k][0],.55,1.42,-1.6);
+      if(m[1]==='cruise')return on(M.tour&&M.tour.ship,0,1.75,4.5);
+      if(m[1]==='bus')return on(M.buses&&M.buses[k]&&M.buses[k].g,.4,.75,.5,Math.PI/2);
+      if(m[1]==='gond')return on(M.rocketGondola&&M.rocketGondola[k],0,-3.6,0);
+      if(m[1]==='plane')return on(M.airportPlanes&&M.airportPlanes[k]&&M.airportPlanes[k].g,0,1.6,4);
+      if(m[1]==='heli')return on(M.heli&&M.heli.groups()[k],0,.6,-.6);
+      const s=M.rocketState&&M.rocketState();if(!s)return null;
+      const p=M.rocket.shipPose(M.rocket.rocketTau(s.clk,k),k);return {x:p.x,y:p.y,z:p.z,face:0};
+    },
+    /** 정류장 {name,x,z,d} · 그 역에 i 방향 열차가 몇 초 뒤 서는가 */
+    stations:()=>stops.map((d,i)=>{const p=point(d,0);return {name:names[i],x:p[0],z:p[1],d};}),
+    trainEta(i,d){for(let t=0;t<period;t+=1){const q=Math.abs(wrap(position(i,time+t)-d+L/2)-L/2);if(q<.6)return t;}return -1;},
+    now:()=>time,
     active:()=>ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0||orbitOn()||heliOn(),
     vehicleGroups:()=>[].concat.apply([], trains.concat(typeof express!=='undefined'?express:[])),
     // v5.9.12 — 🔊 오디오용: 지금 탄 탈것(1인칭 탑승 부스트)과 순환열차 위치(철커덕·차임·제동음 발생원)
@@ -917,7 +957,8 @@
           camera.lookAt(px+Math.sin(a0)*Math.cos(p0)*10, py+Math.sin(p0)*10, pz+Math.cos(a0)*Math.cos(p0)*10);
         }else if(rocketRide===1){
           // 로켓 1인칭 탑승 — 스타쉽 상단을 뒤·위에서 따라가며 시선을 둘러본다
-          const sh=s.ship, cy=sh.y+17, dist=44;
+          if(shipK<0)shipK=s.rideK;
+          const sh=R.shipPose(R.rocketTau(s.clk,shipK),shipK), cy=sh.y+17, dist=44;
           const el=Math.max(-.5,Math.min(1.15,.30-pitch));
           const az=yaw+Math.PI;
           camera.position.set(sh.x+Math.sin(az)*Math.cos(el)*dist, cy+Math.sin(el)*dist, sh.z+Math.cos(az)*Math.cos(el)*dist);

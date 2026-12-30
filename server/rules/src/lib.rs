@@ -79,6 +79,10 @@ fn round(v: f64, k: f64) -> f64 {
     (v * k).round() / k
 }
 
+fn ride(m: &Value) -> String {
+    text(m, "r").chars().filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit()).take(8).collect()
+}
+
 #[derive(Clone, Debug)]
 pub struct Player {
     pub id: u32,
@@ -91,6 +95,8 @@ pub struct Player {
     pub pos: [f64; 3],
     pub yaw: f64,
     pub speed: f64,
+    /// 타고 있는 탈것(train0 · bus2 …), 걷는 중이면 빈 글자
+    pub ride: String,
     pub chat: String,
     pub chat_at: f64,
     seen: f64,
@@ -107,7 +113,7 @@ impl Player {
     pub fn card(&self) -> Value {
         json!({"id": self.id, "name": self.name, "color": self.color, "mode": self.mode(), "pilotId": self.pilot,
             "pilotName": self.pilot_name, "lv": self.level, "x": self.pos[0], "y": self.pos[1], "z": self.pos[2],
-            "yaw": self.yaw, "speed": self.speed, "chat": self.chat, "chatAt": self.chat_at})
+            "yaw": self.yaw, "speed": self.speed, "r": self.ride, "chat": self.chat, "chatAt": self.chat_at})
     }
     fn read(m: &Value, id: u32, now: f64) -> Player {
         let old = f64::NEG_INFINITY;
@@ -123,6 +129,7 @@ impl Player {
             pos: [num(m, "x", -1e5, 1e5, 0.0), num(m, "y", -1e5, 1e5, 0.0), num(m, "z", -1e5, 1e5, 0.0)],
             yaw: num(m, "yaw", -10.0, 10.0, 0.0),
             speed: 0.0,
+            ride: ride(m),
             chat: String::new(),
             chat_at: 0.0,
             seen: now, pose_at: old, said_at: old, emote_at: old, level_at: old,
@@ -242,14 +249,16 @@ impl Room {
             "ping" => did.out.push((To::One(id), json!({"t": "pong", "at": now}))),
             "pose" => {
                 let speed = num(m, "speed", 0.0, 30.0, 0.0);
+                let on = ride(m);
                 // 멈춘 자리는 마지막 소식이라 버리지 않는다
-                if now - p.pose_at >= POSE_MIN_MS || (speed == 0.0 && p.speed > 0.0) {
+                if now - p.pose_at >= POSE_MIN_MS || (speed == 0.0 && p.speed > 0.0) || on != p.ride {
                     p.pose_at = now;
                     p.pos = [num(m, "x", -1e5, 1e5, p.pos[0]), num(m, "y", -1e5, 1e5, p.pos[1]), num(m, "z", -1e5, 1e5, p.pos[2])].map(|v| round(v, 100.0));
                     p.yaw = round(num(m, "yaw", -10.0, 10.0, p.yaw), 1000.0);
                     p.speed = round(speed, 100.0);
-                    did.note = speed == 0.0;
-                    did.out.push((To::Others(id), json!({"t": "state", "p": {"id": id, "x": p.pos[0], "y": p.pos[1], "z": p.pos[2], "yaw": p.yaw, "speed": p.speed}})));
+                    did.note = speed == 0.0 || on != p.ride;
+                    p.ride = on;
+                    did.out.push((To::Others(id), json!({"t": "state", "p": {"id": id, "x": p.pos[0], "y": p.pos[1], "z": p.pos[2], "yaw": p.yaw, "speed": p.speed, "r": p.ride}})));
                 }
             }
             "chat" => {
@@ -338,6 +347,17 @@ mod tests {
         assert!(r.message(a, &json!({"t": "pose", "x": 9, "speed": 0}), 140.0).out.is_empty());
         r.message(a, &json!({"t": "pose", "x": 1e99, "z": "글자", "speed": -4}), 900.0);
         assert_eq!(r.get(a).unwrap().pos[0], 1e5);
+    }
+    #[test]
+    fn riding_is_shared() {
+        let mut r = Room::new();
+        let (a, _) = join(&mut r, json!({}), 0.0);
+        r.message(a, &json!({"t": "pose", "x": 1, "speed": 3}), 100.0);
+        let d = r.message(a, &json!({"t": "pose", "x": 2, "speed": 5, "r": "train1"}), 110.0);
+        assert!(d.note && d.out[0].1["p"]["r"] == "train1", "타는 순간은 빠뜨리지 않는다");
+        assert_eq!(r.get(a).unwrap().card()["r"], "train1");
+        r.message(a, &json!({"t": "pose", "x": 2, "speed": 0, "r": "<b>BUS0000000000"}), 900.0);
+        assert_eq!(r.get(a).unwrap().ride, "b0000000");
     }
     #[test]
     fn chat_emote_level_junk() {

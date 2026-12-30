@@ -535,7 +535,7 @@
     var v = villageById(houseVillageId);
     var lot = v.lot;
     houseLot = lot;
-    var baseY = PS.groundY(lot.x, lot.z);
+    var baseY = PS.groundY(lot.x, lot.z, v.id === 'space');
     var built = buildTierMesh(state.house.tier);
     built.g.position.set(lot.x, baseY, lot.z);
     built.g.rotation.y = Math.atan2(v.cx - lot.x, v.cz - lot.z);
@@ -651,7 +651,7 @@
   var orbit = { az: -0.35, last: 0 };
   var lastPos = null;
   function camTy(x, z) {
-    return 0.6 + PS.groundY(x, z) - (PS.ridgeHeight ? PS.ridgeHeight(x, z) : 0);
+    return 0.6 + PS.groundY(x, z, state.village === 'space') - (PS.ridgeHeight ? PS.ridgeHeight(x, z) : 0);
   }
   function landingVisible() { return !landing.hidden; }
 
@@ -692,7 +692,7 @@
         for (var i = 0; i < VILLAGES.length; i++) {
           var vv = VILLAGES[i];
           if (h.stamps[vv.id]) continue;
-          if (Math.hypot(pp.x - vv.cx, pp.z - vv.cz) < STAMP_R) {
+          if ((vv.id === 'space') === !!pp.sky && Math.hypot(pp.x - vv.cx, pp.z - vv.cz) < STAMP_R) {
             h.stamps[vv.id] = 1;
             h.coins += STAMP_BONUS;
             if (window.PetTogether) window.PetTogether.place();
@@ -721,7 +721,7 @@
     var PM = window.PetMulti;
     if (landingVisible() || !PM || !PM.isPiloting || !PM.isPiloting()) return;
     var p = PM.playerPos();
-    if (p) lsSet(K_RESUME, { robot: state.robot, village: state.village, x: p.x, z: p.z, face: p.face, at: Date.now() });
+    if (p) lsSet(K_RESUME, { robot: state.robot, village: state.village, x: p.x, z: p.z, face: p.face, sky: p.sky, at: Date.now() });
   }
   function loadResume() {
     var s = lsGet(K_RESUME);
@@ -730,7 +730,7 @@
     if (r.kind === 'ai') { if (typeof r.petId !== 'number' || !tidy(r.name, 12)) return null; r = { kind: 'ai', petId: r.petId | 0, name: tidy(r.name, 12), nick: '나', colorIdx: r.colorIdx | 0 }; }
     else if (r.kind === 'custom' && tidy(r.name, 12)) r = makeCustomRobot(tidy(r.name, 12), r.colorIdx | 0);
     else return null;
-    return { robot: r, village: villageById(s.village).id, x: +s.x, z: +s.z, face: +s.face || 0 };
+    return { robot: r, village: villageById(s.village).id, x: +s.x, z: +s.z, face: +s.face || 0, sky: s.sky === undefined ? s.village === 'space' : !!s.sky };
   }
   function refreshResume() {
     var b = $('lbResume'), s = loadResume();
@@ -761,7 +761,7 @@
     var r = state.robot, c = robotColor(r);
     // v5.9.22 — 입장 직후 첫 시야에 내 집이 들어오도록 집터 쪽을 바라본다(3인칭 추격 카메라).
     var face = from ? from.face : faceTo(v, v.lot.x, v.lot.z);
-    var sx = from ? from.x : v.spawn.x, sz = from ? from.z : v.spawn.z;
+    var sx = from ? from.x : v.spawn.x, sz = from ? from.z : v.spawn.z, sky = from ? from.sky : v.id === 'space';
     if (window.PetTogether) window.PetTogether.start(growId(r));
     var ok = false;
     if (r.kind === 'ai') {
@@ -770,12 +770,12 @@
       for (var i = 0; i < pets.length; i++) if (pets[i].id === r.petId) { idx = i; break; }
       if (idx < 0) {
         // 그 AI 로봇이 아직 없으면 새 로봇으로 대신 들어간다(안전한 폴백).
-        ok = PM.enterNewAt({ name: r.name, rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: sx, z: sz, face: face });
+        ok = PM.enterNewAt({ name: r.name, rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: sx, z: sz, sky: sky, face: face });
       } else {
-        ok = PM.enterPossessAt(idx, { name: r.nick || '나', rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: sx, z: sz, face: face });
+        ok = PM.enterPossessAt(idx, { name: r.nick || '나', rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: sx, z: sz, sky: sky, face: face });
       }
     } else {
-      ok = PM.enterNewAt({ name: r.name, rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: sx, z: sz, face: face });
+      ok = PM.enterNewAt({ name: r.name, rgb: c.rgb, hex: c.hex, accent: c.accent, colorIdx: c.colorIdx, x: sx, z: sz, sky: sky, face: face });
     }
     if (!ok) { landToast('입장하지 못했어요 — 잠시 뒤 다시 눌러 주세요'); return; }
     closeSheets();

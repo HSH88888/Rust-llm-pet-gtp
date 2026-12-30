@@ -293,6 +293,39 @@
     ex.rpw_grow(Number(xp) || 0, kind | 0, Number(amount) || 0);
     return JSON.parse(resultText());
   }
+  // ------------------------------------------------------------ 걷기 (v5.12.0 — walk.rs)
+  var walkOn = false;
+  function loadGround() {
+    if (typeof DecompressionStream !== 'function') return;     // 아주 옛 브라우저는 예전처럼 자유롭게 걷는다
+    fetch('walk.dat').then(function (r) {
+      if (!r.ok || !r.body) throw new Error('walk.dat ' + r.status);
+      var rd = r.body.pipeThrough(new DecompressionStream('gzip')).getReader();
+      (function pump() {
+        return rd.read().then(function (c) {
+          if (c.done || walkOn) return;
+          for (var i = 0; i < c.value.length; i += 262144) {
+            var u = c.value.subarray(i, i + 262144), p = ex.rpw_alloc(u.length);
+            if (!p) return;
+            new Uint8Array(ex.memory.buffer, p, u.length).set(u);
+            var ok = ex.rpw_walk_feed(p, u.length);
+            ex.rpw_free(p, u.length);
+            if (ok < 0) return;
+            if (ok === 1) { walkOn = true; emit('ground'); return; }
+          }
+          return pump();
+        });
+      })().catch(function () {});
+    }).catch(function () {});
+  }
+  function nums() { return new Float64Array(ex.memory.buffer, ex.rpw_nums(), 3); }
+  var ground = {
+    ready: function () { return walkOn; },
+    /** 바닥 높이(m) · 설 수 없는 곳은 -1 */
+    floor: function (sky, x, z) { return walkOn ? ex.rpw_walk_floor(sky ? 1 : 0, x, z) : 0; },
+    step: function (sky, x, z, f, dx, dz) { ex.rpw_walk_step(sky ? 1 : 0, x, z, f, dx, dz); var n = nums(); return { x: n[0], z: n[1], f: n[2] }; },
+    near: function (sky, x, z, reach) { if (!walkOn || !ex.rpw_walk_near(sky ? 1 : 0, x, z, reach)) return null; var n = nums(); return { x: n[0], z: n[1], f: n[2] }; },
+    camera: function (sky, x, z, az, el, dist) { return walkOn ? ex.rpw_walk_camera(sky ? 1 : 0, x, z, az, el, dist) : dist; }
+  };
   function size(level) { return engineReady ? ex.rpw_size(level | 0) : 1; }
 
   // ------------------------------------------------------------ pet3d.js 다리 (window.Android)
@@ -319,7 +352,7 @@
     tune: tune,
     cable: cable,
     reset: reset,
-    share: share, follow: follow, unfollow: unfollow, grow: grow, size: size,
+    share: share, follow: follow, unfollow: unfollow, grow: grow, size: size, ground: ground,
     saveNow: saveNow,
     overlayLine: function () { return overlayLine; },
     isReady: function () { return engineReady; },
@@ -363,6 +396,7 @@
       if (imported) { ex.rpw_world(); firstWorldJson = resultText(); }
       else { ex.rpw_world(); firstWorldJson = resultText(); }
       engineReady = true;
+      loadGround();
       emit('open', { imported: !!imported, version: game.version });
       flush();
       scheduleTick(TICK_MS);

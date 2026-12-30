@@ -615,3 +615,17 @@ body.full #miniMap, body.full #growCard, body.landing #miniMap, body.landing #gr
 #svInput::placeholder { text-transform: none; }
 .sv-note { min-height: 20px; margin: 8px 0 0; font: 700 13px/1.45 -apple-system, "Roboto", "Noto Sans KR", sans-serif; color: #1d7a4a; } .sv-note.bad { color: #a8381f; }
 #svMake[hidden], #svHave[hidden] { display: none; }
+
+/* ───────── v5.12.0 — 타기 버튼 · 탑승 창 ───────── */
+#rideBtn { position: fixed; z-index: 27; left: 50%; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 66px); transform: translateX(-50%); padding: 10px 22px 11px; border: 2px solid #fffaf0; border-radius: 20px; background: #ffd23f; color: #3b2503; box-shadow: 0 6px 18px rgba(20,30,50,.34); cursor: pointer; white-space: nowrap; text-align: center; }
+#rideBtn b { display: block; font: 800 16px/1.25 -apple-system, "Roboto", "Noto Sans KR", sans-serif; }
+#rideBtn small { font: 700 12px/1.3 -apple-system, "Roboto", "Noto Sans KR", sans-serif; }
+#rideBtn.wait { background: #fffaf0; }
+#rideBtn[hidden] { display: none; }
+body.multi-touch #rideBtn { left: auto; right: 14px; transform: none; }
+body.multi-driving #rideCtl { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 62px) !important; max-width: calc(100vw - 20px); box-sizing: border-box; white-space: normal !important; width: max-content; }
+/* 들어올 때 알림이 겹치지 않게 — 큰 알림 아래로 */
+#landToast:not([hidden]) ~ #multiToast { top: calc(max(8px, env(safe-area-inset-top)) + 150px); }
+
+/* 조종 중에는 탈것 설명을 접어 화면을 넓게 쓴다 */
+body.multi-driving #rideCtl .rideNote { display: none; }

@@ -4089,6 +4089,7 @@
     if (lastClock !== w.clock) { elapsed = 0; lastClock = w.clock; }
     elapsed = Math.min(.6, elapsed + Math.min(Math.max(dt || 0, 0), .1));
     const clk = timeOverride !== null ? timeOverride : lastClock + elapsed;
+    M.sharedClock = clk;        // v5.12.0 — 열차·유람선·헬기도 같은 시계를 쓴다
     updateRocket(clk, dt);
     updateGondola(clk);
     updateAirplanes(clk, dt);

@@ -107,6 +107,8 @@
       M.ribbon(M.far,[[540,380],[516,381],[493,377],[466,380]],1.65,.14,0xffe3b9);
       M.ribbon(M.far,[[559,26],[566,15],[577,6],[581,-43]],1.55,.14,0xffe3b9);
     },
+    /** t 초에 배가 있는 자리 */
+    at(t){const p=route.getPointAt(distance(t)/total);return {x:p.x,z:p.z};},
     tick(t){
       const u=distance(t)/total,p=route.getPointAt(u),a=route.getTangentAt(u);
       this.ship.position.set(p.x,.09+.035*Math.sin(t*1.5),p.z);

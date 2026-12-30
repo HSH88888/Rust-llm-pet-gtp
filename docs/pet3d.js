@@ -599,14 +599,20 @@
       c2.tx += (mfol.x - c2.tx) * mk;
       c2.tz += (mfol.z - c2.tz) * mk;
       c2.ty = 0.6 + ((mfol.y || 0) - (MV.ridgeHeight ? MV.ridgeHeight(mfol.x, mfol.z) : 0));
+      // v5.12.0 — 건물·기둥이 로봇을 가리면 카메라를 그만큼 당긴다(부드럽게)
+      var gd = window.RustPet && window.RustPet.ground;
+      var free = gd ? gd.camera(mfol.sky, mfol.x, mfol.z, c2.az, c2.el, c2.dist) : c2.dist;
+      app.camPull = app.camPull === undefined ? free : app.camPull + (Math.min(free, c2.dist) - app.camPull) * clamp((dt || 0.016) * (free < app.camPull ? 10 : 3), 0, 1);
     }
+    else app.camPull = undefined;
     c2.dist   = clamp(c2.dist, 2.0, MAX_DIST);
+    var reach = app.camPull === undefined ? c2.dist : Math.min(c2.dist, app.camPull);
     c2.el = orbitElevation(c2.el);
     var target = new T.Vector3(c2.tx, c2.ty === undefined ? 0.6 : c2.ty, c2.tz);
     camera.position.set(
-      target.x + Math.sin(c2.az) * Math.cos(c2.el) * c2.dist,
-      target.y + Math.sin(c2.el) * c2.dist,
-      target.z + Math.cos(c2.az) * Math.cos(c2.el) * c2.dist
+      target.x + Math.sin(c2.az) * Math.cos(c2.el) * reach,
+      target.y + Math.sin(c2.el) * reach,
+      target.z + Math.cos(c2.az) * Math.cos(c2.el) * reach
     );
     target.y += MV.ridgeHeight(target.x,target.z);
     camera.position.y += MV.ridgeHeight(target.x,target.z);
@@ -2119,7 +2125,10 @@
           // 서 있을 때도 가속 없이 튀어나가 기계처럼 보인다. 걷는 로봇은 화면 쪽에서 한 번 더
           // 용수철 감쇠(claude 식)로 이어 그려 출발·정지에 가감속이 붙고 코너도 끊기지 않는다.
           // 서킷 경주차(s.path)는 v4.1.2 의 60fps 곡선 보간 그대로 — 한 프레임도 늦지 않는다.
-          r.follow(s.x, s.y, s.z, !s.path, s.snap);
+          // v5.12.0 — 광장·기단 위의 로봇은 발이 묻히지 않게 바닥 높이만큼 올린다
+          var lift = 0, gnd = window.RustPet && window.RustPet.ground;
+          if (gnd && !s.path && s.y < 0.3 && Math.abs(s.x - camera.position.x) + Math.abs(s.z - camera.position.z) < 160) { lift = gnd.floor(false, s.x, s.z); if (!(lift > 0 && lift <= 0.6)) lift = 0; }
+          r.follow(s.x, s.y + lift, s.z, !s.path, s.snap);
           r.targetFace = Math.PI - s.yaw;
           if (s.snap) r.face = r.targetFace;
         } else {
@@ -3291,16 +3300,10 @@
       return [(stageV.x * 0.5 + 0.5) * rect.width + rect.left, (-stageV.y * 0.5 + 0.5) * rect.height + rect.top];
     },
     /** 발밑 높이 — 마을 땅(외곽 언덕 포함)과 한옥 아치 다리 위를 그대로 쓴다. */
-    groundY: function (x, z) {
-      var h = 0;
-      if (MV.ridgeHeight) h = Math.max(h, MV.ridgeHeight(x, z));
-      if (MV.hanok && MV.hanok.bridgeY) h = Math.max(h, MV.hanok.bridgeY(x, z));
-      // v5.9.22 — 🛸 우주 마을(에코 헥사 스카이 시티) 중앙 대돔 기단 윗면 — 그 위를 걸을 수 있게
-      if (MV.rocket && MV.rocket.HAB) {
-        var hab = MV.rocket.HAB, hx = x - hab[0], hz = z - hab[2];
-        if (hx * hx + hz * hz < 97 * 97) h = Math.max(h, hab[1] + 0.7);
-      }
-      return h;
+    groundY: function (x, z, sky) {
+      var g = window.RustPet && window.RustPet.ground, f = g && g.ready() ? Math.max(0, g.floor(!!sky, x, z)) : (sky ? 0.7 : 0);
+      if (sky) return MV.rocket.HAB[1] + f;       // 🛸 우주 마을은 땅과 겹치는 자리라 층을 따로 센다
+      return MV.walkBase(x, z) + f;
     },
     /** 언덕 높이만(우주 마당처럼 언덕이 아닌 발밑은 0) — 카메라 목표 높이 보정용. */
     ridgeHeight: function (x, z) { return MV.ridgeHeight ? MV.ridgeHeight(x, z) : 0; },
@@ -3338,7 +3341,7 @@
     },
     selected: function () { return app.selected | 0; },
     actorRoot: MV.actors,
-    version: '5.11.0'
+    version: '5.12.0'
   };
 
   setTimeout(function () { bridge('ready'); }, 0);

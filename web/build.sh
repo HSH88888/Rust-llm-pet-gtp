@@ -35,13 +35,13 @@ cp "$WASM" "$DIST/rust-pet-web.wasm"
 
 # 3D 마을 — 안드로이드 WebView 와 **같은 파일**을 그대로 쓴다(1안 중앙공원·역 4곳 제거 도로·부드러운 별솔 포함).
 for f in three.min.js core.js houses.js town.js works.js fun.js harbor.js solar.js robot.js audio.js \
-         parks.js north.js ridge.js mirae.js rocket.js orbit.js heli.js hanok.js cruise.js loop.js pet3d.js multi.js; do
+         parks.js north.js ridge.js mirae.js rocket.js orbit.js heli.js hanok.js cruise.js loop.js walk.js pet3d.js multi.js; do
   cp "$ASSETS/$f" "$DIST/$f"
 done
 cp "$ASSETS/three.LICENSE.txt" "$DIST/three.LICENSE.txt"
 
 # 웹 HUD · WASM 경계 · 첫 로딩 안내
-cp "$WEB/site/index.html" "$WEB/site/web.css" "$WEB/site/engine.js" "$WEB/site/hud.js" "$WEB/site/landing.js" "$WEB/site/together.js" "$WEB/site/save.js" "$WEB/site/village-map.webp" "$DIST/"
+cp "$WEB/site/index.html" "$WEB/site/web.css" "$WEB/site/engine.js" "$WEB/site/hud.js" "$WEB/site/landing.js" "$WEB/site/together.js" "$WEB/site/save.js" "$WEB/site/transit.js" "$WEB/site/village-map.webp" "$WEB/site/space-map.webp" "$WEB/site/walk.dat" "$DIST/"
 
 echo "== web/dist =="
 ls -la "$DIST" | awk '{print $5, $9}'

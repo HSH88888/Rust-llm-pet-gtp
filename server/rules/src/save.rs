@@ -57,7 +57,7 @@ pub fn clean(d: &Value, now: f64) -> Value {
     let r = &d["resume"];
     let resume = match robot(&r["robot"]) {
         Some(who) if r["x"].is_number() && r["z"].is_number() => json!({"robot": who, "x": n(r, "x", -2000.0, 4000.0), "z": n(r, "z", -2000.0, 4000.0),
-            "face": n(r, "face", -10.0, 10.0), "at": n(r, "at", 0.0, now),
+            "face": n(r, "face", -10.0, 10.0), "sky": r["sky"].as_bool().unwrap_or(text(r, "village") == "space"), "at": n(r, "at", 0.0, now),
             "village": text(r, "village").chars().filter(|c| c.is_ascii_lowercase()).take(12).collect::<String>()}),
         _ => Value::Null,
     };

@@ -1,6 +1,6 @@
 [package]
 name = "rust-pet-multi"
-version = "5.11.0"
+version = "5.12.0"
 edition = "2021"
 description = "러스트 펫 GTP 웹 멀티플레이 서버 (Cloudflare Worker + Durable Object)"
 publish = false

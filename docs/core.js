@@ -1,6 +1,12 @@
 /* 러스트 LLM 펫 — 3D 마을 리빌딩 시안 (Three.js)
  * core.js : 렌더러·하늘·조명·대지·강·산·구름·기본 도구 · v3.2 축척(MV.S)
  */
+// v5.12.0 — 밝은 바닥이 하얗게 타지 않게: 가장 밝은 색 성분이 0.76 을 넘으면 색감은 그대로 두고 밝기만 부드럽게 눌러 준다.
+(function (T) {
+  if (!T || !T.ShaderLib) return;
+  var L = T.ShaderLib.physical, tag = '#include <encodings_fragment>';
+  if (L.fragmentShader.indexOf('petSoft') < 0) L.fragmentShader = L.fragmentShader.replace(tag, tag + '\n\tfloat petSoft = max(gl_FragColor.r, max(gl_FragColor.g, gl_FragColor.b));\n\tif (petSoft > 0.76) gl_FragColor.rgb *= (0.76 + 0.17 * (1.0 - exp(-(petSoft - 0.76) / 0.26))) / petSoft;');
+})(window.THREE);
 (function () {
   'use strict';
   var T = window.THREE;

@@ -765,7 +765,11 @@
       + '#heliHud .hh-b button{font:700 12.5px -apple-system,"Roboto","Noto Sans KR",sans-serif;border:0;border-radius:16px;padding:8px 11px;background:#ffcf68;color:#14293c}'
       + '#heliHud .hh-b button.alt{background:#8fd4ff}'
       + '#heliHud .hh-b button.on{outline:2px solid #fff;box-shadow:0 0 0 2px #ffcf68 inset}'
-      + '#heliHud .hh-b button.exit{background:#d8e6f0}';
+      + '#heliHud .hh-b button.exit{background:#d8e6f0}'
+      // v5.12.0 — 로봇으로 탔을 때는 대화칸 위에 작게(제목을 누르면 펼침)
+      + 'body.multi-driving #heliHud{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 62px);width:auto;max-width:calc(100vw - 20px);padding:7px 11px 8px}'
+      + 'body.multi-driving #heliHud .hh-t{cursor:pointer}'
+      + 'body.multi-driving #heliHud:not(.open) .hh-n,body.multi-driving #heliHud:not(.open) .hh-s{display:none}';
     document.head.appendChild(st);
     var hud = document.createElement('div');
     hud.id = 'heliHud';
@@ -778,6 +782,7 @@
       + '</div>';
     document.body.appendChild(hud);
     G.hud = hud;
+    hud.querySelector('.hh-t').onclick = function () { hud.classList.toggle('open'); };
     var btns = hud.querySelectorAll('button');
     for (var i = 0; i < btns.length; i++) {
       (function (b) { b.onclick = function () { onHudButton(b.getAttribute('data-h')); }; })(btns[i]);
@@ -951,7 +956,7 @@
   function tick(dt, now) {
     if (!G.built) { if (typeof document === 'undefined') return; ensureModel(); if (!G.built) return; }
     if (dt > 0.25) dt = 0.25;
-    if (!H.freeze) H.clock += dt;
+    if (!H.freeze) { var gap = M.sharedClock === undefined ? 0 : M.sharedClock - H.clock; H.clock += Math.abs(gap) > 3 ? gap : dt + gap * Math.min(1, dt); }
     updateHelis(dt);
     updateHud();
   }

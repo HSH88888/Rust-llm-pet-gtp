@@ -238,6 +238,7 @@
     '#multiEmotes button:active{transform:scale(.9);background:#ffd166}',
     'body.multi-driving #bottom{display:none}',
     'body.multi-driving #goods{display:none}',
+    'body.multi-riding .multi-joy{display:none!important}','body.multi-riding #multiChip,body.multi-riding #spaceHud{display:none!important}',
     '#multiToast{position:fixed;z-index:40;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 96px);transform:translateX(-50%);padding:7px 14px;border-radius:999px;background:rgba(44,39,51,.9);color:#fff;font:600 12px/1.35 -apple-system,"Roboto","Noto Sans KR",sans-serif;box-shadow:0 8px 20px rgba(20,30,50,.3);max-width:calc(100vw - 24px);text-align:center}',
     '#multiToast[hidden]{display:none}',
     '.multi-joy{position:fixed;z-index:27;left:max(14px,env(safe-area-inset-left));bottom:max(64px,env(safe-area-inset-bottom));width:118px;height:118px;border-radius:50%;background:rgba(44,39,51,.22);border:1.5px solid rgba(255,255,255,.55);box-shadow:inset 0 0 0 8px rgba(255,255,255,.12),0 6px 18px rgba(20,30,50,.2);display:none;touch-action:none}',
@@ -745,7 +746,7 @@
 
     pilot = {
       active: true, mode: 'new', index: -1, npcName: '', name: name, color: cs.hex, rgb: cs.rgb.slice(), accent: lighten(cs.rgb, 46),
-      x: px, y: gy, z: pz, face: face, speed: 0, dirx: 0, dirz: 0, yOff: 0, vy: 0, onGround: true, groundY: gy,
+      sky: false, x: px, y: gy, z: pz, face: face, speed: 0, dirx: 0, dirz: 0, yOff: 0, vy: 0, onGround: true, groundY: gy,
       emote: '', emoteAt: 0, snap: true, tagEl: tag, lastPose: 0
     };
     PS.camSet({ az: cam.az, el: 0.34, dist: 8.5, tx: px, tz: pz, ty: 0.6 });
@@ -795,6 +796,15 @@
     }
     return { name: cs.name, hex: cs.hex, rgb: cs.rgb.slice(), accent: lighten(cs.rgb, 46) };
   }
+  /** 그 자리가 벽·물·다른 로봇이면 가장 가까운 트인 자리로 */
+  function clearSpot(x, z, sky) {
+    var g = RP && RP.ground;
+    if (!g || !g.ready()) return { x: x, z: z };
+    var pets = sky ? [] : allPets(), n = 0;
+    var busy = function (a, b) { for (var i = 0; i < pets.length; i++) if (!pets[i].atHome && Math.abs(pets[i].x - a) < 1.6 && Math.abs(pets[i].z - b) < 1.6) return true; return false; };
+    while (busy(x, z) && n++ < 12) { x += Math.sin(n * 2.4) * n * 0.7; z += Math.cos(n * 2.4) * n * 0.7; }
+    return g.near(sky, x, z, 60) || { x: x, z: z };
+  }
   function enterNewAt(opts) {
     opts = opts || {};
     if (pilot && pilot.active) leave('switch');
@@ -802,7 +812,9 @@
     var name = tidy(opts.name, 12) || randomNick();
     cfg.nick = name; cfg.color = clamp(opts.colorIdx | 0, 0, COLORS.length - 1); saveCfg();
     var px = Number(opts.x) || 0, pz = Number(opts.z) || 0;
-    var gy = PS.groundY(px, pz);
+    var sky = !!opts.sky, spot = clearSpot(px, pz, sky);
+    px = spot.x; pz = spot.z;
+    var gy = PS.groundY(px, pz, sky);
     var face = typeof opts.face === 'number' ? opts.face : 0;
     var cam = PS.camGet();
     var pseudo = makePseudoPet(9001, name, cs.rgb.slice(), cs.accent);
@@ -815,7 +827,7 @@
     var tag = makeTag(true, cs.hex, name, '', myLevel);
     pilot = {
       active: true, mode: 'new', index: -1, npcName: '', name: name, color: cs.hex, rgb: cs.rgb.slice(), accent: cs.accent,
-      x: px, y: gy, z: pz, face: face, speed: 0, dirx: 0, dirz: 0, yOff: 0, vy: 0, onGround: true, groundY: gy,
+      sky: sky, x: px, y: gy, z: pz, face: face, speed: 0, dirx: 0, dirz: 0, yOff: 0, vy: 0, onGround: true, groundY: gy,
       emote: '', emoteAt: 0, snap: true, tagEl: tag, lastPose: 0
     };
     PS.camSet({ az: face + Math.PI, el: 0.34, dist: 8.5, tx: px, tz: pz, ty: 0.6 + gy - (PS.ridgeHeight ? PS.ridgeHeight(px, pz) : 0) });
@@ -839,7 +851,9 @@
     cfg.nick = name; saveCfg();
     var px = Number(opts.x); if (!isFinite(px)) px = 0;
     var pz = Number(opts.z); if (!isFinite(pz)) pz = 0;
-    var gy = PS.groundY(px, pz);
+    var sky = !!opts.sky, spot = clearSpot(px, pz, sky);
+    px = spot.x; pz = spot.z;
+    var gy = PS.groundY(px, pz, sky);
     var face = typeof opts.face === 'number' ? opts.face : 0;
     var cam = PS.camGet();
     savedCam = { az: cam.az, el: cam.el, dist: cam.dist, tx: cam.tx, tz: cam.tz, ty: cam.ty };
@@ -849,7 +863,7 @@
     var tag = makeTag(true, cs.hex, name, pets[idx].name, myLevel);
     pilot = {
       active: true, mode: 'possess', index: idx, npcName: pets[idx].name, name: name, color: cs.hex, rgb: cs.rgb.slice(), accent: cs.accent,
-      x: px, y: gy, z: pz, face: face, speed: 0, dirx: 0, dirz: 0, yOff: 0, vy: 0, onGround: true, groundY: gy,
+      sky: sky, x: px, y: gy, z: pz, face: face, speed: 0, dirx: 0, dirz: 0, yOff: 0, vy: 0, onGround: true, groundY: gy,
       emote: '', emoteAt: 0, snap: true, tagEl: tag, lastPose: 0
     };
     PS.camSet({ az: face + Math.PI, el: 0.34, dist: 8.5, tx: px, tz: pz, ty: 0.6 + gy - (PS.ridgeHeight ? PS.ridgeHeight(px, pz) : 0) });
@@ -873,7 +887,7 @@
     refreshSelectedForPanel();
     if (effectiveWs()) connect(); else { serverState = 'solo'; renderBadge(); }
     closePanel();
-    toast(pilot.mode === 'possess' ? ('🎭 ' + pilot.npcName + ' 조종 시작 — WASD 로 걸어요') : ('🤖 ' + pilot.name + ' 입장! WASD 로 걸어요'));
+    toast((pilot.mode === 'possess' ? '🎭 ' + pilot.npcName + ' 조종 시작' : '🤖 ' + pilot.name + ' 입장!') + (touchKnown ? ' 왼쪽 아래 조이스틱으로 걸어요' : ' WASD 로 걸어요'));
   }
   function refreshSelectedForPanel() { /* 패널이 열려 있으면 활성 문구 갱신 */ if (ui.panel && !ui.panel.hidden) refreshPanel(); }
 
@@ -881,6 +895,7 @@
     if (!pilot || !pilot.active) return false;
     var wasOpen = !!(ui.panel && !ui.panel.hidden);
     var p = pilot;
+    if (p.ride && MV.loop) { MV.loop.select('', PS.camGet()); document.body.classList.remove('multi-riding'); }
     // 3D 정리
     if (p.mode === 'new') {
       if (ring && ring.parent) ring.parent.remove(ring);
@@ -973,7 +988,7 @@
 
   function sendHello() {
     wsSend({
-      t: 'hello', lv: myLevel, name: pilot.name, color: pilot.color, mode: pilot.mode,
+      t: 'hello', r: pilot.ride || undefined, lv: myLevel, name: pilot.name, color: pilot.color, mode: pilot.mode,
       pilotId: pilot.mode === 'possess' ? pilot.index : undefined,
       pilotName: pilot.mode === 'possess' ? pilot.npcName : '',
       x: +pilot.x.toFixed(2), y: +pilot.y.toFixed(2), z: +pilot.z.toFixed(2),
@@ -1031,6 +1046,11 @@
         hostId = m.host | 0;
         wsRetry = 0;
         if (pilot) pilot.sent = null;
+        // 같은 자리에 먼저 온 사람이 서 있으면 옆으로 비켜 선다
+        if (pilot && !pilot.ride && (m.players || []).some(function (q) { return (q.id | 0) !== myId && Math.hypot(q.x - pilot.x, q.z - pilot.z) < 1.4 && Math.abs(q.y - pilot.y) < 5; })) {
+          var turn = Math.random() * 6.28, far = 2 + Math.random() * 2;
+          window.PetMulti.warp(pilot.x + Math.sin(turn) * far, pilot.z + Math.cos(turn) * far, pilot.sky);
+        }
         clearRemotes();
         if (pilot && pilot.active && pilot.mode === 'possess') delete taken[pilot.index];
         var list = m.players || [];
@@ -1152,7 +1172,7 @@
     var rec = {
       id: p.id | 0, name: p.name || '친구', color: colorHex, mode: mode, pilotId: mode === 'possess' ? (p.pilotId | 0) : -1,
       pilotName: p.pilotName || '', x: +p.x || 0, y: +p.y || 0, z: +p.z || 0, yaw: +p.yaw || 0,
-      vx: 0, vz: 0, t: performance.now(), speed: 0, level: p.lv | 0 || 1, size: mode === 'new' ? sizeOf(p.lv | 0 || 1) : 1, blocked: false, chat: p.chat || '', chatAt: p.chatAt || 0,
+      vx: 0, vz: 0, t: performance.now(), speed: 0, level: p.lv | 0 || 1, size: mode === 'new' ? sizeOf(p.lv | 0 || 1) : 1, blocked: false, ride: p.r || '', chat: p.chat || '', chatAt: p.chatAt || 0,
       emote: '', emoteAt: 0, rig: r, ring: rr, tagEl: tag
     };
     remotes.set(rec.id, rec);
@@ -1179,6 +1199,7 @@
     rec.vx = rec.vx * 0.4 + vx * 0.6; rec.vz = rec.vz * 0.4 + vz * 0.6;
     if (!(+p.speed > 0)) { rec.vx = 0; rec.vz = 0; }   // 멈췄으면 그 자리에 선다
     rec.x = nx; rec.y = +p.y || 0; rec.z = nz; rec.yaw = +p.yaw || 0; rec.t = now; rec.speed = +p.speed || 0;
+    if (rec.ride !== (p.r || '')) { rec.ride = p.r || ''; emit('people'); }
   }
   function onRemoteChat(m, now) {
     var rec = remotes.get(m.id | 0);
@@ -1326,11 +1347,41 @@
   }
 
   // ------------------------------------------------------------ 매 프레임
+  /** 탈것에 타 있으면 로봇 자리를 좌석에 맞추고, 막 내렸으면 가까운 트인 땅에 세운다. 타 있으면 true */
+  function tickRide(p) {
+    var L = MV.loop, id = L && L.riding ? L.riding() : '';
+    if (id) {
+      var s = L.seat(id);
+      if (!s) return false;
+      if (p.ride !== id) { p.ride = id; document.body.classList.add('multi-riding'); emit('ride', id); }
+      p.x = s.x; p.y = s.y; p.z = s.z; p.face = s.face; p.sky = s.y > 1000; p.groundY = s.y;
+      p.yOff = 0; p.vy = 0; p.onGround = true; p.speed = 0; p.floor = undefined; p.snap = true;
+      return true;
+    }
+    if (!p.ride || L.active()) return false;
+    var was = p.ride, x = p.x, z = p.z, sky = false;
+    p.ride = '';
+    document.body.classList.remove('multi-riding');
+    if (was.indexOf('ship') === 0) {
+      // 스타쉽 — 우주 가까이에서 내리면 도킹장 앞, 아니면 발사장 앞
+      var H = MV.rocket.HAB, D = MV.rocket.DOCK, d = Math.hypot(D[0] - H[0], D[2] - H[2]);
+      sky = p.y > 900;
+      if (sky) { x = H[0] + (D[0] - H[0]) / d * 92; z = H[2] + (D[2] - H[2]) / d * 92; }
+      else { x = MV.rocket.LANDING[0] + 24; z = MV.rocket.LANDING[1]; }
+    }
+    window.PetMulti.warp(x, z, sky);
+    var c = PS.camGet();
+    PS.camSet({ tx: p.x, tz: p.z, dist: Math.min(c.dist, 12), el: 0.34 });
+    toast(sky ? '🛸 우주 마을에 내렸어요' : '🚏 내렸어요');
+    emit('ride', '');
+    return false;
+  }
   function tickPilot(dt, now) {
     var p = pilot;
+    var riding = tickRide(p);
     var typing = isTyping();
     var fwd = 0, straf = 0, run = false, keys = inputs.keys;
-    if (!typing) {
+    if (!typing && !riding) {
       for (var k in keys) {
         if (keys[k]) {
           if (KEY_FWD[k]) fwd += 1;
@@ -1341,7 +1392,7 @@
         }
       }
     }
-    if (inputs.joy.active) { fwd += -inputs.joy.y; straf += inputs.joy.x; if (inputs.joy.mag > 0.86) run = true; }
+    if (inputs.joy.active && !riding) { fwd += -inputs.joy.y; straf += inputs.joy.x; if (inputs.joy.mag > 0.86) run = true; }
     fwd = clamp(fwd, -1, 1); straf = clamp(straf, -1, 1);
     var cam = PS.camGet();
     var fx = -Math.sin(cam.az), fz = -Math.cos(cam.az);   // 카메라가 보는 앞쪽
@@ -1355,16 +1406,20 @@
       p.dirx = mx / ml; p.dirz = mz / ml;
       p.face = approachAngle(p.face, Math.atan2(p.dirx, p.dirz), 13, dt);
     }
+    // v5.12.0 — 벽·물·턱은 러스트(walk.rs)가 계산한다. 바닥 지도를 아직 못 받았으면 예전처럼 걷는다.
+    var gd = RP && RP.ground && RP.ground.ready() ? RP.ground : null;
     if (p.speed > 0.01) {
-      p.x = clamp(p.x + p.dirx * p.speed * dt, WORLD_X0, WORLD_X1);
-      p.z = clamp(p.z + p.dirz * p.speed * dt, WORLD_Z0, WORLD_Z1);
+      if (gd) {
+        if (p.floor === undefined) p.floor = Math.max(0, gd.floor(p.sky, p.x, p.z));
+        var q = gd.step(p.sky, p.x, p.z, p.floor, p.dirx * p.speed * dt, p.dirz * p.speed * dt);
+        p.x = q.x; p.z = q.z; p.floor = q.f;
+      } else {
+        p.x = clamp(p.x + p.dirx * p.speed * dt, WORLD_X0, WORLD_X1);
+        p.z = clamp(p.z + p.dirz * p.speed * dt, WORLD_Z0, WORLD_Z1);
+        if (p.sky) { var HAB = MV.rocket.HAB, sr = Math.hypot(p.x - HAB[0], p.z - HAB[2]); if (sr > 95) { p.x = HAB[0] + (p.x - HAB[0]) / sr * 95; p.z = HAB[2] + (p.z - HAB[2]) / sr * 95; } }
+      }
     }
-    // v5.9.22 — 🛸 우주 마을(에코 헥사 스카이 시티) 기단 위에서 걸으면 기단 밖으로 떨어지지 않게 붙잡아 둔다.
-    if (p.groundY > 1000 && window.MV && MV.rocket && MV.rocket.HAB) {
-      var HAB = MV.rocket.HAB, sdx = p.x - HAB[0], sdz = p.z - HAB[2], sr = Math.hypot(sdx, sdz);
-      if (sr > 95) { p.x = HAB[0] + sdx / sr * 95; p.z = HAB[2] + sdz / sr * 95; }
-    }
-    var gy = PS.groundY(p.x, p.z);
+    var gy = riding ? p.y : PS.groundY(p.x, p.z, p.sky);
     if (p.onGround) p.groundY = p.groundY === undefined ? gy : approach(p.groundY, gy, 14, dt);
     else p.groundY = approach(p.groundY, gy, 14, dt);
     // 점프 — 작은 중력 포물선
@@ -1382,6 +1437,7 @@
         rig.update(dt, now, false, null, null, false, dt);
         applyEmoteVisual(rig, p, now, true);
         rig.group.scale.setScalar(sizeOf(myLevel));
+        rig.group.visible = !riding;      // 안에서 내다보는 중이라 내 몸은 감춘다
         var bubN = !!(rig.bubble && rig.bubble.visible);
         placeTag(p.tagEl, PS.project(rig.group.position.x, rig.group.position.y + (bubN ? 2.86 : 2.04) * sizeOf(myLevel), rig.group.position.z));
       }
@@ -1395,13 +1451,14 @@
     p.snap = false;
 
     // 위치 소식 — 움직이는 동안만 12Hz, 멈추면 마지막 자리를 한 번 보내고 쉰다
-    if (wsOpen && myId && pilot === p && now - p.lastPose >= POSE_EVERY_MS) {
+    if (riding) p.tagEl.style.display = 'none';
+    if (wsOpen && myId && pilot === p && now - p.lastPose >= (riding && p.sent && p.sent.ride === p.ride ? 1000 : POSE_EVERY_MS)) {
       var o = p.sent, yaw = wrapPi(Math.PI - p.face);
-      var moved = !o || Math.abs(o.x - p.x) > IDLE_MOVE || Math.abs(o.y - p.y) > IDLE_MOVE || Math.abs(o.z - p.z) > IDLE_MOVE || Math.abs(wrapPi(o.yaw - yaw)) > 0.03;
+      var moved = !o || Math.abs(o.x - p.x) > IDLE_MOVE || Math.abs(o.y - p.y) > IDLE_MOVE || Math.abs(o.z - p.z) > IDLE_MOVE || Math.abs(wrapPi(o.yaw - yaw)) > 0.03 || (o.ride || '') !== (p.ride || '');
       if (moved || !o.still) {
         p.lastPose = now;
-        p.sent = { x: p.x, y: p.y, z: p.z, yaw: yaw, still: !moved };
-        wsSend({ t: 'pose', x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +yaw.toFixed(3), speed: moved ? +Math.max(0.05, p.speed).toFixed(2) : 0 });
+        p.sent = { x: p.x, y: p.y, z: p.z, yaw: yaw, still: !moved, ride: p.ride || '' };
+        wsSend({ t: 'pose', x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2), yaw: +yaw.toFixed(3), speed: moved ? +Math.max(0.05, p.speed).toFixed(2) : 0, r: p.ride || undefined });
       }
     }
   }
@@ -1412,8 +1469,10 @@
       if (!r) return;
       var age = clamp((now - rec.t) / 1000, 0, 0.16);
       var px = rec.x + rec.vx * age, pz = rec.z + rec.vz * age;
-      r.follow(px, rec.y, pz, true, false);
-      r.targetFace = Math.PI - rec.yaw;
+      // 탈것에 탄 사람은 내 화면의 그 탈것 좌석에 앉힌다(시계가 같아 같은 자리를 달린다)
+      var st = rec.ride && MV.loop && MV.loop.seat ? MV.loop.seat(rec.ride) : null;
+      if (st) { r.follow(st.x, st.y, st.z, false, true); r.targetFace = st.face; r.face = st.face; }
+      else { r.follow(px, rec.y, pz, true, false); r.targetFace = Math.PI - rec.yaw; }
       r.update(dt, now, false, null, null, false, dt);
       applyEmoteVisual(r, rec, now, false);
       r.label.visible = false;
@@ -1456,7 +1515,7 @@
   }
   function followTarget() {
     if (!pilot || !pilot.active) return null;
-    return { x: pilot.x, y: pilot.y, z: pilot.z };
+    return { x: pilot.x, y: pilot.y, z: pilot.z, sky: pilot.sky };
   }
   function panHook(dx, dy) {
     if (!pilot || !pilot.active) return false;
@@ -1484,14 +1543,14 @@
       return {
         x: +pilot.x.toFixed(2), y: +pilot.y.toFixed(2), z: +pilot.z.toFixed(2),
         face: +pilot.face.toFixed(3), speed: +pilot.speed.toFixed(2),
-        onGround: pilot.onGround, yOff: +pilot.yOff.toFixed(2), mode: pilot.mode, index: pilot.index
+        onGround: pilot.onGround, yOff: +pilot.yOff.toFixed(2), mode: pilot.mode, index: pilot.index, sky: !!pilot.sky, ride: pilot.ride || ''
       };
     },
     remotes: function () {
       var out = [];
       remotes.forEach(function (r) {
         out.push({
-          id: r.id, name: r.name, color: r.color, level: r.level, blocked: r.blocked, mode: r.mode, pilotId: r.pilotId, pilotName: r.pilotName,
+          id: r.id, name: r.name, color: r.color, level: r.level, blocked: r.blocked, ride: r.ride, mode: r.mode, pilotId: r.pilotId, pilotName: r.pilotName,
           x: +r.x.toFixed(2), y: +r.y.toFixed(2), z: +r.z.toFixed(2), yaw: +r.yaw.toFixed(3),
           rigPos: r.rig ? [+r.rig.group.position.x.toFixed(2), +r.rig.group.position.y.toFixed(2), +r.rig.group.position.z.toFixed(2)] : null,
           bubbleVisible: !!(r.rig && r.rig.bubble && r.rig.bubble.visible),
@@ -1544,10 +1603,11 @@
       emit('people');
     },
     /** 내 로봇을 그 자리로 옮긴다 */
-    warp: function (x, z) {
+    warp: function (x, z, sky) {
       if (!pilot || !pilot.active || !isFinite(x) || !isFinite(z)) return false;
-      pilot.x = clamp(x, WORLD_X0, WORLD_X1); pilot.z = clamp(z, WORLD_Z0, WORLD_Z1);
-      pilot.groundY = PS.groundY(pilot.x, pilot.z); pilot.y = pilot.groundY;
+      var spot = clearSpot(clamp(x, WORLD_X0, WORLD_X1), clamp(z, WORLD_Z0, WORLD_Z1), !!sky);
+      pilot.sky = !!sky; pilot.x = spot.x; pilot.z = spot.z; pilot.floor = undefined;
+      pilot.groundY = PS.groundY(pilot.x, pilot.z, pilot.sky); pilot.y = pilot.groundY;
       pilot.yOff = 0; pilot.vy = 0; pilot.onGround = true; pilot.speed = 0; pilot.snap = true;
       return true;
     },

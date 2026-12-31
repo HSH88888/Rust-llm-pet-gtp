@@ -5,14 +5,14 @@
 //!  약 1,900만 칸이라 32×32 타일로 나누고, 한 가지 값뿐인 타일은 값 하나로 줄여 들고 있는다.
 
 const T: usize = 32;
-const CELL: f64 = 0.5;
-const VOID: u8 = 253;
-const WALL: u8 = 255;
+pub const CELL: f64 = 0.5;
+pub const VOID: u8 = 253;
+pub const WALL: u8 = 255;
 /// 로봇 몸통 반지름 · 한 번에 오를 수 있는 턱 · 내려설 수 있는 턱(m)
-const BODY: f64 = 0.38;
-const UP: f64 = 0.46;
+pub const BODY: f64 = 0.38;
+pub const UP: f64 = 0.52;
 /// 우주 마을은 원판과 통로 사이에 70cm 턱이 있다
-const UP_SPACE: f64 = 0.75;
+pub const UP_SPACE: f64 = 0.75;
 const DOWN: f64 = 1.3;
 
 #[derive(Clone, Copy)]
@@ -37,10 +37,13 @@ impl Layer {
 pub struct Ground { layers: Vec<Layer>, buf: Vec<u8>, want: Vec<(f64, f64, usize, usize)>, head: bool, bad: bool, done: bool }
 
 /// 칸 값 → 바닥 높이(m)
-fn high(v: u8) -> f64 { if v > 200 { 2.0 + (v - 200) as f64 * 0.05 } else { v as f64 / 100.0 } }
+pub fn high(v: u8) -> f64 { if v > 200 { 2.0 + (v - 200) as f64 * 0.05 } else { v as f64 / 100.0 } }
 
 impl Ground {
     pub fn ready(&self) -> bool { self.done }
+    /// 층의 (x0, z0, 가로 칸, 세로 칸)
+    pub fn size(&self, layer: usize) -> Option<(f64, f64, usize, usize)> { self.layers.get(layer).map(|l| (l.x0, l.z0, l.w, l.h)) }
+    pub fn cell(&self, layer: usize, x: f64, z: f64) -> u8 { self.layers.get(layer).map_or(VOID, |l| l.at(x, z)) }
 
     /// 조각을 받는다. 0 = 더 필요, 1 = 다 됐다, -1 = 이상한 파일
     pub fn feed(&mut self, b: &[u8]) -> i32 {
@@ -91,7 +94,7 @@ impl Ground {
     }
 
     /// 바닥 높이 `from` 에 서 있던 로봇이 (x, z) 에 설 수 있으면 그 바닥 높이
-    fn stand(&self, layer: usize, x: f64, z: f64, from: f64) -> Option<f64> {
+    pub fn stand(&self, layer: usize, x: f64, z: f64, from: f64) -> Option<f64> {
         let up = if layer == 1 { UP_SPACE } else { UP };
         let f = self.floor(layer, x, z)?;
         if f - from > up || from - f > DOWN { return None; }
@@ -99,7 +102,8 @@ impl Ground {
         for k in 0..8 {
             let a = k as f64 * std::f64::consts::FRAC_PI_4;
             let v = l.at(x + a.sin() * BODY, z + a.cos() * BODY);
-            if v == WALL || (v < VOID && high(v) - f > up) { return None; }
+            // 턱에서 내려설 때는 방금 서 있던 높이까지는 몸에 닿아도 된다 — 안 그러면 좁은 난간 위에 갇힌다(v5.14.0)
+            if v == WALL || (v < VOID && high(v) - f.max(from) > up) { return None; }
         }
         Some(f)
     }
@@ -116,8 +120,8 @@ impl Ground {
             if self.stand(layer, x, z, f).is_none() && self.floor(layer, x, z).is_none_or(|v| (v - f).abs() < 1e-3) {
                 let (nx, nz) = (x + ux * s, z + uz * s);
                 match self.layers.get(layer).map(|l| l.at(nx, nz)) {
-                    Some(v) if v < VOID => { f = high(v); }
-                    Some(WALL) => {}
+                    Some(v) if v < VOID && high(v) - f <= 1.0 => { f = high(v); }
+                    Some(WALL) if self.layers[layer].at(x, z) == WALL => {}
                     _ => break,
                 }
                 (x, z) = (nx, nz);

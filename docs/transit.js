@@ -62,6 +62,32 @@
     });
   }
 
+  // ------------------------------------------------------------ 🧭 길 안내(guide.js)
+  /** 길 안내가 정한 다음 탈것 {stop, to, ids} — 그 정류소에서는 제 방향 차만 태우고, 내릴 곳에서 저절로 내린다 */
+  var goal = null;
+  function soonest(s) { return goal && s === stops[goal.stop] ? first(goal.ids.length, function (i) { var k = goal.ids[i]; return s.st ? M.loop.trainEta(k, s.st.d, waiting === s ? 0 : 5) : s.eta(k); }) : s.next(); }
+  function named(s, n) { return n && goal && s === stops[goal.stop] ? { eta: n.eta, id: goal.ids[n.id] } : n; }
+  function coming(s) { return named(s, soonest(s)); }
+  /** 안내 중인 탈것이 내릴 곳에 닿기까지 몇 초 — 다른 것을 탔으면 -1 */
+  function left() { var q = goal && split(M.loop.riding()), s = q && stops[goal.to]; return s && s.v === q.v ? s.eta(q.k) : -1; }
+  /** 정류소와 시간표를 길 찾기에 넘긴다 — 방향마다 한 줄 */
+  function lines() {
+    if (!stops) build();
+    var out = [], R = M.rocket;
+    function line(v, ids, period, headway) {
+      var l = { icon: '', ids: ids, period: period, headway: headway, stops: [] };
+      stops.forEach(function (s, i) { if (s.v !== v) return; var t = s.eta(ids[0]); if (t < 0) return; l.icon = s.icon; l.stops.push({ id: i, layer: (s.sky ? 1 : 0) + (s.noOff ? 2 : 0), x: s.sx, z: s.sz, t: t }); });
+      if (l.stops.length > 1) out.push(l);
+    }
+    var tp = M.loop.trainPeriod(), bp = RP.transit.linePeriod(0), sp = RP.transit.linePeriod(1), gp = 2 * (R.GONDOLA_DWELL + R.GONDOLA_RUN), all = function (n) { var a = []; while (a.length < n) a.push(a.length); return a; };
+    line('train', [0], tp, tp); line('train', [1], tp, tp);
+    line('bus', [0, 1], bp, bp / 2); line('bus', [2, 3], bp, bp / 2);
+    line('shut', [0, 1], sp, sp / 2); line('cruise', [0], M.tour.period, M.tour.period);
+    line('heli', all(M.heli.HELI_N), M.heli.cycleT, M.heli.cycleT / M.heli.HELI_N);
+    line('gond', all(R.GONDOLA_CABINS), gp, gp / R.GONDOLA_CABINS); line('ship', [0, 1], R.CYCLE, R.CYCLE / 2);
+    return out;
+  }
+
   // ------------------------------------------------------------ 승강기
   /** 역 s 의 k 방향 승강장으로 가는 길 {b: 땅, d: 승강기, p: 승강장} */
   function liftPath(s, k) {
@@ -99,14 +125,14 @@
     if (pending) { leaveNow(); return; }
     if (!here) return;
     if (waiting) { cancel(); tick(); return; }
-    var n = here.next();
+    var n = coming(here);
     if (!n) return;
     if (n.eta <= 0.3 && !here.st) { board(here, n); return; }
     waiting = here;
     if (here.st) { waiting.k = n.id; ride(liftPath(here.st, n.id), false); PS.camSet({ az: here.st.a, el: 0.2 }); }      // 열차 — 승강장으로 올라간다
     paint(here, n);
   });
-  now.addEventListener('click', function () { var n = here && here.next(); if (n) board(here, n); });
+  now.addEventListener('click', function () { var n = here && coming(here); if (n) board(here, n); });
   function cancel() { waiting = null; if (lift && !lift.down) ride(lift.path, true); }
 
   /** 정류소에서 얼마나 떨어졌나 — 1 보다 작으면 탈 수 있다(타는 곳과 내리는 곳 둘레) */
@@ -116,20 +142,21 @@
     if (!p) { pending = null; lift = null; hide(); return; }
     if (!stops) { if (!M.rocket || !M.busDist || !M.tour || !M.airportState || !RP.ground.ready()) return; build(); }
     if (pending) { tickLeave(); return; }
+    if (p.ride && goal && (function () { var q = split(M.loop.riding()), e = left(); if (e < 0 || e > 0.3) return false; getOff({ s: stops[goal.to], eta: e, k: q.k }, function () { M.loop.select('', PS.camGet()); }); return true; })()) return;
     if (p.ride || M.loop.active() || (lift && lift.down)) { hide(); return; }
     var best = null, bd = 1e9;
-    stops.forEach(function (s) { if (!!s.sky !== !!p.sky) return; var d = far(s, p); if (d < 1 && d < bd) { bd = d; best = s; } });
+    stops.forEach(function (s) { if (!!s.sky !== !!p.sky) return; var d = far(s, p); if (d < 1 && goal && s === stops[goal.stop]) d = -1; if (d < 1 && d < bd) { bd = d; best = s; } });
     if (waiting) best = waiting.st || far(waiting, p) < 1 ? waiting : null;
     if (!best) { hide(); return; }
     here = best;
-    var n = best.next();
+    var n = coming(best);
     if (waiting && best.st) n = { id: best.k, eta: best.eta(best.k) };             // 올라간 쪽 승강장의 열차만 기다린다
     if (!n || n.eta < 0) { if (waiting) paint(best, null); else hide(); return; }
     if (waiting && n.eta <= 0.3 && (!best.st || (lift && lift.top))) { board(best, n); return; }
     paint(best, n);
   }
-  setInterval(function () { if (waiting || pending) tick(); }, 250);
-  setInterval(function () { if (!waiting && !pending) tick(); }, 1000);
+  setInterval(function () { if (waiting || pending || goal) tick(); }, 250);
+  setInterval(function () { if (!waiting && !pending && !goal) tick(); }, 1000);
 
   // ------------------------------------------------------------ 내리기
   function split(id) { var m = /^([a-z]+)(\d+)$/.exec(id || ''); if (!m) return null; var v = m[1], k = +m[2]; if (v === 'bus' && k > 3) { v = 'shut'; k -= 4; } return { v: v, k: k }; }
@@ -170,5 +197,5 @@
     return true;
   };
 
-  window.PetTransit = { stops: function () { if (!stops) build(); return stops; }, tick: tick, reset: function () { pending = null; lift = null; hide(); }, state: function () { return { waiting: waiting && waiting.name, pending: !!pending, lift: lift && (lift.down ? '내려감' : lift.top ? '승강장' : '올라감') }; } };
+  window.PetTransit = { stops: function () { if (!stops) build(); return stops; }, lines: lines, left: left, guide: function (g) { goal = g; }, tick: tick, reset: function () { pending = null; lift = null; hide(); }, state: function () { return { waiting: waiting && waiting.name, pending: !!pending, lift: lift && (lift.down ? '내려감' : lift.top ? '승강장' : '올라감') }; } };
 })();

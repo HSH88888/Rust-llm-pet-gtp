@@ -15,6 +15,7 @@ use std::cell::RefCell;
 
 mod grow;
 mod share;
+mod route;
 mod transit;
 mod walk;
 
@@ -442,6 +443,50 @@ pub unsafe extern "C" fn rpw_sight(ptr: *const u8, n: usize, y: f64, el: f64, di
     let h: Vec<f64> = b.chunks_exact(8).map(|c| f64::from_le_bytes(c.try_into().unwrap())).collect();
     transit::sight(&h, y, el, dist)
 }
+
+// ---------------------------------------------------------------- 길 안내 (v5.14.0)
+
+thread_local! {
+    static ROUTER: std::cell::RefCell<route::Router> = Default::default();
+    static OUT: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+fn router<R>(f: impl FnOnce(&mut route::Router) -> R) -> R { ROUTER.with(|r| f(&mut r.borrow_mut())) }
+/// 숫자 여러 개를 내보낸다 → 개수. 값은 rpw_out() 부터 f64 로 늘어서 있다
+fn out(v: Vec<f64>) -> i32 { OUT.with(|o| { let n = v.len() as i32; *o.borrow_mut() = v; n }) }
+#[no_mangle]
+pub extern "C" fn rpw_out() -> *const f64 { OUT.with(|o| o.borrow().as_ptr()) }
+#[no_mangle]
+pub extern "C" fn rpw_net_clear() { router(|r| r.clear()) }
+/// 탈것 한 방향 — 한 바퀴(초), 다음 차까지(초)
+#[no_mangle]
+pub extern "C" fn rpw_net_line(period: f64, headway: f64) -> i32 { router(|r| r.line(period, headway) as i32) }
+/// 그 차가 정류소 stop 에 t 초 뒤 닿는다
+#[no_mangle]
+pub extern "C" fn rpw_net_stop(line: i32, stop: i32, layer: i32, x: f64, z: f64, t: f64) { router(|r| r.stop(line.max(0) as usize, stop.max(0) as usize, layer.max(0) as usize, x, z, t)) }
+/// 길 찾기 → 토막 수(못 찾으면 -1). rpw_out: [걸어서 m, 가장 빠른 초, 그리고 토막마다 노선(-1 = 걷기)·from·to·초·기다림·m]
+#[no_mangle]
+pub extern "C" fn rpw_route(l0: i32, x0: f64, z0: f64, l1: i32, x1: f64, z1: f64, speed: f64) -> i32 {
+    GROUND.with(|g| router(|r| {
+        if !r.plan(&g.borrow(), (l0.max(0) as usize, x0, z0), (l1.max(0) as usize, x1, z1), speed) { return -1; }
+        let id = |k: usize| if k == usize::MAX { -1.0 } else { k as f64 };
+        let mut v = vec![r.walk_m, r.total];
+        for l in &r.legs { v.extend([l.ride.map_or(-1.0, |k| k as f64), id(l.from), id(l.to), l.secs, l.wait, l.meters]); }
+        out(v);
+        r.legs.len() as i32
+    }))
+}
+/// 길 찾기 지도를 미리 rows 줄씩 만든다 → 다 됐으면 1
+#[no_mangle]
+pub extern "C" fn rpw_route_warm(rows: i32) -> i32 { GROUND.with(|g| router(|r| r.warm(&g.borrow(), rows) as i32)) }
+/// 따라갈 길을 정한다(walk = 1 이면 걸어서만) → 점 개수, rpw_out: [x, z, x, z …]
+#[no_mangle]
+pub extern "C" fn rpw_route_follow(walk: i32) -> i32 { router(|r| { r.follow(walk != 0); out(r.path().iter().flat_map(|p| [p.0, p.1]).collect()) / 2 }) }
+/// rpw_nums [남은 m, 벗어난 m, 온 m]
+#[no_mangle]
+pub extern "C" fn rpw_route_progress(x: f64, z: f64) { let v = router(|r| r.progress(x, z)); nums([v.0, v.1, v.2, 0.0]) }
+/// 길을 따라 s m 되는 자리 → 1, rpw_nums [x, z, 방향]. 길이 끝났으면 0
+#[no_mangle]
+pub extern "C" fn rpw_route_point(s: f64) -> i32 { match router(|r| r.point(s)) { Some(v) => { nums([v.0, v.1, v.2, 0.0]); 1 } None => 0 } }
 
 // ---------------------------------------------------------------- 저장(바이트)
 

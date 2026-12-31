@@ -1714,10 +1714,12 @@
       }
     });
     // 그랑프리 카메라 — 새 대회(seq)가 열리면 출발선·심판 자리로 초점을 옮긴다.
+    // v5.14.0 — 로봇을 조종하는 중에는 내 카메라를 끌고 가지 않는다
+    var mine = !!(window.PetMulti && window.PetMulti.isPiloting && window.PetMulti.isPiloting());
     if (!MV.onCable() && !MV.fishing.active && w.focus && w.focus.kind === 'grandprix') {
       if (app.grandFocusSeq !== w.focus.seq) {
         app.grandFocusSeq = w.focus.seq;
-        app.camGoal = { tx: (w.focus.x || 0) * MV.S, tz: (w.focus.z || 0) * MV.S, dist: 32, el: 0.40 };
+        if (!mine) app.camGoal = { tx: (w.focus.x || 0) * MV.S, tz: (w.focus.z || 0) * MV.S, dist: 32, el: 0.40 };
       }
     }
     // 시상식 — 엔진이 우승자를 포디움으로 옮기고 화면이 연출을 켠다(v4.1.2).
@@ -1725,7 +1727,7 @@
       if (CER.seq !== w.ceremony.seq) {
         startCeremony(w.ceremony);
         // 카메라도 시상식 쪽으로 — 포디움 남쪽에서 바라본다.
-        if (!MV.onCable() && !MV.fishing.active && w.focus && w.focus.kind === 'podium') {
+        if (!mine && !MV.onCable() && !MV.fishing.active && w.focus && w.focus.kind === 'podium') {
           app.camGoal = {
             tx: (w.focus.x || 0) * MV.S, tz: ((w.focus.z || 0) - 0.6) * MV.S,
             ty: 1.7, dist: 15, el: 0.26, az: 0.10
@@ -3389,7 +3391,7 @@
     },
     selected: function () { return app.selected | 0; },
     actorRoot: MV.actors,
-    version: '5.13.2'
+    version: '5.14.0'
   };
 
   setTimeout(function () { bridge('ready'); }, 0);

@@ -297,7 +297,7 @@
   var walkOn = false;
   function loadGround() {
     if (typeof DecompressionStream !== 'function') return;     // 아주 옛 브라우저는 예전처럼 자유롭게 걷는다
-    fetch('walk.dat?v=5132').then(function (r) {
+    fetch('walk.dat?v=51401').then(function (r) {
       if (!r.ok || !r.body) throw new Error('walk.dat ' + r.status);
       var rd = r.body.pipeThrough(new DecompressionStream('gzip')).getReader();
       (function pump() {
@@ -351,6 +351,24 @@
     bumper: function (vx, vz, face, gas, turn, dt) { ex.rpw_bumper(vx, vz, face, gas, turn, dt); var n = nums(); return [n[0], n[1], n[2]]; },
     lift: function (t) { ex.rpw_lift(t); var n = nums(); return { door: n[0], up: n[1], out: n[2], done: n[3] > 0 }; }
   };
+  /** 🧭 길 찾기(러스트 route.rs) — 메모리가 늘어날 수 있어 답은 부를 때마다 새로 읽는다 */
+  function outs(n) { return new Float64Array(ex.memory.buffer, ex.rpw_out(), n); }
+  var route = {
+    warm: function (rows) { return !!ex.rpw_route_warm(rows); },
+    clear: function () { ex.rpw_net_clear(); },
+    line: function (period, headway) { return ex.rpw_net_line(period, headway); },
+    stop: function (line, id, layer, x, z, t) { ex.rpw_net_stop(line, id, layer, x, z, t); },
+    find: function (l0, x0, z0, l1, x1, z1, speed) {
+      var n = walkOn ? ex.rpw_route(l0, x0, z0, l1, x1, z1, speed) : -1;
+      if (n < 0) return null;
+      var v = outs(2 + n * 6), legs = [];
+      for (var i = 0; i < n; i++) { var k = 2 + i * 6; legs.push({ line: v[k], from: v[k + 1], to: v[k + 2], secs: v[k + 3], wait: v[k + 4], m: v[k + 5] }); }
+      return { walkM: v[0], total: v[1], legs: legs };
+    },
+    follow: function (walk) { var n = ex.rpw_route_follow(walk ? 1 : 0), v = n ? outs(n * 2) : [], out = []; for (var i = 0; i < n; i++) out.push([v[i * 2], v[i * 2 + 1]]); return out; },
+    progress: function (x, z) { ex.rpw_route_progress(x, z); var n = nums(); return { left: n[0], off: n[1], done: n[2] }; },
+    point: function (s) { if (!ex.rpw_route_point(s)) return null; var n = nums(); return { x: n[0], z: n[1], a: n[2] }; }
+  };
   function size(level) { return engineReady ? ex.rpw_size(level | 0) : 1; }
 
   // ------------------------------------------------------------ pet3d.js 다리 (window.Android)
@@ -377,7 +395,7 @@
     tune: tune,
     cable: cable,
     reset: reset,
-    share: share, follow: follow, unfollow: unfollow, grow: grow, size: size, ground: ground, transit: transit,
+    share: share, follow: follow, unfollow: unfollow, grow: grow, size: size, ground: ground, transit: transit, route: route,
     saveNow: saveNow,
     overlayLine: function () { return overlayLine; },
     isReady: function () { return engineReady; },

@@ -747,6 +747,9 @@
     enterVillage(s);
   }
   setInterval(saveResume, 4000);
+  // v5.14.0 — 구경만 하는 중이면 언제든 내 로봇으로 돌아간다
+  $('backRobot').addEventListener('click', function () { if (!$('fullExit').hidden) $('fullExit').click(); resume(); });
+  setInterval(function () { var PM = window.PetMulti; $('backRobot').hidden = landingVisible() || !PM || PM.isPiloting() || !loadResume(); }, 400);
   window.addEventListener('pagehide', saveResume);
   document.addEventListener('visibilitychange', function () { if (document.hidden) saveResume(); });
   if (window.RustPet && window.RustPet.on) window.RustPet.on('open', refreshResume);
@@ -916,6 +919,9 @@
     /** 저장된 기록이 바뀌었을 때(이어하기 번호) 다시 읽는다 */
     reload: function () { if (window.PetTogether) window.PetTogether.reload(); loadAll(); refreshChip(); refreshResume(); updateHomeBtn(); },
     openHome: openHome,
+    resume: resume, closeHouse: closeHousePanel,
+    /** 내 집이 선 자리 — 지도와 길 안내가 쓴다 */
+    homeSpot: function () { if (!houseShown) return null; var v = villageById(houseVillageId); return { icon: '🏠', name: '내 집', x: v.lot.x, z: v.lot.z, sky: v.id === 'space' }; },
     enter: enterVillage,
     openVillageSheet: function () { openSheet('lsVillage'); },
     state: function () {

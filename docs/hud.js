@@ -299,7 +299,7 @@
       var b = btns[i], act = b.getAttribute('data-act'), on = false;
       if (act === 'asset' || act === 'ledger' || act === 'garage' || act === 'mind' || act === 'nav') on = panelMode === act;
       else if (act === 'eye') on = eyePet >= 0;
-      else if (act === 'full') on = full;
+      else if (act === 'full') on = full || !!document.fullscreenElement;
       b.classList.toggle('on', on);
     }
   }
@@ -393,10 +393,15 @@
     if (full) setFull(false);
     toast('마을 전체를 봅니다');
   }
+  /** v5.14.0 — 로봇을 조종하는 중이면 조종은 그대로 두고 화면만 키운다. 같은 단추로 되돌린다. */
+  function bigScreen() {
+    var el = document.documentElement, now = document.fullscreenElement, f = now ? document.exitFullscreen : el.requestFullscreen;
+    if (!f) { toast('이 브라우저는 전체 화면을 지원하지 않아요'); return; }
+    try { var p = f.call(now ? document : el); if (p && p.catch) p.catch(function () { toast('전체 화면으로 바꾸지 못했어요'); }); } catch (e) {}
+  }
+  function piloting() { return !!(window.PetMulti && window.PetMulti.isPiloting && window.PetMulti.isPiloting()); }
   function setFull(on) {
     if (full === on) return;
-    // v5.9.20 — 🌐 멀티: 전체 화면(관찰자 모드)으로 갈 때는 조종을 먼저 풀어 둔다.
-    if (on && window.PetMulti && window.PetMulti.isPiloting && window.PetMulti.isPiloting()) window.PetMulti.leave('full');
     full = on;
     document.body.classList.toggle('full', full);
     $('fullExit').hidden = !full;
@@ -850,7 +855,7 @@
     if (act === 'asset' || act === 'ledger' || act === 'garage' || act === 'mind' || act === 'nav') openPanel(act);
     else if (act === 'eye') toggleEye();
     else if (act === 'home') villageHome();
-    else if (act === 'full') setFull(!full);
+    else if (act === 'full') { if (!full && piloting()) bigScreen(); else setFull(!full); }
   });
 
   $('panelClose').onclick = closePanel;
@@ -878,7 +883,16 @@
     toast('마을을 처음부터 다시 시작했어요');
   });
 
+  // v5.14.0 — 창은 한 번에 하나만. 새 창이 열리면 먼저 열린 창을 닫는다.
+  var WINDOWS = { panel: closePanel, multiPanel: function () { window.PetMulti.closePanel(); }, myHousePanel: function () { window.PetLanding.closeHouse(); } };
+  window.addEventListener('load', function () {
+    Object.keys(WINDOWS).forEach(function (id) {
+      if ($(id)) new MutationObserver(function () { if (!$(id).hidden) Object.keys(WINDOWS).forEach(function (o) { if (o !== id && $(o) && !$(o).hidden) WINDOWS[o](); }); }).observe($(id), { attributes: true, attributeFilter: ['hidden'] });
+    });
+  });
+
   document.addEventListener('fullscreenchange', function () {
+    syncIcons();
     if (!document.fullscreenElement && full) {
       full = false;
       document.body.classList.remove('full');

@@ -174,9 +174,9 @@
     '.icon.multi-on{background:#ffe3a6}',
     '.multi-fab{position:fixed;z-index:18;right:10px;top:calc(max(8px,env(safe-area-inset-top)) + 6px);width:40px;height:40px;border-radius:50%;border:0;background:rgba(255,255,255,.92);font-size:18px;line-height:1;box-shadow:0 2px 8px rgba(30,50,80,.2);cursor:pointer;display:grid;place-items:center}',
     '.multi-fab.multi-on{background:#ffe3a6}',
-    '#multiPanel{position:fixed;z-index:30;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 86px);width:min(322px,calc(100vw - 20px));max-height:calc(100vh - 176px);overflow-y:auto;background:rgba(255,250,240,.97);color:#2c2733;border:1px solid rgba(160,140,100,.5);border-radius:16px;box-shadow:0 14px 36px rgba(30,30,50,.28);padding:12px 13px 13px;font:12px/1.4 -apple-system,"Roboto","Noto Sans KR","Apple SD Gothic Neo",sans-serif;touch-action:pan-y;-webkit-user-select:none;user-select:none}',
+    '#multiPanel{position:fixed;z-index:30;right:max(10px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 56px);width:min(322px,calc(100vw - 20px));max-height:calc(100vh - 74px);max-height:calc(100dvh - 74px - env(safe-area-inset-bottom));overflow-y:auto;background:rgba(255,250,240,.97);color:#2c2733;border:1px solid rgba(160,140,100,.5);border-radius:16px;box-shadow:0 14px 36px rgba(30,30,50,.28);padding:12px 13px 13px;font:12px/1.4 -apple-system,"Roboto","Noto Sans KR","Apple SD Gothic Neo",sans-serif;touch-action:pan-y;-webkit-user-select:none;user-select:none}',
     '#multiPanel[hidden]{display:none}',
-    '#multiPanel .mhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px}',
+    '#multiPanel .mhd{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-12px -13px 2px;padding:10px 13px 8px;position:sticky;top:-12px;z-index:2;background:#fffaf0}',
     '#multiPanel .mhd .mxwrap{display:flex;gap:4px;flex:none}',
     '#multiPanel .mx[hidden]{display:none}',
     '#multiPanel .mhd b{font-size:14.5px;letter-spacing:-.01em}',
@@ -1555,7 +1555,7 @@
       return {
         x: +pilot.x.toFixed(2), y: +pilot.y.toFixed(2), z: +pilot.z.toFixed(2),
         face: +pilot.face.toFixed(3), speed: +pilot.speed.toFixed(2),
-        onGround: pilot.onGround, yOff: +pilot.yOff.toFixed(2), mode: pilot.mode, index: pilot.index, sky: !!pilot.sky, ride: pilot.ride || ''
+        onGround: pilot.onGround, yOff: +pilot.yOff.toFixed(2), mode: pilot.mode, index: pilot.index, sky: !!pilot.sky, ride: pilot.ride || '', hold: !!pilot.hold
       };
     },
     remotes: function () {

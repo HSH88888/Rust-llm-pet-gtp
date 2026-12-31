@@ -1,6 +1,6 @@
 {
   "name": "rust-pet-gtp-multi",
-  "version": "5.13.2",
+  "version": "5.14.0",
   "private": true,
   "type": "module",
   "description": "러스트 펫 GTP 웹 멀티플레이 서버 (Rust · Cloudflare Worker + Durable Object)",

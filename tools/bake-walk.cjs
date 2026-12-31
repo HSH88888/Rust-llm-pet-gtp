@@ -114,6 +114,29 @@ const out = process.argv[2] || 'web/site/walk.dat', url = process.argv[3] || 'ht
   }
   const head = Buffer.alloc(8 + L.length * 16); head.write('WALK', 0); head.writeUInt16LE(1, 4); head.writeUInt16LE(L.length, 6);
   L.forEach((l, i) => { [l.x0, l.z0, l.W, l.H].forEach((v, k) => head.writeInt32LE(v, 8 + i * 16 + k * 4)); });
+  // 작은 물(15m² 미만)은 물이 아니라 하늘색 물건이나 지나가던 그림자다 — 바닥으로 되돌린다(v5.14.0)
+  L.forEach((l) => {
+    const seen = new Uint8Array(l.g.length);
+    for (let i = 0; i < l.g.length; i++) {
+      if (l.g[i] !== 254 || seen[i]) continue;
+      const lot = [i]; seen[i] = 1;
+      for (let k = 0; k < lot.length; k++) { const c = lot[k], x = c % l.W; [[c - 1, x > 0], [c + 1, x < l.W - 1], [c - l.W, c >= l.W], [c + l.W, c + l.W < l.g.length]].forEach(([n, ok]) => { if (ok && l.g[n] === 254 && !seen[n]) { seen[n] = 1; lot.push(n); } }); }
+      if (lot.length < 60) lot.forEach((c) => { l.g[c] = 0; });
+    }
+  });
+  // 판자 틈으로 새어 찍힌 구멍 — 이웃 여덟 중 여섯이 0.25m 넘게 높으면 이웃 높이로 메운다(v5.14.0). 그대로 두면 발이 빠져 못 나온다
+  const tall = (v) => v <= 200 ? v / 100 : v <= 252 ? 2 + (v - 200) * 0.05 : -9;
+  L.forEach((l) => {
+    for (let pass = 0; pass < 2; pass++) {
+      const src = Uint8Array.from(l.g);
+      for (let j = 1; j < l.H - 1; j++) for (let i = 1; i < l.W - 1; i++) {
+        const c = j * l.W + i, f = tall(src[c]);
+        if (f < 0) continue;
+        const near = [-1, 1, -l.W, l.W, -l.W - 1, 1 - l.W, l.W - 1, l.W + 1].map((d) => src[c + d]).filter((v) => v <= 252).sort((a, b) => a - b);
+        if (near.filter((v) => tall(v) > f + 0.25).length >= 6) l.g[c] = near[near.length >> 1];
+      }
+    }
+  });
   const raw = Buffer.concat([head, ...L.map((l) => l.g)]), gz = zlib.gzipSync(raw, { level: 9 });
   fs.writeFileSync(out, gz); console.log(out, raw.length, '→', gz.length);
 })();

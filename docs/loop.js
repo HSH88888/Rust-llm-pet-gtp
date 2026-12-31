@@ -912,7 +912,7 @@
     leave,
     /** from 초 뒤부터 센다 — 승강장에 올라가는 동안 떠나는 열차는 빼려고 */
     trainEta(i,d,from){for(let t=from||0;t<period;t+=1){const q=Math.abs(wrap(position(i,time+t)-d+L/2)-L/2);if(q<.6)return t;}return -1;},
-    now:()=>time,
+    now:()=>time, trainPeriod:()=>period,
     active:()=>fairOn()||ride>=0||busRide>=0||rocketRide>=0||gondolaRide>=0||planeRide>=0||orbitOn()||heliOn(),
     vehicleGroups:()=>[].concat.apply([], trains.concat(typeof express!=='undefined'?express:[])),
     // v5.9.12 — 🔊 오디오용: 지금 탄 탈것(1인칭 탑승 부스트)과 순환열차 위치(철커덕·차임·제동음 발생원)
